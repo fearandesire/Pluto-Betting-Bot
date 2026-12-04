@@ -71,8 +71,8 @@ readable evidence. Do not add labels, controllers or schedulers to imitate pstac
   and inspects the diff. For workflow changes also run `actionlint`.
 - Required on `main`: `Verify` and `Validate PR title`. A pstack verdict does not
   stand in for either check.
-- Pullfrog and CodeRabbit are not pstack's independent swarm. They report
-  findings only. The owner applies fixes and resolves a thread only after
+- Pullfrog is not pstack's independent swarm. It reports findings
+  only. The owner applies fixes and resolves a thread only after
   addressing or disproving it; `isOutdated` alone is not resolution.
 - Record local, CI and live results separately in the PR's Validation section,
   with the owner, code-ready revision and verifier verdict.
@@ -81,8 +81,8 @@ readable evidence. Do not add labels, controllers or schedulers to imitate pstac
 
 - Retired: `ready-when-green.yml`, which marked draft PRs ready when their checks
   passed. Readiness is the owner's call.
-- Read-only now: the Pullfrog workflow (`push: disabled`, `shell: restricted`) and
-  CodeRabbit (`request_changes_workflow: false`, so it never approves).
+- Read-only now: the Pullfrog workflow (`push: disabled`, `shell: restricted`).
+- Removed: the CodeRabbit and Qodo configs.
 - Kept, because none acts on an ordinary feature PR:
   - `auto-merge-dependabot.yml` arms auto-merge only on Dependabot patch and
     minor PRs, pinned to the event's head commit.
