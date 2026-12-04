@@ -8,7 +8,7 @@ import {
 import { ErrorEmbeds } from '../../utils/common/errors/global.js'
 
 @ApplyOptions<Command.Options>({
-	description: '💲 Claim $20 dollars every 24 hours.',
+	description: '💲 Claim $50 every 24 hours.',
 })
 export class UserCommand extends Command {
 	public override registerApplicationCommands(registry: Command.Registry) {
