@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.23.1](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.23.0...v4.23.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **account:** correct the /dailyclaim description to $50 ([#841](https://github.com/fearandesire/Pluto-Betting-Bot/issues/841)) ([47418b2](https://github.com/fearandesire/Pluto-Betting-Bot/commit/47418b27c1df2f28b0ab7a15bbd589629012e96f))
+* **info:** correct /faq tier ranges to the eight Khronos tiers ([#843](https://github.com/fearandesire/Pluto-Betting-Bot/issues/843)) ([b74a07e](https://github.com/fearandesire/Pluto-Betting-Bot/commit/b74a07efe7423204d06bcaf7bf03bd434d1e2ff8))
+
 ## [4.23.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.22.1...v4.23.0) (2026-11-26)
 
 
