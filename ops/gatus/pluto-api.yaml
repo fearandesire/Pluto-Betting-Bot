@@ -6,12 +6,12 @@ endpoints:
     conditions:
       - "[STATUS] == 200"
     alerts:
-      - type: discord
+      - type: custom
         failure-threshold: 3
         success-threshold: 2
         send-on-resolved: true
         minimum-reminder-interval: 1h
-        description: "Pluto API health check failing. Check: docker logs pluto_api, then port 2090 on the host."
+        description: "Pluto API health check failing. Check: docker logs pluto_api, then port 2090 on the host. Config: [pluto-api.yaml](https://github.com/fearandesire/Pluto-Betting-Bot/blob/main/ops/gatus/pluto-api.yaml)."
       - type: ntfy
         failure-threshold: 3
         success-threshold: 2
