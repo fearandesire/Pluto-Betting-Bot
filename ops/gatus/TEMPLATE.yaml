@@ -1,3 +1,4 @@
+# Alerts of type custom use the house Discord format. Keep descriptions on one line with no double quotes.
 # Copy to ops/gatus/<service>.yaml in your repo.
 # group + name must be unique across all repos.
 # Lanes: critical = discord + ntfy, reminder 1h.
@@ -11,9 +12,9 @@ endpoints:
       - "[STATUS] == 200"              # tcp: "[CONNECTED] == true"
       - "[RESPONSE_TIME] < 300"        # optional
     alerts:
-      - type: discord
+      - type: custom
         failure-threshold: 3
         success-threshold: 2
         send-on-resolved: true
         minimum-reminder-interval: 0s  # critical: 1h
-        description: "What broke: <one line>. Check first: <one line>."
+        description: "What broke: <one line>. Check first: <one line>. Config: [<service>.yaml](https://github.com/fearandesire/Pluto-Betting-Bot/blob/main/ops/gatus/<service>.yaml)."
