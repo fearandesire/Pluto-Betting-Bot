@@ -53,7 +53,7 @@
 		"overrides": {
 			"shell-quote": "1.11.0",
 			"@xhmikosr/decompress": "11.1.4",
-			"systeminformation": "5.31.7"
+			"systeminformation": "5.33.31"
 		},
 		"onlyBuiltDependencies": [
 			"@swc/core",
