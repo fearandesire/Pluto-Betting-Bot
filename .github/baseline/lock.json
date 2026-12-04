@@ -1,19 +1,19 @@
 {
   "version": 1,
   "kit": "charyon/repository-kit",
-  "baseline": "baseline-v3",
-  "kitCommit": "93f982bdc7448556b2e8aa37a4a4323f5a78cae1",
+  "baseline": "baseline-v4",
+  "kitCommit": "6428742a17aeb0d1d796725e4753e83ae7ad82b7",
   "assetsBase": "https://raw.githubusercontent.com/charyon/assets/9ff764a737890ced24f75f115ce049e3ba56a472",
   "files": {
     ".github/PULL_REQUEST_TEMPLATE.md": {
       "src": "baseline/templates/PULL_REQUEST_TEMPLATE.md",
       "render": "template",
-      "sha256": "d2cf297e2821e73a5fb22a6f86c8eafb66723449701b74da59453877c5f09f5c"
+      "sha256": "a1f1c9050a70451985060607ed8c4dc7db392ad1e9b185a028b3f92d68a2a59c"
     },
     ".github/PULL_REQUEST_TEMPLATE/docs.md": {
       "src": "baseline/templates/PULL_REQUEST_TEMPLATE/docs.md",
       "render": "template",
-      "sha256": "14350fa3f135b9b5362c5e45e53747d083049cd255099ab6f23cd4374a42db86"
+      "sha256": "293bed13406ba7aa2354dc52933a1593c52dc78665b739f30c73b60204be1a37"
     },
     ".github/labels.yml": {
       "src": "baseline/labels.yml",
@@ -23,7 +23,52 @@
     ".github/workflows/baseline.yml": {
       "src": "baseline/callers/baseline.yml",
       "render": "workflow",
-      "sha256": "97fce250e3826de8a090e19291b3c6501e786e973b57df61f49f918313f39613"
+      "sha256": "774143c8499446202af2af6bbc89a2aac161ec4f78cfabd812be6f5a9c86466a"
+    },
+    ".github/baseline/pr-gate.mjs": {
+      "src": "baseline/pr-gate.mjs",
+      "render": "copy",
+      "sha256": "50be89395afc772097771add65a9a4277ecf7d9aa39c3355d7b7a4e00958817a"
+    },
+    ".github/baseline/pr-meta.mjs": {
+      "src": "baseline/pr-meta.mjs",
+      "render": "copy",
+      "sha256": "a5b7cfda412355f913716baeb2d2787fd01bea99a48a2e0a0084587c268c9ce8"
+    },
+    ".github/baseline/pr-ready.mjs": {
+      "src": "baseline/pr-ready.mjs",
+      "render": "copy",
+      "sha256": "2e993828515f90efb1a3104476ab5ee79e7db9497a9506a396ca418a396f2711"
+    },
+    ".github/baseline/pr-verdict.mjs": {
+      "src": "baseline/pr-verdict.mjs",
+      "render": "copy",
+      "sha256": "d2afeeec384ef546b51c6f8855fe6d952a754f5c6b1893335fe44fa2bfe959d3"
+    },
+    ".github/baseline/pr-git.mjs": {
+      "src": "baseline/pr-git.mjs",
+      "render": "copy",
+      "sha256": "f00ad5782de5fc3f3746a10a676e3f9992abd2f563439caa2d04db15fff9887c"
+    },
+    ".github/baseline/pr-body.mjs": {
+      "src": "baseline/pr-body.mjs",
+      "render": "copy",
+      "sha256": "09f2d85f334d300f88366070af1cfef443f9abdf7cc9a3a6a9a4548270fe6ffe"
+    },
+    ".github/baseline/pr-media.mjs": {
+      "src": "baseline/pr-media.mjs",
+      "render": "copy",
+      "sha256": "e1810b963614f8685bd56fb85a4e28bd4f010002a30732ba6efb94dcd14ce149"
+    },
+    ".github/baseline/pr-context.mjs": {
+      "src": "baseline/pr-context.mjs",
+      "render": "copy",
+      "sha256": "23e7188a3eb2b444f7f6ef91cef04fa5beefa8e3d97f88c07fa11b29e22909d6"
+    },
+    ".github/baseline/commitlint.config.mjs": {
+      "src": "release/commitlint.config.mjs",
+      "render": "copy",
+      "sha256": "1e57186d670399d497b0da61178fd3ba85cb6e039729ac4435e3902bf99cf990"
     }
   },
   "inputs": {
