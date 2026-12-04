@@ -117,8 +117,7 @@ docs/agents/*
 # (see "Local development against Khronos" in README)
 .yalc/
 yalc.lock
-.humanlayer/tasks/
-.humanlayer/workspace.local.json
+.humanlayer/
 
 # Build-only recovered artwork cache; serving assets live in pinned R2 archives.
 scripts/matchup-assets/originals/*.png
