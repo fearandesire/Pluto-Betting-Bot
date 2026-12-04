@@ -1,0 +1,20 @@
+endpoints:
+  - name: pluto-api
+    group: atlas
+    url: "http://${ATLAS_TS}:2090/health"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+    alerts:
+      - type: discord
+        failure-threshold: 3
+        success-threshold: 2
+        send-on-resolved: true
+        minimum-reminder-interval: 1h
+        description: "Pluto API health check failing. Check: docker logs pluto_api, then port 2090 on the host."
+      - type: ntfy
+        failure-threshold: 3
+        success-threshold: 2
+        send-on-resolved: true
+        minimum-reminder-interval: 1h
+        description: "Pluto API down. Check docker logs pluto_api."
