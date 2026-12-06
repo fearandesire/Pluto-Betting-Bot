@@ -53,8 +53,7 @@ Never use production tokens, guilds or channels for local runs, and never post t
 
 ## Code conventions
 
-- Biome formats the code. It uses tabs, single quotes, no semicolons, trailing commas and an 80-column line. Do not hand-format.
-- The project is ESM. Local imports use an explicit `.js` extension. Use the `#lib/*` and `@pluto-config` aliases from `tsconfig.json`, and do not rewrite package subpaths to filesystem paths.
+- Use the `#lib/*` and `@pluto-config` aliases from `tsconfig.json`, and do not rewrite package subpaths to filesystem paths.
 - Tests live next to the code in `__tests__/` folders and run on Vitest. Assert what a user or caller sees, such as the payload JSON or the reply text, not private helpers.
 - Keep payload builders pure. A builder takes data and returns a payload. The command or handler does the I/O.
 - Log through `src/utils/logging/WinstonLogger.ts`. Never log headers, tokens or full request payloads.
@@ -67,7 +66,6 @@ Never use production tokens, guilds or channels for local runs, and never post t
 New and changed Discord messages use Components V2. The full guide is `docs/components-v2/README.md`. These rules are the minimum:
 
 - Build messages with `v2Payload()` and the helpers in `src/lib/discord/v2/kit.ts`. It sets the `IsComponentsV2` flag, clamps text to 4000 characters, caps the message at 40 components and turns mentions off.
-- Do not add `EmbedBuilder` or `embeds:` to a file that is not on the allowlist in `src/test/cv2-guard.test.ts`. When you migrate a file, remove it from the allowlist in the same pull request.
 - Make a reply private with `ephemeral: true` on `v2Payload()` or `flags: MessageFlags.Ephemeral` on the defer. Pass `v2EditFlags()` on `editReply`, because Discord rejects the ephemeral flag on edits.
 - Use a versioned `customId` codec, such as `profile.v1.share.<owner>.<target>`. Never change the format of an ID that live messages still carry. Bump the version and answer the old ID with a "run the command again" reply.
 - Show an error on a V2 message with `sendErrorNotice()` from `notice.ts`. Editing a V2 message with `embeds` is a Discord 400 error.
