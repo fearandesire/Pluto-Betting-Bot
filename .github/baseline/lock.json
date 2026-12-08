@@ -2,7 +2,7 @@
   "version": 1,
   "kit": "charyon/repository-kit",
   "baseline": "baseline-v4",
-  "kitCommit": "6428742a17aeb0d1d796725e4753e83ae7ad82b7",
+  "kitCommit": "c8367ff6ec8383620872d7cae9eb09aba622a873",
   "assetsBase": "https://raw.githubusercontent.com/charyon/assets/9ff764a737890ced24f75f115ce049e3ba56a472",
   "files": {
     ".github/PULL_REQUEST_TEMPLATE.md": {
@@ -33,7 +33,7 @@
     ".github/baseline/pr-meta.mjs": {
       "src": "baseline/pr-meta.mjs",
       "render": "copy",
-      "sha256": "a5b7cfda412355f913716baeb2d2787fd01bea99a48a2e0a0084587c268c9ce8"
+      "sha256": "ef50f7eb42d58595e732fbce9c09697f68adb827058f88cf57870f07141adf29"
     },
     ".github/baseline/pr-ready.mjs": {
       "src": "baseline/pr-ready.mjs",
