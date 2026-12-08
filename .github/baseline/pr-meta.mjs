@@ -34,16 +34,19 @@ export function checkTitleShape(title) {
   return problems
 }
 
+const failure = (r) => (r.error?.message ?? String(r.stderr ?? '').trim().split('\n').at(-1)) || `exit ${r.status}`
+
 function commitlint(title, log) {
   const dir = mkdtempSync(join(tmpdir(), 'pr-meta-'))
   try {
     const cfg = join(dir, 'commitlint.config.mjs')
     writeFileSync(cfg, readFileSync(commitlintConfig(), 'utf8'))
     writeFileSync(join(dir, 'package.json'), '{"private":true}\n')   // npm installs into this folder, not a parent
-    const install = spawnSync('npm', ['install', '--no-save', '--no-audit', '--no-fund', '--ignore-scripts', '--loglevel=error', ...COMMITLINT], { cwd: dir, encoding: 'utf8' })
-    if (install.status !== 0) { log(`pr-meta: could not install commitlint (${install.stderr.trim().split('\n').at(-1)}); rerun with --offline`); return false }
-    const r = spawnSync(join(dir, 'node_modules/.bin/commitlint'), ['--config', cfg], { cwd: dir, input: `${title}\n`, encoding: 'utf8' })
-    if (r.status !== 0) log(r.stdout.trim())
+    // npm is npm.cmd on Windows, which Node starts only through a shell; every argument here is a constant.
+    const install = spawnSync('npm', ['install', '--no-save', '--no-audit', '--no-fund', '--ignore-scripts', '--loglevel=error', ...COMMITLINT], { cwd: dir, encoding: 'utf8', shell: process.platform === 'win32' })
+    if (install.status !== 0) { log(`pr-meta: could not install commitlint (${failure(install)}); rerun with --offline`); return false }
+    const r = spawnSync(process.execPath, [join(dir, 'node_modules/@commitlint/cli/cli.js'), '--config', cfg], { cwd: dir, input: `${title}\n`, encoding: 'utf8' })
+    if (r.status !== 0) log(r.error ? `pr-meta: could not run commitlint (${failure(r)}); rerun with --offline` : r.stdout.trim())
     return r.status === 0
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
