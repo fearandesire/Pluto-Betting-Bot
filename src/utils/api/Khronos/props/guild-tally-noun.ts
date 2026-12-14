@@ -29,11 +29,14 @@ export function createGuildTallyNoun(
 	api: RawPropSettingsClient = new PropsApi(KH_API_CONFIG),
 	now: () => number = Date.now,
 ): (guildId: string) => Promise<string> {
-	const cache = new Map<string, { noun: string; expiresAt: number }>()
-	return async (guildId) => {
+	const cache = new Map<
+		string,
+		{ noun: Promise<string>; expiresAt: number }
+	>()
+	return (guildId) => {
 		const cached = cache.get(guildId)
 		if (cached && cached.expiresAt > now()) return cached.noun
-		const noun = await readTallyNoun(api, guildId)
+		const noun = readTallyNoun(api, guildId)
 		cache.set(guildId, { noun, expiresAt: now() + CACHE_TTL_MS })
 		return noun
 	}

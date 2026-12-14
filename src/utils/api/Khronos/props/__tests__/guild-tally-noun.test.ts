@@ -50,6 +50,24 @@ describe('createGuildTallyNoun', () => {
 		expect(api.getPropSettingsRaw).toHaveBeenCalledTimes(2)
 	})
 
+	it('shares one request between concurrent lookups for a server', async () => {
+		const api = {
+			getPropSettingsRaw: vi
+				.fn()
+				.mockImplementation(async () =>
+					settings({ tally_noun: 'fans' }),
+				),
+		}
+		const lookup = createGuildTallyNoun(api as never)
+		const nouns = await Promise.all([
+			lookup('g1'),
+			lookup('g1'),
+			lookup('g1'),
+		])
+		expect(nouns).toEqual(['fans', 'fans', 'fans'])
+		expect(api.getPropSettingsRaw).toHaveBeenCalledTimes(1)
+	})
+
 	it('falls back to players when the server has no settings or Khronos fails', async () => {
 		const api = {
 			getPropSettingsRaw: vi
