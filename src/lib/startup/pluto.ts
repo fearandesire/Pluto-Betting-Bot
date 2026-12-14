@@ -1,3 +1,4 @@
+import { Events } from 'discord.js'
 import {
 	configureSystemNotificationDelivery,
 	getNotificationDeliveryQueue,
@@ -8,6 +9,7 @@ import { installShutdownHandlers } from './shutdown.js'
 
 interface StartupClient {
 	login(token: string): Promise<unknown>
+	once?(event: typeof Events.ClientReady, listener: () => void): unknown
 	destroy(): void
 	logger: {
 		fatal(error: unknown): unknown
@@ -66,9 +68,6 @@ export async function initializeStartupServices(
 	}
 
 	await initializeRedisBackedStartupServices(startupEnv)
-	// Start the delivery worker now so jobs left from before a restart resume
-	// and queue stats are logged without waiting for new deliveries.
-	getNotificationDeliveryQueue()
 }
 
 export async function initializeSystemStartupServices(
@@ -102,6 +101,13 @@ export async function startPluto({
 		}
 
 		await initializeServices()
+		if (!startupEnv.USE_MOCK_DATA) {
+			// Deliveries left from before a restart need Discord's caches, so the
+			// worker starts once the gateway is ready rather than at boot.
+			client.once?.(Events.ClientReady, () => {
+				getNotificationDeliveryQueue()
+			})
+		}
 		await client.login(startupEnv.TOKEN)
 		logger.info('Pluto is up and running!')
 	} catch (error) {
