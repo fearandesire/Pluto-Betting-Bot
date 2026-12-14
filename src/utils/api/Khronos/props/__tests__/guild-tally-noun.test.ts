@@ -63,4 +63,21 @@ describe('createGuildTallyNoun', () => {
 		expect(await lookup('no-row')).toBe('players')
 		expect(await lookup('down')).toBe('players')
 	})
+
+	it('falls back to players when the settings body never finishes', async () => {
+		vi.useFakeTimers()
+		try {
+			const stalledBody = new ReadableStream({ start() {} })
+			const api = {
+				getPropSettingsRaw: vi
+					.fn()
+					.mockResolvedValue({ raw: new Response(stalledBody) }),
+			}
+			const noun = createGuildTallyNoun(api as never)('slow')
+			await vi.advanceTimersByTimeAsync(2_000)
+			expect(await noun).toBe('players')
+		} finally {
+			vi.useRealTimers()
+		}
+	})
 })

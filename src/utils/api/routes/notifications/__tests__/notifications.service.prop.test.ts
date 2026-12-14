@@ -294,11 +294,11 @@ describe('NotificationService.processPropSettled', () => {
 				expect.arrayContaining([
 					expect.objectContaining({
 						name: '🎯 Result',
-						value: '**Result: Voided 🚫**',
+						value: '**Result: Cancelled 🚫**',
 					}),
 					expect.objectContaining({
 						name: '📊 Prediction results',
-						value: '0% of 2 players got it right (0 correct, 0 incorrect).',
+						value: "Cancelled: it won't count for or against you.",
 					}),
 				]),
 			)

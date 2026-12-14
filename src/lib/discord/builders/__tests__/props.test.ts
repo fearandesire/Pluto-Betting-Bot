@@ -42,7 +42,7 @@ describe('props builders (classic, pre-migration)', () => {
 		expect(json).toMatchObject({
 			title: '🎯 Accuracy Challenge',
 			description:
-				'### **Patrick Mahomes** • O/U **`274.5`** Passing Yards\n\n**Market:** Passing Yards\n**Over**: -115\n**Under**: +105',
+				'### **Patrick Mahomes** • O/U **`274.5`** Passing Yards\n\n**Market:** Passing Yards',
 			color: 0xe31837,
 			timestamp: NOW,
 		})
@@ -115,12 +115,12 @@ describe('props builders (classic, pre-migration)', () => {
 		expect(resettled.fields?.slice(1)).toEqual([
 			{
 				name: '🎯 Result',
-				value: '**Result: Voided 🚫**',
+				value: '**Result: Cancelled 🚫**',
 				inline: false,
 			},
 			{
 				name: '📊 Prediction results',
-				value: '0% of 1 player got it right (0 correct, 0 incorrect).',
+				value: "Cancelled: it won't count for or against you.",
 				inline: false,
 			},
 		])

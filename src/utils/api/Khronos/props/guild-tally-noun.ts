@@ -44,10 +44,13 @@ async function readTallyNoun(
 	guildId: string,
 ): Promise<string> {
 	try {
-		const response = await pTimeout(api.getPropSettingsRaw({ guildId }), {
-			milliseconds: LOOKUP_TIMEOUT_MS,
-		})
-		return parseTallyNoun(await response.raw.json())
+		const body = await pTimeout(
+			api
+				.getPropSettingsRaw({ guildId })
+				.then((response) => response.raw.json()),
+			{ milliseconds: LOOKUP_TIMEOUT_MS },
+		)
+		return parseTallyNoun(body)
 	} catch (error) {
 		if (
 			!(error instanceof ResponseError && error.response.status === 404)

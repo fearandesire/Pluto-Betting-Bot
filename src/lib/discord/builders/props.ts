@@ -55,7 +55,6 @@ export function propPostEmbed(
 	const descriptionLines = [
 		`### **${prop.description}** • O/U **\`${prop.point}\`** ${marketName}\n`,
 		`**Market:** ${marketName}`,
-		`**Over**: ${prop.over.price > 0 ? '+' : ''}${prop.over.price}\n**Under**: ${prop.under.price > 0 ? '+' : ''}${prop.under.price}`,
 	]
 
 	return new EmbedBuilder()
@@ -154,8 +153,8 @@ function formatPropResult(data: PropSettledNotification): string {
 const PROP_RESULT_LABELS: Record<PropSettledNotification['result'], string> = {
 	won: 'Won',
 	lost: 'Lost',
-	push: 'Push',
-	void: 'Voided',
+	push: 'Cancelled',
+	void: 'Cancelled',
 }
 
 const PROP_RESULT_ICONS: Record<PropSettledNotification['result'], string> = {
@@ -225,10 +224,17 @@ export function tallyNounFor(
 	return SINGULAR_TALLY_NOUNS[noun.toLowerCase()] ?? noun
 }
 
+const CANCELLED_NOTE = "Cancelled: it won't count for or against you"
+
+function isCancelled(data: PropSettledNotification): boolean {
+	return data.result === 'push' || data.result === 'void'
+}
+
 function tallyHeadline(
 	data: PropSettledNotification,
 	tallyNoun: string | undefined,
 ): string {
+	if (isCancelled(data)) return CANCELLED_NOTE
 	const { correct, total } = data.tallies
 	const percentage = total === 0 ? 0 : Math.round((correct / total) * 100)
 	return `${percentage}% of ${total} ${tallyNounFor(total, tallyNoun)} got it right`
@@ -238,6 +244,7 @@ function formatPropTallies(
 	data: PropSettledNotification,
 	tallyNoun: string | undefined,
 ): string {
+	if (isCancelled(data)) return `${CANCELLED_NOTE}.`
 	const { correct, incorrect } = data.tallies
 	return `${tallyHeadline(data, tallyNoun)} (${correct} correct, ${incorrect} incorrect).`
 }
