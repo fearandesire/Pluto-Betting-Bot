@@ -8,6 +8,8 @@ import {
 import '@sapphire/plugin-hmr/register'
 import { GatewayIntentBits, Partials } from 'discord.js'
 import { startPluto } from './lib/startup/pluto.js'
+import { installProcessErrorHandlers } from './lib/startup/process-errors.js'
+import { initErrorReporting } from './lib/telemetry/error-reporting.js'
 import { startEventLoopMonitor } from './lib/telemetry/event-loop-monitor.js'
 import {
 	bindInteractionRequestContext,
@@ -18,6 +20,15 @@ import { isTracingEnabled } from './lib/telemetry/tracing-flag.js'
 import { getDefaultAlertReporter } from './services/alerts/alert-reporter.js'
 import { GatewayConnectivityMonitor } from './services/alerts/failure-trackers.js'
 import { logger } from './utils/logging/WinstonLogger.js'
+
+installProcessErrorHandlers()
+await initErrorReporting().catch((error: unknown) => {
+	logger.error({
+		message: 'Error reporting failed to start; errors are only logged',
+		event: 'error_reporting.init_failed',
+		error: error instanceof Error ? error.message : String(error),
+	})
+})
 
 const SapDiscClient = new SapphireClient({
 	caseInsensitiveCommands: true,

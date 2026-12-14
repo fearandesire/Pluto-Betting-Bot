@@ -111,6 +111,7 @@ function interaction(
 		isMessageComponent: () => true,
 		isStringSelectMenu: () => action === 'select',
 		deferUpdate: vi.fn(async () => undefined),
+		deferReply: vi.fn(async () => undefined),
 		editReply: vi.fn(async () => undefined),
 		reply: vi.fn(async () => undefined),
 		followUp: vi.fn(async () => undefined),
@@ -157,8 +158,11 @@ describe('PropPickerHandler', () => {
 			token: TOKEN,
 		})
 
+		expect(reply.deferReply).toHaveBeenCalledWith({
+			flags: MessageFlags.Ephemeral,
+		})
 		expect(
-			firstText((reply.reply.mock.calls as unknown[][])[0]?.[0]),
+			firstText((reply.editReply.mock.calls as unknown[][])[0]?.[0]),
 		).toContain('expired')
 	})
 
@@ -171,8 +175,42 @@ describe('PropPickerHandler', () => {
 		})
 
 		expect(
-			firstText((reply.reply.mock.calls as unknown[][])[0]?.[0]),
+			firstText((reply.editReply.mock.calls as unknown[][])[0]?.[0]),
 		).toContain('Only the admin')
+	})
+
+	it('acknowledges a control before reading its session from the cache', async () => {
+		const next = interaction('next')
+		state.load.mockImplementation(async () => {
+			expect(next.deferUpdate).toHaveBeenCalledTimes(1)
+			return session()
+		})
+
+		await makeHandler().run(next as never, { action: 'next', token: TOKEN })
+
+		expect(state.load).toHaveBeenCalledTimes(1)
+		expect(next.reply).not.toHaveBeenCalled()
+	})
+
+	it('opens a private preview before reading the session', async () => {
+		const current = session()
+		current.selected = [current.pairs[0]!.key]
+		const preview = interaction('preview')
+		state.load.mockImplementation(async () => {
+			expect(preview.deferReply).toHaveBeenCalledTimes(1)
+			return current
+		})
+
+		await makeHandler().run(preview as never, {
+			action: 'preview',
+			token: TOKEN,
+		})
+
+		const [payload] = (preview.editReply.mock.calls as unknown[][])[0] ?? []
+		expect(firstText(payload)).toContain('Selected props (1)')
+		expect((payload as { flags: number }).flags).toBe(
+			MessageFlags.IsComponentsV2,
+		)
 	})
 
 	it('keeps the current page picks and saves them', async () => {
@@ -217,8 +255,9 @@ describe('PropPickerHandler', () => {
 			token: TOKEN,
 		})
 
+		expect(post.reply).not.toHaveBeenCalled()
 		expect(
-			firstText((post.reply.mock.calls as unknown[][])[0]?.[0]),
+			firstText((post.followUp.mock.calls as unknown[][])[0]?.[0]),
 		).toContain('Select at least one')
 		expect(state.post).not.toHaveBeenCalled()
 	})
