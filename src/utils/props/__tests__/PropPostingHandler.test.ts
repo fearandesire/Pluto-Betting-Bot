@@ -485,7 +485,10 @@ describe('PropPostingHandler message references and idempotency', () => {
 				emoji:
 					team === prop.home_team
 						? 'Thunder'
-						: { toString: () => '<:timberwolves:42>' },
+						: {
+								toString: () =>
+									'<:timberwolves:123456789012345678>',
+							},
 			}))
 			const game = {
 				h2h: {
@@ -525,11 +528,22 @@ describe('PropPostingHandler message references and idempotency', () => {
 			expect(buttonIds(options)).toContain(
 				`prop_${game.h2h.home.outcome_uuid}`,
 			)
-			const header = toJsonComponents(options)[0].components?.[1] as {
-				content: string
-			}
+			const [header, , winnerRow] = toJsonComponents(options)[0]
+				.components as Array<{
+				content?: string
+				components?: Array<{ emoji?: { id?: string; name?: string } }>
+			}>
 			expect(header.content).toMatch(
-				/^### 🏀 <:timberwolves:42> MIN vs\. OKC\n/,
+				/\n🏀 <:timberwolves:123456789012345678> MIN vs\. OKC · Tip /,
+			)
+			expect(winnerRow.components?.map((button) => button.emoji)).toEqual(
+				[
+					expect.objectContaining({
+						id: '123456789012345678',
+						name: 'timberwolves',
+					}),
+					expect.objectContaining({ name: '🏆' }),
+				],
 			)
 		})
 

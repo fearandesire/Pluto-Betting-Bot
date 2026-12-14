@@ -50,7 +50,7 @@ The parlay builder predates the kit. It builds its container by hand and does no
 
 ### Prop boards
 
-A board is one game's props in one message: a heading, then each pair's text and its own Over/Under row. Rows are interleaved with their text, so `v2Payload()` took a `V2Item[]` that accepts an `ActionRowBuilder` between blocks. The board and its settlement edit are new surfaces C1b and C2b:
+A board is one game's props in one message: a compact heading with the matchup and tip time, then each pair's text and its own Over/Under row. A prop row shows the player, an injury tag (`Q` or `O`) when the payload carries one, the line and the stat, with no prices; game lines keep theirs. When the payload carries an ESPN athlete id, the row is a section with the player's headshot as its thumbnail, otherwise plain text. Winner buttons carry the team's nickname and its custom emoji, or 🏆 when the emoji is missing or malformed. The settled row's tally uses the server's `tally_noun`, falling back to "players". Rows are interleaved with their text, so `v2Payload()` took a `V2Item[]` that accepts an `ActionRowBuilder` between blocks. The board and its settlement edit are new surfaces C1b and C2b:
 
 | Surface | Builder | Edit |
 | --- | --- | --- |

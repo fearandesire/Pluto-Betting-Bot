@@ -1,6 +1,6 @@
 import type { ProcessedPropDto } from '@pluto-khronos/api-client'
 import { describe, expect, it } from 'vitest'
-import { propBoardPayload } from '../../builders/prop-board.js'
+import { type BoardProp, propBoardPayload } from '../../builders/prop-board.js'
 import { assertV2Budget } from '../kit.js'
 import {
 	disableSettledPropRow,
@@ -79,8 +79,8 @@ describe('settleV2BoardComponents', () => {
 		)
 		expect(touched).toBe(true)
 		const rows = containerRows(components)
-		const firstRow = rows[3]
-		const secondRow = rows[5]
+		const firstRow = rows[2]
+		const secondRow = rows[4]
 		expect(firstRow.components?.map((b) => b.disabled)).toEqual([
 			undefined,
 			undefined,
@@ -89,21 +89,76 @@ describe('settleV2BoardComponents', () => {
 			true,
 			true,
 		])
-		expect(rows[2].content).not.toContain('Result:')
-		expect(rows[4].content).toContain('Josh Allen')
-		expect(rows[4].content).toContain('**Result: Over ✅ — 2**')
-		expect(rows[4].content).toContain(
-			'-# 📊 61% of 23 predictors got it right.',
+		expect(rows[1].content).not.toContain('Result:')
+		expect(rows[3].content).toBe(
+			[
+				'**Josh Allen**',
+				'O/U `1.5` Passing Touchdowns',
+				'**Result: Over ✅ — 2**',
+				'-# 📊 61% of 23 players got it right',
+			].join('\n'),
 		)
 		// The heading and footer are untouched.
-		expect(rows[0].content).toBe('## 🎯 Accuracy Challenge')
-		expect(rows[6].content).toContain('Each prop grades in place')
+		expect(rows[0].content).toMatch(/^## 🎯 Accuracy Challenge\n/)
+		expect(rows[5].content).toContain('Each prop grades in place')
+	})
+
+	it("uses the server's tally noun, singular for one", () => {
+		const many = settleV2BoardComponents(
+			boardComponents(),
+			settlement,
+			'members',
+		)
+		expect(containerRows(many.components)[3].content).toContain(
+			'-# 📊 61% of 23 members got it right',
+		)
+		const one = settleV2BoardComponents(boardComponents(), {
+			...settlement,
+			tallies: { correct: 1, incorrect: 0, total: 1 },
+		})
+		expect(containerRows(one.components)[3].content).toContain(
+			'-# 📊 100% of 1 player got it right',
+		)
+	})
+
+	it('writes the result into a headshot row and leaves the photo in place', () => {
+		const components = toComponentJsonList(
+			propBoardPayload({
+				props: [
+					{ ...prop, espn_athlete_id: '3139477' } as BoardProp,
+					{ ...second, espn_athlete_id: '3918298' } as BoardProp,
+				],
+				sport: 'nfl',
+				teams,
+			}).components,
+		)
+		const settled = settleV2BoardComponents(components, settlement)
+		expect(settled.touched).toBe(true)
+		const rows = containerRows(settled.components) as Array<
+			Row & {
+				components?: Array<{ type?: number; content?: string }>
+				accessory?: unknown
+			}
+		>
+		const [, first, , headshot] = rows
+		expect(first.components?.[0].content).not.toContain('Result:')
+		expect(headshot.type).toBe(9)
+		expect(headshot.components?.[0].content).toContain(
+			'**Result: Over ✅ — 2**',
+		)
+		expect(headshot.accessory).toEqual({
+			type: 11,
+			media: {
+				url: 'https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png',
+			},
+		})
+		expect(rows[4].components?.map((b) => b.disabled)).toEqual([true, true])
 	})
 
 	it('replaces an earlier result instead of appending a second one', () => {
 		const first = settleV2BoardComponents(boardComponents(), settlement)
 		const retry = settleV2BoardComponents(first.components, settlement)
-		const text = (containerRows(retry.components)[4].content ?? '').split(
+		const text = (containerRows(retry.components)[3].content ?? '').split(
 			'\n',
 		)
 		expect(text.filter((line) => line.includes('**Result:'))).toHaveLength(
@@ -115,10 +170,10 @@ describe('settleV2BoardComponents', () => {
 	it('keeps a pathological row under the text budget and still shows the result', () => {
 		const components = boardComponents()
 		const rows = containerRows(components)
-		rows[4].content = 'x'.repeat(3000)
+		rows[3].content = 'x'.repeat(3000)
 
 		const settled = settleV2BoardComponents(components, settlement)
-		const content = containerRows(settled.components)[4].content ?? ''
+		const content = containerRows(settled.components)[3].content ?? ''
 
 		expect(content.length).toBeLessThanOrEqual(900)
 		expect(content).toContain('**Result: Over ✅ — 2**')

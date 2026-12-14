@@ -71,4 +71,10 @@ export const IMAGE_CACHE: Record<string, string> = {
 		'badge-p_due_a_win.png',
 	'https://cdn.discordapp.com/emojis/900000000000000010.png?size=128':
 		'badge-p_trust_the_process.png',
+	'https://a.espncdn.com/i/headshots/nfl/players/full/9000001.png':
+		'headshot-placeholder.png',
+	'https://a.espncdn.com/i/headshots/nfl/players/full/9000002.png':
+		'headshot-placeholder.png',
+	'https://a.espncdn.com/i/headshots/nfl/players/full/9000003.png':
+		'headshot-placeholder.png',
 }

@@ -100,7 +100,7 @@ describe('props builders (classic, pre-migration)', () => {
 			},
 			{
 				name: '📊 Prediction results',
-				value: '61% of 23 predictors got it right (14 correct, 9 incorrect).',
+				value: '61% of 23 players got it right (14 correct, 9 incorrect).',
 				inline: false,
 			},
 		])
@@ -120,7 +120,7 @@ describe('props builders (classic, pre-migration)', () => {
 			},
 			{
 				name: '📊 Prediction results',
-				value: '0% of 1 predictor got it right (0 correct, 0 incorrect).',
+				value: '0% of 1 player got it right (0 correct, 0 incorrect).',
 				inline: false,
 			},
 		])

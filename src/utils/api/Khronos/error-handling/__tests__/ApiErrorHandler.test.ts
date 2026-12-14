@@ -1,3 +1,4 @@
+import { ResponseError } from '@pluto-khronos/api-client'
 import {
 	type ButtonInteraction,
 	MessageFlags,
@@ -39,6 +40,59 @@ const apiError = {
 }
 
 afterEach(() => vi.useRealTimers())
+
+describe('ApiErrorHandler duplicate-pick refusal', () => {
+	const refusal = (body: unknown) =>
+		new ResponseError(
+			new Response(JSON.stringify(body), {
+				status: 409,
+				headers: { 'Content-Type': 'application/json' },
+			}),
+		)
+
+	it('shows the limit and the pick that used it from the 409 body', async () => {
+		const message = await new ApiErrorHandler().getErrorMessage(
+			refusal({
+				statusCode: 409,
+				exception: 'CodedApiErr',
+				message:
+					"You've used your 1 prop pick for MIN vs OKC (Rudy Gobert Over 10.5 Rebounds). You can make 1 per game.",
+				details: {
+					code: 'DUPLICATE_PREDICTION',
+					scope: 'player',
+					limit: 1,
+					used: {
+						prediction_id: 'pred-1',
+						outcome_uuid: 'outcome-1',
+						event_id: 'evt-1',
+						game_label: 'MIN vs OKC',
+						player: 'Rudy Gobert',
+						stat: 'Rebounds',
+						market_key: 'player_rebounds',
+						point: 10.5,
+						side: 'Over',
+					},
+				},
+			}),
+		)
+		expect(message).toBe(
+			"You've used your 1 prop for MIN vs OKC (Gobert Over 10.5). This server allows 1 per game.",
+		)
+	})
+
+	it("keeps today's message when the body predates the limit fields", async () => {
+		const today =
+			'User already has a prediction for this event (one prediction per event allowed)'
+		const message = await new ApiErrorHandler().getErrorMessage(
+			refusal({
+				statusCode: 409,
+				exception: 'HttpException',
+				message: today,
+			}),
+		)
+		expect(message).toBe(today)
+	})
+})
 
 describe('ApiErrorHandler on a V2 message', () => {
 	it('button deferred on a V2 message: zero editReply calls with embeds, V2 follow-up, no auto-delete', async () => {

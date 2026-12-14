@@ -2,10 +2,12 @@ import {
 	type AllUserPredictionsDto,
 	GetAllPredictionsFilteredStatusEnum,
 	type ProcessedPropDto,
+	ResponseError,
 } from '@pluto-khronos/api-client'
 import type { User } from 'discord.js'
 import { teamResolver } from 'resolve-team'
 import {
+	type BoardProp,
 	boardBrowseLines,
 	propBoardPayload,
 } from '../../../src/lib/discord/builders/prop-board.js'
@@ -28,7 +30,9 @@ import {
 	settleV2BoardComponents,
 	toComponentJsonList,
 } from '../../../src/lib/discord/v2/prop-settlement.js'
+import { ApiErrorHandler } from '../../../src/utils/api/Khronos/error-handling/ApiErrorHandler.js'
 import { DateManager } from '../../../src/utils/common/DateManager.js'
+import { ErrorEmbeds } from '../../../src/utils/common/errors/global.js'
 import Pagination from '../../../src/utils/embeds/pagination.js'
 import { type ClusterFixtures, FIXED } from './types.js'
 
@@ -71,9 +75,13 @@ async function propTeams() {
 
 const propPost = async () => propPostEmbed(prop, 'nfl', await propTeams())
 
-const boardProps: ProcessedPropDto[] = [
-	prop,
+// Headshots use fictional athlete ids mapped to a placeholder silhouette
+// (IMAGE_CACHE). Pacheco has no id, so his row shows the plain fallback.
+const boardProps: BoardProp[] = [
+	{ ...prop, espn_athlete_id: '9000001' },
 	{
+		...prop,
+		espn_athlete_id: '9000002',
 		...prop,
 		description: 'Josh Allen',
 		market_key: 'player_pass_tds',
@@ -91,6 +99,8 @@ const boardProps: ProcessedPropDto[] = [
 	},
 	{
 		...prop,
+		espn_athlete_id: '9000003',
+		injury_status: 'Questionable',
 		description: 'Travis Kelce',
 		market_key: 'player_reception_yds',
 		point: 58.5,
@@ -128,8 +138,52 @@ const propBoard = async () =>
 		props: boardProps,
 		sport: 'nfl',
 		teams: await propTeams(),
+		game: {
+			h2h: {
+				away: {
+					outcome_uuid: '7d0c7a52-1f0e-4a8e-9c35-2b6f0f1a0011',
+					outcome_name: 'Buffalo Bills',
+					price: 125,
+				},
+				home: {
+					outcome_uuid: '7d0c7a52-1f0e-4a8e-9c35-2b6f0f1a0012',
+					outcome_name: 'Kansas City Chiefs',
+					price: -145,
+				},
+			},
+			totals: {
+				point: 47.5,
+				over: {
+					outcome_uuid: '7d0c7a52-1f0e-4a8e-9c35-2b6f0f1a0013',
+					outcome_name: 'Over',
+					price: -110,
+				},
+				under: {
+					outcome_uuid: '7d0c7a52-1f0e-4a8e-9c35-2b6f0f1a0014',
+					outcome_name: 'Under',
+					price: -110,
+				},
+			},
+		},
 		browseToken: '0123456789abcdef',
 	})
+
+/** Khronos 409 bodies for a second prop pick on the same game. */
+const duplicatePick = (body: object) =>
+	new ResponseError(
+		new Response(JSON.stringify({ statusCode: 409, ...body }), {
+			status: 409,
+			headers: { 'Content-Type': 'application/json' },
+		}),
+	)
+
+const refusal = async (body: object) => ({
+	embeds: [
+		await ErrorEmbeds.predictionsErr(
+			await new ApiErrorHandler().getErrorMessage(duplicatePick(body)),
+		),
+	],
+})
 
 // C5: 12 predictions → two pages of 10, so Sapphire shows its nav row.
 const players: [string, string, string, number, 'over' | 'under'][] = [
@@ -422,6 +476,38 @@ const fixtures: ClusterFixtures = {
 				})
 				return { components: payload.components, flags: payload.flags }
 			},
+		},
+		{
+			id: 'C9',
+			name: 'Second prop pick on a game (refusal)',
+			before: () =>
+				refusal({
+					exception: 'HttpException',
+					message:
+						'User already has a prediction for this event (one prediction per event allowed)',
+				}),
+			after: () =>
+				refusal({
+					exception: 'CodedApiErr',
+					message:
+						"You've used your 1 prop pick for BUF vs KC (Patrick Mahomes Over 274.5 Passing Yards). You can make 1 per game.",
+					details: {
+						code: 'DUPLICATE_PREDICTION',
+						scope: 'player',
+						limit: 1,
+						used: {
+							prediction_id: 'pred-1',
+							outcome_uuid: prop.over.outcome_uuid,
+							event_id: prop.event_id,
+							game_label: 'BUF vs KC',
+							player: 'Patrick Mahomes',
+							stat: 'Passing Yards',
+							market_key: prop.market_key,
+							point: prop.point,
+							side: 'Over',
+						},
+					},
+				}),
 		},
 		{
 			id: 'C5',

@@ -5,6 +5,7 @@ import type {
 	Message,
 } from 'discord.js'
 import { APP_OWNER_INFO } from '../../../../lib/configs/constants.js'
+import { predictionLimitRefusal } from '../../../../lib/discord/builders/prop-refusal.js'
 import { sendErrorNotice } from '../../../../lib/discord/v2/notice.js'
 import {
 	ApiHttpErrorTypes,
@@ -138,6 +139,9 @@ export class ApiErrorHandler {
 	}
 
 	private resolveErrorMessage(apiError: KhronosApiError): string {
+		const refusal = predictionLimitRefusal(apiError.details)
+		if (refusal) return refusal
+
 		if (apiError.exception === ApiHttpErrorTypes.ClaimCooldown) {
 			if (apiError.details?.timeLeft) {
 				return `You are on cooldown and can claim again in ${apiError.details.timeLeft}`

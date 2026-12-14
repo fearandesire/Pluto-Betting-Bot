@@ -171,11 +171,40 @@ describe('NotificationService.processPropSettled', () => {
 				}),
 				expect.objectContaining({
 					name: '📊 Prediction results',
-					value: '41% of 27 predictors got it right (11 correct, 16 incorrect).',
+					value: '41% of 27 players got it right (11 correct, 16 incorrect).',
 				}),
 			]),
 		)
 		expect(edit.components).toEqual([])
+	})
+
+	it("counts the tally in the destination server's own word", async () => {
+		const message = createMessage()
+		mocks.fetchChannel.mockResolvedValue({
+			guildId: 'guild-1',
+			isTextBased: () => true,
+			messages: { fetch: vi.fn().mockResolvedValue(message) },
+		})
+		const tallyNoun = vi.fn().mockResolvedValue('members')
+
+		await new NotificationService(undefined, tallyNoun).processPropSettled(
+			payload,
+		)
+
+		expect(tallyNoun).toHaveBeenCalledWith('guild-1')
+		const edit = message.edit.mock.calls[0][0] as {
+			embeds: Array<{
+				toJSON: () => {
+					fields?: Array<{ name: string; value: string }>
+				}
+			}>
+		}
+		expect(edit.embeds[0].toJSON().fields).toContainEqual(
+			expect.objectContaining({
+				name: '📊 Prediction results',
+				value: '41% of 27 members got it right (11 correct, 16 incorrect).',
+			}),
+		)
 	})
 
 	it('deduplicates repeated message references and is idempotent on retry', async () => {
@@ -269,7 +298,7 @@ describe('NotificationService.processPropSettled', () => {
 					}),
 					expect.objectContaining({
 						name: '📊 Prediction results',
-						value: '0% of 2 predictors got it right (0 correct, 0 incorrect).',
+						value: '0% of 2 players got it right (0 correct, 0 incorrect).',
 					}),
 				]),
 			)
@@ -449,15 +478,15 @@ describe('NotificationService.processPropSettled', () => {
 			MessageFlags.IsComponentsV2,
 		)
 		const rows = edit.components[0].components
-		expect(rows[3].components.map((b: any) => b.disabled)).toEqual([
+		expect(rows[2].components.map((b: any) => b.disabled)).toEqual([
 			undefined,
 			undefined,
 		])
-		expect(rows[5].components.map((b: any) => b.disabled)).toEqual([
+		expect(rows[4].components.map((b: any) => b.disabled)).toEqual([
 			true,
 			true,
 		])
-		expect(rows[4].content).toContain('**Result: Over ❌ — 0**')
+		expect(rows[3].content).toContain('**Result: Over ❌ — 0**')
 	})
 
 	it('refuses to start a second edit while the message lock is held', async () => {
@@ -719,7 +748,7 @@ describe('NotificationService.processPropSettled', () => {
 		expect(body).toContain('Previously graded **Lost ❌**')
 		expect(body).toContain('**Result: Over ✅ — 37**')
 		expect(body).toContain(
-			'% of 27 predictors got it right (11 correct, 16 incorrect).',
+			'% of 27 players got it right (11 correct, 16 incorrect).',
 		)
 		expect(notice.reply).toEqual({
 			messageReference: 'message-1',

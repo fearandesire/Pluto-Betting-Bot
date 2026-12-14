@@ -7,8 +7,11 @@ import {
 } from '../../v2/__tests__/v2-assert.js'
 import { assertV2Budget } from '../../v2/kit.js'
 import {
+	type BoardProp,
 	boardBrowseLines,
 	decodePropsBrowseCustomId,
+	headshotUrl,
+	injuryTag,
 	propBoardPayload,
 	propsBrowseCustomId,
 } from '../prop-board.js'
@@ -44,10 +47,10 @@ describe('propBoardPayload', () => {
 			sport: 'nfl',
 			teams,
 		})
-		// container + heading + matchup + 2×(text + row + 2 buttons) + footer
+		// container + header + 2×(text + row + 2 buttons) + footer
 		expectV2Payload(payload, {
 			flags: MessageFlags.IsComponentsV2,
-			components: 12,
+			components: 11,
 		})
 		expect(payload.allowedMentions).toEqual({ parse: [] })
 		const [container] = toJsonComponents(payload) as Array<{
@@ -64,12 +67,15 @@ describe('propBoardPayload', () => {
 		}>
 		expect(container.accent_color).toBe(0xe31837)
 		expect(container.components.map((c) => c.type)).toEqual([
-			10, 10, 10, 1, 10, 1, 10,
+			10, 10, 1, 10, 1, 10,
 		])
-		expect(container.components[0].content).toBe('## 🎯 Accuracy Challenge')
-		expect(container.components[1].content).toContain('BUF vs. KC')
-		expect(container.components[2].content).toContain('Patrick Mahomes')
-		expect(container.components[4].content).toContain('Josh Allen')
+		expect(container.components[0].content).toMatch(
+			/^## 🎯 Accuracy Challenge\n🏈 BUF vs\. KC · Tip <t:\d+:f>$/,
+		)
+		expect(container.components[1].content).toBe(
+			'**Patrick Mahomes**\nO/U `274.5` Passing Yards',
+		)
+		expect(container.components[3].content).toContain('Josh Allen')
 		expect(
 			container.components
 				.filter((c) => c.type === 1)
@@ -80,9 +86,77 @@ describe('propBoardPayload', () => {
 			['prop_over-1', 'prop_under-1'],
 			['prop_over-2', 'prop_under-2'],
 		])
-		expect(container.components[6].content).toContain(
+		expect(container.components[5].content).toContain(
 			'Each prop grades in place',
 		)
+	})
+
+	it('shows no prices on prop rows', () => {
+		const payload = propBoardPayload({
+			props: [prop, second],
+			sport: 'nfl',
+			teams,
+		})
+		const texts = (
+			toJsonComponents(payload) as Array<{
+				components: Array<{ content?: string }>
+			}>
+		)[0].components.map((c) => c.content ?? '')
+		for (const price of ['-115', '+105', '+120', '-140']) {
+			expect(texts.join('\n')).not.toContain(price)
+		}
+	})
+
+	it('puts the headshot beside the player and tags a listed injury', () => {
+		const payload = propBoardPayload({
+			props: [
+				{
+					...prop,
+					espn_athlete_id: '3139477',
+					injury_status: 'Questionable',
+				} as BoardProp,
+				second,
+			],
+			sport: 'nfl',
+			teams,
+		})
+		const [container] = toJsonComponents(payload) as Array<{
+			components: Array<{
+				type: number
+				content?: string
+				components?: Array<{ type: number; content?: string }>
+				accessory?: unknown
+			}>
+		}>
+		const [, headshotRow, , plainRow] = container.components
+		expect(headshotRow.type).toBe(9)
+		expect(headshotRow.components?.[0].content).toBe(
+			'**Patrick Mahomes** `Q`\nO/U `274.5` Passing Yards',
+		)
+		expect(headshotRow.accessory).toEqual({
+			type: 11,
+			media: {
+				url: 'https://a.espncdn.com/i/headshots/nfl/players/full/3139477.png',
+			},
+		})
+		expect(plainRow.type).toBe(10)
+		expect(plainRow.content).toContain('Josh Allen')
+	})
+
+	it('falls back to a plain row when the athlete id is missing or malformed', () => {
+		for (const espn_athlete_id of [undefined, null, '', 'abc', '12/34']) {
+			const payload = propBoardPayload({
+				props: [{ ...prop, espn_athlete_id } as BoardProp],
+				sport: 'nba',
+				teams,
+			})
+			const types = (
+				toJsonComponents(payload) as Array<{
+					components: Array<{ type: number }>
+				}>
+			)[0].components.map((c) => c.type)
+			expect(types).not.toContain(9)
+		}
 	})
 
 	it('caps a board at four pairs', () => {
@@ -102,7 +176,7 @@ describe('propBoardPayload', () => {
 		expect(container.components.filter((c) => c.type === 1)).toHaveLength(4)
 	})
 
-	it('falls back to a label instead of an invalid timestamp', () => {
+	it('drops the tip time instead of showing an invalid timestamp', () => {
 		const payload = propBoardPayload({
 			props: [{ ...prop, commence_time: 'not-a-date' }],
 			sport: 'nfl',
@@ -111,8 +185,9 @@ describe('propBoardPayload', () => {
 		const [container] = toJsonComponents(payload) as Array<{
 			components: Array<{ content?: string }>
 		}>
-		expect(container.components[1].content).toContain('Player props')
-		expect(container.components[1].content).not.toContain('<t:')
+		expect(container.components[0].content).toBe(
+			'## 🎯 Accuracy Challenge\n🏈 BUF vs. KC',
+		)
 	})
 })
 
@@ -121,7 +196,11 @@ describe('board header emojis and game lines', () => {
 		type: number
 		content?: string
 		items?: Array<{ media: { url: string } }>
-		components?: Array<{ custom_id?: string; label?: string }>
+		components?: Array<{
+			custom_id?: string
+			label?: string
+			emoji?: { id?: string; name?: string; animated?: boolean }
+		}>
 	}
 	const nodes = (payload: ReturnType<typeof propBoardPayload>) =>
 		(toJsonComponents(payload) as Array<{ components: Node[] }>)[0]
@@ -164,57 +243,57 @@ describe('board header emojis and game lines', () => {
 				homeEmoji: '<:chiefs:2>',
 			},
 		})
-		expect(nodes(withEmojis)[1].content).toMatch(
-			/^### 🏈 <:bills:1> BUF vs\. <:chiefs:2> KC\n/,
+		expect(nodes(withEmojis)[0].content).toMatch(
+			/\n🏈 <:bills:1> BUF vs\. <:chiefs:2> KC · Tip /,
 		)
 		const oneEmoji = propBoardPayload({
 			props: [prop],
 			sport: 'nfl',
 			teams: { ...teams, homeEmoji: '<:chiefs:2>' },
 		})
-		expect(nodes(oneEmoji)[1].content).toMatch(
-			/^### 🏈 BUF vs\. <:chiefs:2> KC\n/,
+		expect(nodes(oneEmoji)[0].content).toMatch(
+			/\n🏈 BUF vs\. <:chiefs:2> KC · Tip /,
 		)
 	})
 
-	it('renders both logos, then the winner and total rows above the props', () => {
+	it('renders the winner and total rows, priced, above the props', () => {
 		const payload = propBoardPayload({
 			props: [prop],
 			sport: 'nfl',
-			teams,
+			teams: {
+				...teams,
+				awayEmoji: '<:bills:111111111111111111>',
+				homeEmoji: '<:chiefs:222222222222222222>',
+			},
 			game,
 		})
-		// container + heading + matchup + gallery + 2×(text + row + 2 buttons)
-		// + divider + pair (text + row + 2 buttons) + footer
+		// container + header + 2×(text + row + 2 buttons) + divider
+		// + pair (text + row + 2 buttons) + footer
 		expectV2Payload(payload, {
 			flags: MessageFlags.IsComponentsV2,
-			components: 18,
+			components: 16,
 		})
-		const [
-			,
-			header,
-			logos,
-			winner,
-			winnerRow,
-			total,
-			totalRow,
-			,
-			propText,
-		] = nodes(payload)
-		expect(header.content).toContain('Game lines and player props')
-		expect(logos.items?.map((item) => item.media.url)).toEqual([
-			'https://a.espncdn.com/i/teamlogos/nfl/500/buf.png',
-			'https://a.espncdn.com/i/teamlogos/nfl/500/kc.png',
-		])
+		const [, winner, winnerRow, total, totalRow, , propText] =
+			nodes(payload)
+		expect(nodes(payload).map((node) => node.type)).not.toContain(12)
 		expect(winner.content).toBe('**Game winner**\nBUF +150 • KC -180')
 		expect(
 			winnerRow.components?.map((button) => [
 				button.custom_id,
 				button.label,
+				button.emoji,
 			]),
 		).toEqual([
-			['prop_h2h-away', 'BUF'],
-			['prop_h2h-home', 'KC'],
+			[
+				'prop_h2h-away',
+				'Bills',
+				{ animated: false, id: '111111111111111111', name: 'bills' },
+			],
+			[
+				'prop_h2h-home',
+				'Chiefs',
+				{ animated: false, id: '222222222222222222', name: 'chiefs' },
+			],
 		])
 		expect(total.content).toBe(
 			'**Game total** • O/U `47.5`\nOver -110 • Under -105',
@@ -226,10 +305,35 @@ describe('board header emojis and game lines', () => {
 		expect(propText.content).toContain('Patrick Mahomes')
 	})
 
-	it('keeps a full four-pair board with game lines inside the V2 budget', () => {
+	it.each([undefined, '<:bills:1>', 'bills'])(
+		'gives a game-winner button a trophy when the team emoji is %j',
+		(awayEmoji) => {
+			const payload = propBoardPayload({
+				props: [prop],
+				sport: 'nfl',
+				teams: { ...teams, awayEmoji },
+				game,
+			})
+			const winnerRow = nodes(payload)[2]
+			expect(
+				winnerRow.components?.map((button) => [
+					button.label,
+					button.emoji?.name,
+					button.emoji?.id,
+				]),
+			).toEqual([
+				['Bills', '🏆', undefined],
+				['Chiefs', '🏆', undefined],
+			])
+		},
+	)
+
+	it('keeps the largest board, game lines and four headshot pairs, inside the V2 budget', () => {
 		const pairs = [0, 1, 2, 3].map((n) => ({
 			...prop,
 			description: 'P'.repeat(700),
+			espn_athlete_id: `300000${n}`,
+			injury_status: 'Questionable',
 			over: { ...prop.over, outcome_uuid: `over-${n}` },
 			under: { ...prop.under, outcome_uuid: `under-${n}` },
 		}))
@@ -240,11 +344,15 @@ describe('board header emojis and game lines', () => {
 			game,
 			browseToken: 'a'.repeat(16),
 		})
+		// container + header + game (2×(text + row + 2 buttons)) + divider
+		// + 4×(section + text + thumbnail + row + 2 buttons) + browse row
+		// + footer
 		expectV2Payload(payload, {
 			flags: MessageFlags.IsComponentsV2,
-			components: 32,
+			components: 38,
 		})
 		assertV2Budget(payload)
+		expect(nodes(payload).filter((node) => node.type === 9)).toHaveLength(4)
 		const ids = nodes(payload).flatMap(
 			(node) => node.components?.map((button) => button.custom_id) ?? [],
 		)
@@ -252,7 +360,7 @@ describe('board header emojis and game lines', () => {
 		expect(ids).toContain('props.browse.v1.aaaaaaaaaaaaaaaa')
 	})
 
-	it('shows only the market it has, and drops logos it cannot resolve', () => {
+	it('shows only the market it has', () => {
 		const payload = propBoardPayload({
 			props: [prop],
 			sport: 'nfl',
@@ -331,6 +439,29 @@ describe('Browse more', () => {
 		expect(lines[2]).toContain('Patrick Mahomes')
 		expect(lines[3]).toContain('Late Away vs. Late Home')
 		expect(lines[4]).toContain('Zed')
-		expect(lines[1]).toContain('Passing Touchdowns O/U `1.5`')
+		expect(lines[1]).toBe('**Josh Allen** · Passing Touchdowns O/U `1.5`')
+	})
+})
+
+describe('headshots and injury tags', () => {
+	it('builds the ESPN headshot url for the sport', () => {
+		expect(headshotUrl('nba', '3032976')).toBe(
+			'https://a.espncdn.com/i/headshots/nba/players/full/3032976.png',
+		)
+		expect(headshotUrl('nfl', ' 4426515 ')).toBe(
+			'https://a.espncdn.com/i/headshots/nfl/players/full/4426515.png',
+		)
+	})
+
+	it.each([
+		['Questionable', 'Q'],
+		['OUT', 'O'],
+		[' out ', 'O'],
+		['Active', null],
+		['Day-To-Day', null],
+		[null, null],
+		[undefined, null],
+	])('tags %j as %j', (status, tag) => {
+		expect(injuryTag(status)).toBe(tag)
 	})
 })

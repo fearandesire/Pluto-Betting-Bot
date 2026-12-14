@@ -11,17 +11,29 @@ import StringUtils from '../../../utils/common/string-utils.js'
 import {
 	divider,
 	footer,
-	gallery,
+	section,
 	text,
+	thumbnail,
 	type V2Item,
 	type V2MessagePayload,
 	v2Payload,
 } from '../v2/kit.js'
 import { PROP_ROW_TEXT_MAX_CHARS } from '../v2/prop-settlement.js'
-import { espnTeamLogoUrl } from './team-logos.js'
 
 /** One board holds at most four pairs so a settlement row stays readable. */
 export const PROP_BOARD_MAX_PAIRS = 4
+
+/**
+ * A pair as the board reads it. The athlete and injury fields are optional
+ * because Khronos releases that predate them omit them; the row then renders
+ * without a headshot or tag.
+ */
+export type BoardProp = ProcessedPropDto & {
+	/** Latest ESPN roster status, such as `Questionable` or `Out`. */
+	injury_status?: string | null
+	/** ESPN athlete id; drives the headshot thumbnail. */
+	espn_athlete_id?: string | null
+}
 
 /** Team data the board needs; resolved by the caller (TeamInfo). */
 export type PropBoardTeams = {
@@ -42,7 +54,7 @@ export type PropBoardTeams = {
  * in-place settlement patch serve game lines and player props alike.
  */
 export function propBoardPayload(args: {
-	props: readonly ProcessedPropDto[]
+	props: readonly BoardProp[]
 	sport: 'nfl' | 'nba'
 	teams: PropBoardTeams
 	/** Game winner and game total, on the game's first board only. */
@@ -56,20 +68,25 @@ export function propBoardPayload(args: {
 	const kickoff = kickoffStamp(pairs[0]?.commence_time)
 	const away = withEmoji(teams.awayEmoji, teams.awayAbbrev)
 	const home = withEmoji(teams.homeEmoji, teams.homeAbbrev)
-	const subtitle = game ? 'Game lines and player props' : 'Player props'
+	const matchup = `${sportEmoji} ${away} vs. ${home}`
 
 	const blocks: V2Item[] = [
-		text('## 🎯 Accuracy Challenge'),
 		text(
 			[
-				`### ${sportEmoji} ${away} vs. ${home}`,
-				kickoff ? `${kickoff} • ${subtitle}` : subtitle,
+				'## 🎯 Accuracy Challenge',
+				kickoff ? `${matchup} · Tip ${kickoff}` : matchup,
 			].join('\n'),
 		),
 	]
-	if (game) blocks.push(...gameBlock(game, sport, teams), divider())
+	if (game) blocks.push(...gameBlock(game, teams, pairs[0]), divider())
 	for (const prop of pairs) {
-		blocks.push(text(propLine(prop)), choiceRow(prop))
+		const headshot = headshotUrl(sport, prop.espn_athlete_id)
+		blocks.push(
+			headshot
+				? section(propLine(prop), thumbnail(headshot))
+				: text(propLine(prop)),
+			choiceRow(prop),
+		)
 	}
 	if (browseToken) blocks.push(browseRow(browseToken))
 	blocks.push(
@@ -87,18 +104,13 @@ function withEmoji(emoji: string | undefined, abbrev: string | string[]) {
 	return emoji ? `${emoji} ${abbrev}` : String(abbrev)
 }
 
-/** Both logos, then the winner and total rows, each text above its buttons. */
+/** The winner and total rows, each text above its buttons. */
 function gameBlock(
 	game: BoardGameMarkets,
-	sport: 'nfl' | 'nba',
 	teams: PropBoardTeams,
+	first: BoardProp | undefined,
 ): V2Item[] {
 	const items: V2Item[] = []
-	const logos = [
-		espnTeamLogoUrl(sport, teams.awayAbbrev),
-		espnTeamLogoUrl(sport, teams.homeAbbrev),
-	]
-	if (logos.every(Boolean)) items.push(gallery(logos as string[]))
 	if (game.h2h) {
 		const { away, home } = game.h2h
 		items.push(
@@ -109,8 +121,16 @@ function gameBlock(
 				].join('\n'),
 			),
 			new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
-				teamButton(away.outcome_uuid, String(teams.awayAbbrev)),
-				teamButton(home.outcome_uuid, String(teams.homeAbbrev)),
+				teamButton(
+					away.outcome_uuid,
+					teamLabel(first?.away_team, teams.awayAbbrev),
+					teams.awayEmoji,
+				),
+				teamButton(
+					home.outcome_uuid,
+					teamLabel(first?.home_team, teams.homeAbbrev),
+					teams.homeEmoji,
+				),
 			),
 		)
 	}
@@ -142,12 +162,54 @@ function gameBlock(
 	return items
 }
 
-function teamButton(outcomeUuid: string, label: string): ButtonBuilder {
+const CUSTOM_EMOJI_RE = /^<a?:\w{2,32}:\d{17,20}>$/
+
+/**
+ * The team's custom emoji when the bot can see one, else a trophy. Anything
+ * that is not full `<:name:id>` markup would parse to an id-less emoji, which
+ * Discord rejects for the whole message.
+ */
+function teamButton(
+	outcomeUuid: string,
+	label: string,
+	emoji: string | undefined,
+): ButtonBuilder {
 	return new ButtonBuilder()
 		.setCustomId(`prop_${outcomeUuid}`)
 		.setLabel(label)
-		.setEmoji('🏆')
+		.setEmoji(emoji && CUSTOM_EMOJI_RE.test(emoji) ? emoji : '🏆')
 		.setStyle(ButtonStyle.Primary)
+}
+
+/** `Minnesota Timberwolves` reads as `Timberwolves`; the abbreviation is the fallback. */
+function teamLabel(
+	fullName: string | undefined,
+	abbrev: string | string[],
+): string {
+	return fullName?.trim().split(/\s+/).pop() || String(abbrev)
+}
+
+const ESPN_ATHLETE_ID_RE = /^\d{1,12}$/
+
+/** ESPN's headshot for the athlete, or null when the id is missing or malformed. */
+export function headshotUrl(
+	sport: 'nfl' | 'nba',
+	athleteId: string | null | undefined,
+): string | null {
+	const id = athleteId?.trim()
+	if (!id || !ESPN_ATHLETE_ID_RE.test(id)) return null
+	return `https://a.espncdn.com/i/headshots/${sport}/players/full/${id}.png`
+}
+
+const INJURY_TAGS: Record<string, string> = {
+	questionable: 'Q',
+	out: 'O',
+}
+
+/** `Q` or `O` for a listed injury; null for active or unknown players. */
+export function injuryTag(status: string | null | undefined): string | null {
+	if (!status) return null
+	return INJURY_TAGS[status.trim().toLowerCase()] ?? null
 }
 
 /** Discord timestamp so every viewer reads the tip-off in their own zone. */
@@ -158,7 +220,8 @@ function kickoffStamp(commenceTime: string | undefined): string | null {
 	return `<t:${Math.floor(millis / 1000)}:f>`
 }
 
-function propLine(prop: ProcessedPropDto): string {
+/** Player and injury tag, then the line. Props are free picks, so no prices. */
+function propLine(prop: BoardProp): string {
 	const marketName = StringUtils.toTitleCase(
 		MarketKeyTranslations[prop.market_key] || prop.market_key,
 	)
@@ -166,9 +229,10 @@ function propLine(prop: ProcessedPropDto): string {
 		prop.point === null || prop.point === undefined
 			? ''
 			: ` \`${prop.point}\``
+	const tag = injuryTag(prop.injury_status)
 	const line = [
-		`**${prop.description}** • O/U${point} ${marketName}`,
-		`Over ${formatPrice(prop.over.price)} • Under ${formatPrice(prop.under.price)}`,
+		`**${prop.description}**${tag ? ` \`${tag}\`` : ''}`,
+		`O/U${point} ${marketName}`,
 	].join('\n')
 	return line.length > PROP_ROW_TEXT_MAX_CHARS
 		? `${line.slice(0, PROP_ROW_TEXT_MAX_CHARS - 1)}…`
@@ -180,7 +244,7 @@ function formatPrice(price: number): string {
 }
 
 function choiceRow(
-	prop: ProcessedPropDto,
+	prop: BoardProp,
 ): ActionRowBuilder<MessageActionRowComponentBuilder> {
 	return new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
 		choiceButton(prop.over.outcome_uuid, 'Over', '⬆️', ButtonStyle.Success),
@@ -266,9 +330,7 @@ export function boardBrowseLines(
 				left.description.localeCompare(right.description) ||
 				left.market_key.localeCompare(right.market_key),
 		)) {
-			lines.push(
-				`**${prop.description}** · ${marketName(prop)} · Over ${formatPrice(prop.over.price)} / Under ${formatPrice(prop.under.price)}`,
-			)
+			lines.push(`**${prop.description}** · ${marketName(prop)}`)
 		}
 	}
 	return lines
