@@ -161,6 +161,11 @@ function refineBoards(payload: DailyPropsPayload, ctx: z.RefinementCtx) {
 		issue(['boards'], 'Every prop must belong to exactly one board')
 }
 
+const propCorrectionDetailsShape = {
+	supersedes_actual_value: z.number().finite().nullable().optional(),
+	supersedes_winning_side_display: z.string().optional(),
+}
+
 const fallbackPropSettledNotificationSchema = z.object({
 	outcome_uuid: z.string().uuid(),
 	result: z.enum(['won', 'lost', 'push', 'void']),
@@ -186,6 +191,7 @@ const fallbackPropSettledNotificationSchema = z.object({
 	correction: z.literal(true).optional(),
 	supersedes_result: z.enum(['won', 'lost', 'push', 'void']).optional(),
 	revision: z.number().int().positive().optional(),
+	...propCorrectionDetailsShape,
 })
 
 const fallbackParlayLegNotificationSchema = z.object({
@@ -355,7 +361,10 @@ export const dailyPropsPayloadSchema = keepsBoardFields(
 export const propSettledNotificationSchema = isUsableSchema(
 	sharedPayloadExports.propSettledNotificationSchema,
 )
-	? sharedPayloadExports.propSettledNotificationSchema
+	? z.intersection(
+			sharedPayloadExports.propSettledNotificationSchema,
+			z.object(propCorrectionDetailsShape),
+		)
 	: fallbackPropSettledNotificationSchema
 
 export const parlayResultNotificationSchema = isUsableSchema(

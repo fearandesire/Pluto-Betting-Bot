@@ -745,8 +745,7 @@ describe('NotificationService.processPropSettled', () => {
 		})
 		const body = JSON.stringify(notice.components)
 		expect(body).toContain('📝 Corrected prop result')
-		expect(body).toContain('Previously graded **Lost ❌**')
-		expect(body).toContain('**Result: Over ✅ — 37**')
+		expect(body).toContain('Updated result: Lost → Over')
 		expect(body).toContain(
 			'% of 27 players got it right (11 correct, 16 incorrect).',
 		)
@@ -786,6 +785,27 @@ describe('NotificationService.processPropSettled', () => {
 		mocks.fetchChannel.mockResolvedValue(channel)
 
 		await new NotificationService().processPropSettled(payload)
+
+		expect(message.edit).toHaveBeenCalledOnce()
+		expect(send).not.toHaveBeenCalled()
+	})
+
+	it('does not announce a correction that leaves the grade unchanged', async () => {
+		const message = createMessage()
+		const send = vi.fn().mockResolvedValue({ id: 'correction-1' })
+		mocks.fetchChannel.mockResolvedValue({
+			guildId: 'guild-1',
+			isTextBased: () => true,
+			send,
+			messages: { fetch: vi.fn().mockResolvedValue(message) },
+		})
+
+		await new NotificationService().processPropSettled({
+			...payload,
+			correction: true,
+			supersedes_result: payload.result,
+			revision: 1,
+		})
 
 		expect(message.edit).toHaveBeenCalledOnce()
 		expect(send).not.toHaveBeenCalled()
