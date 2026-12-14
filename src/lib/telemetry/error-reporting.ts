@@ -22,6 +22,13 @@ interface ErrorSink {
 
 let sink: ErrorSink | undefined
 
+const DISCORD_CALLBACK_TOKEN = /\b(interactions|webhooks)\/(\d+)\/[^/\s?#"']+/g
+
+/** Masks the token segment of Discord interaction and webhook URLs. */
+export function redactSecrets(value: string): string {
+	return value.replace(DISCORD_CALLBACK_TOKEN, '$1/$2/[redacted]')
+}
+
 /** Read from `process.env` directly so reporting works before and without `env.ts`. */
 export const errorReportingDsn = (): string | undefined =>
 	process.env.SENTRY_DSN?.trim() || undefined
@@ -51,9 +58,16 @@ export async function initErrorReporting(
 					integration.name !== 'OnUnhandledRejection',
 			),
 		initialScope: { tags: { service: 'pluto', feature: 'props' } },
+		beforeBreadcrumb: () => null,
 		beforeSend: (event) => {
 			delete event.user
 			delete event.server_name
+			delete event.breadcrumbs
+			if (event.message) event.message = redactSecrets(event.message)
+			for (const exception of event.exception?.values ?? []) {
+				if (exception.value)
+					exception.value = redactSecrets(exception.value)
+			}
 			if (event.request) {
 				delete event.request.headers
 				delete event.request.cookies
@@ -79,29 +93,36 @@ export async function initErrorReporting(
 }
 
 /**
- * Logs the error and, when Sentry is on, sends it there. Never throws. The
- * logger loads lazily so importing this module never parses the startup env.
+ * Logs the error and, when Sentry is on, sends it there. Never throws or
+ * rejects; the promise settles once the log line is written. The logger loads
+ * lazily so importing this module never parses the startup env.
  */
-export function reportError(error: unknown, context: ErrorReportContext): void {
+export function reportError(
+	error: unknown,
+	context: ErrorReportContext,
+): Promise<void> {
 	try {
-		void log({
+		const logged = log({
 			message: 'Unhandled error reported',
 			event: context.event,
 			where: context.where,
 			...context.tags,
 			error_name: error instanceof Error ? error.name : typeof error,
-			error_message: (error instanceof Error
-				? error.message
-				: String(error)
+			error_message: redactSecrets(
+				error instanceof Error ? error.message : String(error),
 			).slice(0, 500),
 			stack:
-				error instanceof Error
-					? error.stack?.split('\n').slice(0, 8).join('\n')
+				error instanceof Error && error.stack
+					? redactSecrets(
+							error.stack.split('\n').slice(0, 8).join('\n'),
+						)
 					: undefined,
 		})
 		sink?.capture(error, context)
+		return logged
 	} catch {
 		// Reporting must never throw from an error path.
+		return Promise.resolve()
 	}
 }
 

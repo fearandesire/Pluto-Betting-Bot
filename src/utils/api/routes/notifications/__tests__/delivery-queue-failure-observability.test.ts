@@ -136,6 +136,21 @@ describe('notification delivery failure observability', () => {
 		await queue.close()
 	})
 
+	it('does not alert twice for a job that process() already marked dead', async () => {
+		const { queue, reporter } = buildQueue()
+
+		await queue.handleJobFailed(
+			jobFor(envelope, 8),
+			new UnrecoverableError('Permanent failure on 1 of 1 destinations.'),
+		)
+
+		expect(loggedEvents('error')).toEqual([
+			'notification.delivery.job_failed',
+		])
+		expect(reporter.firing).not.toHaveBeenCalled()
+		await queue.close()
+	})
+
 	it('only logs the attempt when retries remain', async () => {
 		const { queue, reporter } = buildQueue()
 
@@ -302,6 +317,7 @@ describe('notification delivery queue stats', () => {
 
 		expect(logger.info).toHaveBeenCalledWith(
 			expect.objectContaining({
+				message: 'notification.delivery.queue_stats',
 				event: 'notification.delivery.queue_stats',
 				queue: 'notification-delivery-v1',
 				waiting: 0,

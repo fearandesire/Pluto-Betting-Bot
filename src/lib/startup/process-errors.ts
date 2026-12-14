@@ -29,13 +29,17 @@ export function installProcessErrorHandlers({
 	flushTimeoutMs = 2_000,
 }: ProcessErrorHandlerOptions = {}): void {
 	processLike.on('unhandledRejection', (reason) => {
-		reportError(reason, { event: 'process.unhandled_rejection' })
+		void reportError(reason, { event: 'process.unhandled_rejection' })
 	})
 	let exiting = false
 	processLike.on('uncaughtException', (error) => {
-		reportError(error, { event: 'process.uncaught_exception' })
+		const logged = reportError(error, {
+			event: 'process.uncaught_exception',
+		})
 		if (exiting) return
 		exiting = true
-		void flushErrorReporting(flushTimeoutMs).finally(() => exitProcess(1))
+		void logged
+			.then(() => flushErrorReporting(flushTimeoutMs))
+			.finally(() => exitProcess(1))
 	})
 }

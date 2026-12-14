@@ -1,4 +1,5 @@
 import { Queue } from 'bullmq'
+import { registerShutdownQueue } from '../../../lib/startup/shutdown-registry.js'
 import {
 	NOTIFICATION_DELIVERY_CONNECTION,
 	NOTIFICATION_DELIVERY_QUEUE,
@@ -12,10 +13,12 @@ let handle: { queue: Queue } | undefined
  * dashboard never starts a second worker or swaps the dispatcher.
  */
 export function getNotificationDeliveryBoardQueue(): { queue: Queue } {
-	handle ??= {
-		queue: new Queue(NOTIFICATION_DELIVERY_QUEUE, {
+	if (!handle) {
+		const queue = new Queue(NOTIFICATION_DELIVERY_QUEUE, {
 			connection: NOTIFICATION_DELIVERY_CONNECTION,
-		}),
+		})
+		registerShutdownQueue('notification-delivery-board', queue)
+		handle = { queue }
 	}
 	return handle
 }

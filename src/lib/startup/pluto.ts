@@ -1,4 +1,7 @@
-import { configureSystemNotificationDelivery } from '../../utils/api/routes/notifications/delivery-queue.js'
+import {
+	configureSystemNotificationDelivery,
+	getNotificationDeliveryQueue,
+} from '../../utils/api/routes/notifications/delivery-queue.js'
 import { logger } from '../../utils/logging/WinstonLogger.js'
 import env, { isSystemStartupMode, type ParsedStartupEnv } from './env.js'
 import { installShutdownHandlers } from './shutdown.js'
@@ -63,6 +66,9 @@ export async function initializeStartupServices(
 	}
 
 	await initializeRedisBackedStartupServices(startupEnv)
+	// Start the delivery worker now so jobs left from before a restart resume
+	// and queue stats are logged without waiting for new deliveries.
+	getNotificationDeliveryQueue()
 }
 
 export async function initializeSystemStartupServices(

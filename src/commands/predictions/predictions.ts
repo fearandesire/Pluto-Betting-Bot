@@ -510,7 +510,7 @@ export class UserCommand extends Subcommand {
 					return row
 				})
 			reply.edit({ components: disabled }).catch((error: unknown) => {
-				reportError(error, {
+				void reportError(error, {
 					event: 'interaction.error',
 					where: 'predictions.leaderboard.collector_end',
 				})

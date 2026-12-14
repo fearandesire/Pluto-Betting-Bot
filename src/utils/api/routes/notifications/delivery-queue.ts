@@ -689,7 +689,8 @@ export class NotificationDeliveryQueue {
 			event: 'notification.delivery.job_failed',
 			...details,
 		})
-		if (!exhausted || !job) return
+		// process() already logged and alerted before throwing UnrecoverableError.
+		if (!exhausted || !job || error.name === 'UnrecoverableError') return
 		await this.logEvent('error', {
 			event: 'notification.delivery.exhausted',
 			...details,
@@ -703,7 +704,11 @@ export class NotificationDeliveryQueue {
 	): Promise<void> {
 		try {
 			const { logger } = await import('../../../logging/WinstonLogger.js')
-			logger[level]({ method: 'NotificationDeliveryQueue', ...fields })
+			logger[level]({
+				message: String(fields.event),
+				method: 'NotificationDeliveryQueue',
+				...fields,
+			})
 		} catch {
 			// Logging must never change delivery behaviour.
 		}

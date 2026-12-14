@@ -17,7 +17,7 @@ export class ListenerErrorListener extends Listener<
 	}
 
 	public override run(error: unknown, { piece }: ListenerErrorPayload) {
-		reportError(error, {
+		void reportError(error, {
 			event: 'listener.error',
 			where: piece.name,
 			tags: { listener_event: String(piece.event) },

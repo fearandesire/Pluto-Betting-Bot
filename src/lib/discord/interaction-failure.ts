@@ -58,7 +58,7 @@ export async function handleInteractionFailure(
 	where: string,
 	tags: Record<string, string> = {},
 ): Promise<void> {
-	reportError(error, {
+	void reportError(error, {
 		event: 'interaction.error',
 		where,
 		tags: { interaction_type: interactionKind(interaction), ...tags },

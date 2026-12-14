@@ -57,6 +57,7 @@ vi.mock('../env.js', () => ({
 
 vi.mock('../../../utils/api/routes/notifications/delivery-queue.js', () => ({
 	configureSystemNotificationDelivery: vi.fn(),
+	getNotificationDeliveryQueue: vi.fn(),
 	resetNotificationDeliveryQueue: vi.fn(),
 }))
 
