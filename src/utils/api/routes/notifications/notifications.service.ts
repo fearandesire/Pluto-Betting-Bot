@@ -497,7 +497,8 @@ export default class NotificationService {
 		data: PropSettledNotification,
 		tallyNoun: string,
 	): Promise<void> {
-		if (data.correction !== true) return
+		if (data.correction !== true || data.supersedes_result === data.result)
+			return
 		const revision = data.revision ?? 0
 		const marker = createHash('sha256')
 			.update(`${data.outcome_uuid}:${revision}:${original.id}`)

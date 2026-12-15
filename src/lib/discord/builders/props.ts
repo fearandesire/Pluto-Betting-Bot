@@ -174,27 +174,52 @@ export function propCorrectionPayload(
 	data: PropSettledNotification,
 	tallyNoun?: string,
 ): V2MessagePayload {
-	const superseded = data.supersedes_result
 	const lines = [
 		'## 📝 Corrected prop result',
 		`**${data.description}**${formatPropPoint(data)}`,
 		`**Market:** ${MarketKeyTranslations[data.market_key] || data.market_key}`,
-	]
-	if (superseded) {
-		lines.push(
-			`-# Previously graded **${PROP_RESULT_LABELS[superseded]} ${PROP_RESULT_ICONS[superseded]}**`,
-		)
-	}
-	lines.push(
 		'',
-		formatPropResult(data),
-		`📊 ${formatPropTallies(data, tallyNoun)}`,
-	)
+		formatPropCorrection(data),
+	]
+	if (!isCancelled(data)) {
+		lines.push(`📊 ${formatPropTallies(data, tallyNoun)}`)
+	}
 
 	return v2Payload({
 		blocks: [text(lines.join('\n'))],
 		accent: accent('warning'),
 	})
+}
+
+function formatPropCorrection(data: PropSettledNotification): string {
+	const previousResult = data.supersedes_result
+	const wasCancelled = previousResult === 'push' || previousResult === 'void'
+	const previousSide = wasCancelled
+		? undefined
+		: data.supersedes_winning_side_display?.trim()
+	const cancelled = isCancelled(data)
+	const nextSide = cancelled ? undefined : data.winning_side_display?.trim()
+	const previous = wasCancelled
+		? 'Pick cancelled'
+		: previousSide || (previousResult && PROP_RESULT_LABELS[previousResult])
+	const next = cancelled
+		? `${CANCELLED_NOTE}.`
+		: nextSide && data.result === 'lost'
+			? `${nextSide} lost`
+			: nextSide || PROP_RESULT_LABELS[data.result]
+	const transition =
+		previousSide && nextSide && data.result === 'won'
+			? `${previousSide} → ${nextSide} ${PROP_RESULT_ICONS.won}`
+			: previous
+				? `${previous} → ${next}`
+				: next
+	const from = data.supersedes_actual_value
+	const to = data.actual_value
+	const boxScore =
+		from != null && to != null && from !== to
+			? ` (box score changed from ${from} to ${to})`
+			: ''
+	return `Updated result: ${transition}${boxScore}`
 }
 
 function formatPropPoint(data: PropSettledNotification): string {
