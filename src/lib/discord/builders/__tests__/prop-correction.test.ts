@@ -50,7 +50,7 @@ describe('prop correction reply', () => {
 		})
 
 		expect(reply).toContain(
-			'Updated result: Over ✅ → Under ❌ (box score changed from 11 to 10)',
+			'Updated result: Over → Under ✅ (box score changed from 11 to 10)',
 		)
 		expect(reply).toContain(
 			'38% of 8 players got it right (3 correct, 5 incorrect).',
@@ -104,7 +104,7 @@ describe('prop correction reply', () => {
 				supersedes_actual_value: value,
 			})
 
-			expect(reply).toContain('Updated result: Over ✅ → Under ❌')
+			expect(reply).toContain('Updated result: Over → Under ✅')
 			expect(reply).not.toContain('box score changed')
 		},
 	)

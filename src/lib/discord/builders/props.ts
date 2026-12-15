@@ -209,7 +209,7 @@ function formatPropCorrection(data: PropSettledNotification): string {
 			: nextSide || PROP_RESULT_LABELS[data.result]
 	const transition =
 		previousSide && nextSide && data.result === 'won'
-			? `${previousSide} ✅ → ${nextSide} ❌`
+			? `${previousSide} → ${nextSide} ${PROP_RESULT_ICONS.won}`
 			: previous
 				? `${previous} → ${next}`
 				: next
