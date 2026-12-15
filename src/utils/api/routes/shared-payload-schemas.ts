@@ -91,6 +91,11 @@ const fallbackDailyPropsPayloadSchema = z.object({
 			point: z.number(),
 			over: dailyPropOutcomeSchema,
 			under: dailyPropOutcomeSchema,
+			home_team_abbr: z.string().nullable().optional(),
+			away_team_abbr: z.string().nullable().optional(),
+			espn_athlete_id: z.string().nullable().optional(),
+			player_team_id: z.string().nullable().optional(),
+			injury_status: z.string().nullable().optional(),
 		}),
 	),
 	guilds: z.array(
@@ -304,6 +309,8 @@ const boardGameProbe: DailyPropsPayload = {
 			point: 1.5,
 			over: probeOutcome('01', 'Over'),
 			under: probeOutcome('02', 'Under'),
+			espn_athlete_id: '1',
+			injury_status: 'Questionable',
 		},
 	],
 	guilds: [{ guild_id: 'probe', channel_id: 'probe', sport: 'nba' }],
@@ -322,16 +329,24 @@ const boardGameProbe: DailyPropsPayload = {
 	],
 }
 
-/** Published schemas before board game blocks strip `boards[].game`. */
-function keepsBoardGames(
+/**
+ * Published schemas before board game blocks strip `boards[].game`, and
+ * those before board v2 strip the headshot and injury fields.
+ */
+function keepsBoardFields(
 	schema: z.ZodType<DailyPropsPayload> | undefined,
 ): schema is z.ZodType<DailyPropsPayload> {
 	if (!isUsableSchema(schema)) return false
 	const parsed = schema.safeParse(boardGameProbe)
-	return parsed.success && parsed.data.boards?.[0]?.game !== undefined
+	return (
+		parsed.success &&
+		parsed.data.boards?.[0]?.game !== undefined &&
+		parsed.data.props[0]?.espn_athlete_id === '1' &&
+		parsed.data.props[0]?.injury_status === 'Questionable'
+	)
 }
 
-export const dailyPropsPayloadSchema = keepsBoardGames(
+export const dailyPropsPayloadSchema = keepsBoardFields(
 	sharedPayloadExports.dailyPropsPayloadSchema,
 )
 	? sharedPayloadExports.dailyPropsPayloadSchema

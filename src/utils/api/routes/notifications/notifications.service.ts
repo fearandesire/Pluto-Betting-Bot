@@ -13,6 +13,7 @@ import {
 	refundResultPayload,
 } from '../../../../lib/discord/builders/notifications.js'
 import {
+	DEFAULT_TALLY_NOUN,
 	propCorrectionPayload,
 	propSettlementEmbed,
 } from '../../../../lib/discord/builders/props.js'
@@ -57,11 +58,38 @@ function createDeliveryNonce(
 		.slice(0, 25)
 }
 
+/**
+ * One cache for every service instance, created on the first settlement. The
+ * Khronos client loads lazily, like the Redis cache below, so importing this
+ * service does not need the API environment.
+ */
+let sharedGuildTallyNoun: ((guildId: string) => Promise<string>) | undefined
+const defaultGuildTallyNoun = async (guildId: string): Promise<string> => {
+	try {
+		if (!sharedGuildTallyNoun) {
+			const { createGuildTallyNoun } = await import(
+				'../../Khronos/props/guild-tally-noun.js'
+			)
+			sharedGuildTallyNoun = createGuildTallyNoun()
+		}
+		return await sharedGuildTallyNoun(guildId)
+	} catch {
+		return DEFAULT_TALLY_NOUN
+	}
+}
+
 export default class NotificationService {
 	private bigWinAnnouncementService?: BigWinAnnouncementService
+	private readonly guildTallyNoun: (guildId: string) => Promise<string>
 
-	constructor(bigWinAnnouncementService?: BigWinAnnouncementService) {
+	constructor(
+		bigWinAnnouncementService?: BigWinAnnouncementService,
+		guildTallyNoun: (
+			guildId: string,
+		) => Promise<string> = defaultGuildTallyNoun,
+	) {
 		this.bigWinAnnouncementService = bigWinAnnouncementService
+		this.guildTallyNoun = guildTallyNoun
 	}
 
 	async processBetResults(data: NotifyBetUsers): Promise<void> {
@@ -410,9 +438,10 @@ export default class NotificationService {
 			return
 		}
 		const components = toComponentJsonList(message.components)
+		const tallyNoun = await this.guildTallyNoun(reference.guild_id)
 
 		if (isV2Message(message)) {
-			const settled = settleV2BoardComponents(components, data)
+			const settled = settleV2BoardComponents(components, data, tallyNoun)
 			if (!settled.touched) {
 				throw propSettlementRowMissing(
 					`Board ${reference.message_id} has no row for outcome ${data.outcome_uuid}`,
@@ -424,13 +453,13 @@ export default class NotificationService {
 				flags: v2EditFlags(),
 			})
 			await this.recordAppliedRevision(reference, revision)
-			await this.announcePropCorrection(channel, message, data)
+			await this.announcePropCorrection(channel, message, data, tallyNoun)
 			return
 		}
 
 		const updatedEmbeds = message.embeds.map((embed, index) =>
 			index === 0
-				? this.buildPropSettlementEmbed(message, data)
+				? this.buildPropSettlementEmbed(message, data, tallyNoun)
 				: EmbedBuilder.from(embed),
 		)
 		if (updatedEmbeds.length === 0) {
@@ -449,7 +478,7 @@ export default class NotificationService {
 			components: settled.components as never,
 		})
 		await this.recordAppliedRevision(reference, revision)
-		await this.announcePropCorrection(channel, message, data)
+		await this.announcePropCorrection(channel, message, data, tallyNoun)
 	}
 
 	/**
@@ -466,6 +495,7 @@ export default class NotificationService {
 		channel: SendableChannels,
 		original: Message,
 		data: PropSettledNotification,
+		tallyNoun: string,
 	): Promise<void> {
 		if (data.correction !== true) return
 		const revision = data.revision ?? 0
@@ -484,7 +514,7 @@ export default class NotificationService {
 		let posted: Message
 		try {
 			posted = await channel.send({
-				...propCorrectionPayload(data),
+				...propCorrectionPayload(data, tallyNoun),
 				reply: {
 					messageReference: original.id,
 					failIfNotExists: false,
@@ -762,12 +792,13 @@ export default class NotificationService {
 	private buildPropSettlementEmbed(
 		message: Message,
 		data: PropSettledNotification,
+		tallyNoun: string,
 	): EmbedBuilder {
 		const originalEmbed = message.embeds[0]
 		if (!originalEmbed) {
 			throw new Error('Original prop message has no embed to update')
 		}
-		return propSettlementEmbed(originalEmbed, data)
+		return propSettlementEmbed(originalEmbed, data, tallyNoun)
 	}
 
 	private async announceParlayWin(

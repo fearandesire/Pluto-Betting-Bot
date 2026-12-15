@@ -8,6 +8,7 @@ import { propRowResultLines } from '../builders/props.js'
  */
 const ACTION_ROW = 1
 const BUTTON = 2
+const SECTION = 9
 const TEXT_DISPLAY = 10
 
 const PROP_BUTTON_PREFIX = 'prop_'
@@ -92,15 +93,17 @@ function disableRow(nodes: ComponentJson[], outcomeUuid: string): boolean {
 export function settleV2BoardComponents(
 	components: readonly ComponentJson[],
 	data: PropSettledNotification,
+	tallyNoun?: string,
 ): { components: ComponentJson[]; touched: boolean } {
 	const cloned = structuredClone(components) as ComponentJson[]
-	const touched = patchV2Nodes(cloned, data)
+	const touched = patchV2Nodes(cloned, data, tallyNoun)
 	return { components: cloned, touched }
 }
 
 function patchV2Nodes(
 	nodes: ComponentJson[],
 	data: PropSettledNotification,
+	tallyNoun: string | undefined,
 ): boolean {
 	for (let index = 0; index < nodes.length; index++) {
 		const node = nodes[index]
@@ -116,11 +119,15 @@ function patchV2Nodes(
 			}
 			const rowText = precedingTextDisplay(nodes, index)
 			if (rowText) {
-				rowText.content = mergeResult(rowText.content ?? '', data)
+				rowText.content = mergeResult(
+					rowText.content ?? '',
+					data,
+					tallyNoun,
+				)
 			}
 			return true
 		}
-		if (node.components && patchV2Nodes(node.components, data)) {
+		if (node.components && patchV2Nodes(node.components, data, tallyNoun)) {
 			return true
 		}
 	}
@@ -139,19 +146,33 @@ function isSettledRow(node: ComponentJson, outcomeUuid: string): boolean {
 	)
 }
 
-/** The pair's text block immediately precedes its button row. */
+/**
+ * The pair's text block immediately precedes its button row: a plain text
+ * display, or the text inside a headshot section.
+ */
 function precedingTextDisplay(
 	nodes: readonly ComponentJson[],
 	rowIndex: number,
 ): ComponentJson | undefined {
 	for (let index = rowIndex - 1; index >= 0; index--) {
-		if (nodes[index].type === TEXT_DISPLAY) return nodes[index]
+		const node = nodes[index]
+		if (node.type === TEXT_DISPLAY) return node
+		if (node.type === SECTION) {
+			const texts = (node.components ?? []).filter(
+				(child) => child.type === TEXT_DISPLAY,
+			)
+			return texts[texts.length - 1]
+		}
 	}
 	return undefined
 }
 
 /** Replace an earlier result instead of appending it twice on retry. */
-function mergeResult(content: string, data: PropSettledNotification): string {
+function mergeResult(
+	content: string,
+	data: PropSettledNotification,
+	tallyNoun: string | undefined,
+): string {
 	const existing = content
 		.split('\n')
 		.filter(
@@ -160,7 +181,7 @@ function mergeResult(content: string, data: PropSettledNotification): string {
 				!line.startsWith(TALLY_PREFIX),
 		)
 		.join('\n')
-	const suffix = propRowResultLines(data).join('\n')
+	const suffix = propRowResultLines(data, tallyNoun).join('\n')
 	const room = PROP_ROW_TEXT_MAX_CHARS - suffix.length - 1
 	const head =
 		existing.length > room

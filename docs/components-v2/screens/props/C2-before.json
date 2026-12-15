@@ -6,7 +6,7 @@
 	"embeds": [
 		{
 			"title": "🎯 Accuracy Challenge",
-			"description": "### **Patrick Mahomes** • O/U **`274.5`** Passing Yards\n\n**Market:** Passing Yards\n**Over**: -115\n**Under**: -105",
+			"description": "### **Patrick Mahomes** • O/U **`274.5`** Passing Yards\n\n**Market:** Passing Yards",
 			"fields": [
 				{
 					"name": "Match",
@@ -25,7 +25,7 @@
 				},
 				{
 					"name": "📊 Prediction results",
-					"value": "61% of 23 predictors got it right (14 correct, 9 incorrect).",
+					"value": "61% of 23 players got it right (14 correct, 9 incorrect).",
 					"inline": false
 				}
 			],

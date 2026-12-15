@@ -55,7 +55,6 @@ export function propPostEmbed(
 	const descriptionLines = [
 		`### **${prop.description}** • O/U **\`${prop.point}\`** ${marketName}\n`,
 		`**Market:** ${marketName}`,
-		`**Over**: ${prop.over.price > 0 ? '+' : ''}${prop.over.price}\n**Under**: ${prop.under.price > 0 ? '+' : ''}${prop.under.price}`,
 	]
 
 	return new EmbedBuilder()
@@ -108,6 +107,7 @@ export function propPostButtons(
 export function propSettlementEmbed(
 	originalEmbed: Embed | APIEmbed,
 	data: PropSettledNotification,
+	tallyNoun?: string,
 ): EmbedBuilder {
 	const embed = EmbedBuilder.from(originalEmbed)
 	const fields = [...(embed.data.fields ?? [])]
@@ -120,7 +120,7 @@ export function propSettlementEmbed(
 	}
 	const tallyField = {
 		name: tallyFieldName,
-		value: formatPropTallies(data),
+		value: formatPropTallies(data, tallyNoun),
 		inline: false,
 	}
 
@@ -153,8 +153,8 @@ function formatPropResult(data: PropSettledNotification): string {
 const PROP_RESULT_LABELS: Record<PropSettledNotification['result'], string> = {
 	won: 'Won',
 	lost: 'Lost',
-	push: 'Push',
-	void: 'Voided',
+	push: 'Cancelled',
+	void: 'Cancelled',
 }
 
 const PROP_RESULT_ICONS: Record<PropSettledNotification['result'], string> = {
@@ -172,6 +172,7 @@ const PROP_RESULT_ICONS: Record<PropSettledNotification['result'], string> = {
  */
 export function propCorrectionPayload(
 	data: PropSettledNotification,
+	tallyNoun?: string,
 ): V2MessagePayload {
 	const superseded = data.supersedes_result
 	const lines = [
@@ -184,7 +185,11 @@ export function propCorrectionPayload(
 			`-# Previously graded **${PROP_RESULT_LABELS[superseded]} ${PROP_RESULT_ICONS[superseded]}**`,
 		)
 	}
-	lines.push('', formatPropResult(data), `📊 ${formatPropTallies(data)}`)
+	lines.push(
+		'',
+		formatPropResult(data),
+		`📊 ${formatPropTallies(data, tallyNoun)}`,
+	)
 
 	return v2Payload({
 		blocks: [text(lines.join('\n'))],
@@ -198,28 +203,62 @@ function formatPropPoint(data: PropSettledNotification): string {
 		: ` • O/U **\`${data.point}\`**`
 }
 
-function formatPropTallies(data: PropSettledNotification): string {
-	const { correct, incorrect, total } = data.tallies
+/** What a server calls the people who pick when it has not chosen a word. */
+export const DEFAULT_TALLY_NOUN = 'players'
+
+/** Singular forms for the tally nouns a server is likely to pick. */
+const SINGULAR_TALLY_NOUNS: Record<string, string> = {
+	players: 'player',
+	members: 'member',
+	fans: 'fan',
+	people: 'person',
+	pickers: 'picker',
+}
+
+/** `players` for 0 or many, `player` for one; an unmapped noun stays as set. */
+export function tallyNounFor(
+	total: number,
+	noun: string = DEFAULT_TALLY_NOUN,
+): string {
+	if (total !== 1) return noun
+	return SINGULAR_TALLY_NOUNS[noun.toLowerCase()] ?? noun
+}
+
+const CANCELLED_NOTE = "Cancelled: it won't count for or against you"
+
+function isCancelled(data: PropSettledNotification): boolean {
+	return data.result === 'push' || data.result === 'void'
+}
+
+function tallyHeadline(
+	data: PropSettledNotification,
+	tallyNoun: string | undefined,
+): string {
+	if (isCancelled(data)) return CANCELLED_NOTE
+	const { correct, total } = data.tallies
 	const percentage = total === 0 ? 0 : Math.round((correct / total) * 100)
-	const predictorLabel = total === 1 ? 'predictor' : 'predictors'
-	return `${percentage}% of ${total} ${predictorLabel} got it right (${correct} correct, ${incorrect} incorrect).`
+	return `${percentage}% of ${total} ${tallyNounFor(total, tallyNoun)} got it right`
+}
+
+function formatPropTallies(
+	data: PropSettledNotification,
+	tallyNoun: string | undefined,
+): string {
+	if (isCancelled(data)) return `${CANCELLED_NOTE}.`
+	const { correct, incorrect } = data.tallies
+	return `${tallyHeadline(data, tallyNoun)} (${correct} correct, ${incorrect} incorrect).`
 }
 
 /**
  * Two lines a board row gains on settlement: the graded result and the
- * predictor tally. Kept separate from the classic embed fields so the row
- * patch and the embed patch agree on the wording.
+ * tally. Kept separate from the classic embed fields so the row patch and
+ * the embed patch agree on the wording.
  */
 export function propRowResultLines(
 	data: PropSettledNotification,
+	tallyNoun?: string,
 ): [string, string] {
-	const { correct, total } = data.tallies
-	const percentage = total === 0 ? 0 : Math.round((correct / total) * 100)
-	const predictorLabel = total === 1 ? 'predictor' : 'predictors'
-	return [
-		formatPropResult(data),
-		`-# 📊 ${percentage}% of ${total} ${predictorLabel} got it right.`,
-	]
+	return [formatPropResult(data), `-# 📊 ${tallyHeadline(data, tallyNoun)}`]
 }
 
 // ---------------------------------------------------- C5 /predictions history
