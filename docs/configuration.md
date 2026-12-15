@@ -42,7 +42,6 @@ The defaults above come from the startup parser, but the cache client reads the 
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
-| `AXIOM_DATASET`, `AXIOM_API_TOKEN`, `AXIOM_ORG_ID` | yes, unless `USE_MOCK_DATA` is on | none | Validated at startup but not wired: the logger writes to the console only. |
 | `LOKI_URL`, `LOKI_USER`, `LOKI_PASS` | no | blank | Legacy and not wired. Logs are collected from the container's stdout. |
 | `BETTING_OPS_WEBHOOK_URL` | no | unset | Discord webhook for betting ops alerts. Unset or blank disables them; any other value must be a URL. Use a staff-only channel. The alert sender never logs the URL. See [Betting ops alerts](features/betting-ops-alerts.md). |
 
@@ -69,7 +68,7 @@ Read directly from `process.env`:
 | `RECAP_NBA_ENABLED` (**flag**) | off | Adds NBA to period-winner posts and to the weekly recap when it falls back to environment targets. A Khronos recap settings row's own NBA setting overrides it for that guild. | NFL only on those paths. | `RECAP_ENABLED` or `PERIOD_WINNERS_ENABLED`. |
 | `PERIOD_WINNERS_ENABLED` (**flag**) | off | Posts weekly and monthly winners to `RECAP_GUILD_IDS`, in `RECAP_CHANNEL_ID` when set. | No period-winner posts. | At least one guild in `RECAP_GUILD_IDS` (or `GUILD_ID`) and the Khronos period-winners API. |
 | `PLUTO_OTEL_ENABLED` | off | See Observability. | No tracing. | An OTLP endpoint. |
-| `USE_MOCK_DATA` (**flag**, use `true`) | off | Local development mode: in-memory cache, no Redis-backed startup services unless system mode is also on, no recap or period-winner schedulers, and `PATREON_API_URL` and the `AXIOM_*` variables become optional. | Normal operation. | `MOCK_GUILD_BETTING_CHAN_ID` and `DEV_GUILD_GAMES_CATEGORY_ID`. Refused when `NODE_ENV=production`. |
+| `USE_MOCK_DATA` (**flag**, use `true`) | off | Local development mode: in-memory cache, no Redis-backed startup services unless system mode is also on, no recap or period-winner schedulers, and `PATREON_API_URL` becomes optional. | Normal operation. | `MOCK_GUILD_BETTING_CHAN_ID` and `DEV_GUILD_GAMES_CATEGORY_ID`. Refused when `NODE_ENV=production`. |
 | `PLUTO_SYSTEM_MODE` and `PLUTO_SYSTEM_ALLOW` (**flags**) | off | Hermetic system-test boot: `TOKEN` becomes optional, Pluto skips the Discord gateway login, and deliveries go to a fake Discord dispatcher. Redis-backed startup services still run, even with `USE_MOCK_DATA` on. | Normal boot. | Both must be on together, and `NODE_ENV` must not be `production`. |
 
 ## Feature settings

@@ -70,7 +70,6 @@
 		"#lib/*": "./dist/lib/*"
 	},
 	"dependencies": {
-		"@axiomhq/winston": "^2.0.0",
 		"@bull-board/api": "^9.10.4",
 		"@bull-board/koa": "^9.10.4",
 		"@bull-board/ui": "^9.10.4",

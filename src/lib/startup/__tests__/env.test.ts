@@ -19,9 +19,6 @@ const requiredEnv = {
 	PATREON_API_URL: 'http://patreon:3000',
 	KH_PLUTO_CLIENT_KEY: 'client-key',
 	APP_OWNER_ID: 'owner',
-	AXIOM_DATASET: 'dataset',
-	AXIOM_API_TOKEN: 'axiom-token',
-	AXIOM_ORG_ID: 'org',
 	BULL_BOARD_USERNAME: 'admin',
 	BULL_BOARD_PASSWORD: 'password',
 	LOKI_URL: 'http://loki:3100',
@@ -79,7 +76,7 @@ describe('Pluto system startup env gate', () => {
 		expect(env.API_PORT).toBe(3010)
 	})
 
-	it('allows mock startup without observability or Patreon configuration', () => {
+	it('allows mock startup without Patreon configuration', () => {
 		const exampleEnv = parseDotenv(
 			readFileSync(new URL('../../../../.env.example', import.meta.url)),
 		)
@@ -87,12 +84,9 @@ describe('Pluto system startup env gate', () => {
 
 		expect(env.USE_MOCK_DATA).toBe(true)
 		expect(env.PATREON_API_URL).toBeUndefined()
-		expect(env.AXIOM_DATASET).toBeUndefined()
-		expect(env.AXIOM_API_TOKEN).toBeUndefined()
-		expect(env.AXIOM_ORG_ID).toBeUndefined()
 	})
 
-	it('requires Patreon and Axiom configuration outside mock mode', () => {
+	it('requires Patreon configuration outside mock mode', () => {
 		expect(() =>
 			parseStartupEnv({
 				...requiredEnv,
@@ -100,50 +94,16 @@ describe('Pluto system startup env gate', () => {
 				PATREON_API_URL: undefined,
 			}),
 		).toThrow(/PATREON_API_URL/)
-
-		expect(() =>
-			parseStartupEnv({
-				...requiredEnv,
-				NODE_ENV: 'production',
-				AXIOM_API_TOKEN: undefined,
-			}),
-		).toThrow(/AXIOM_API_TOKEN/)
 	})
 
 	it('does not treat uppercase TRUE as mock mode', () => {
-		const uppercaseMockEnv = {
-			...requiredEnv,
-			USE_MOCK_DATA: 'TRUE',
-			PATREON_API_URL: undefined,
-			AXIOM_DATASET: undefined,
-			AXIOM_API_TOKEN: undefined,
-			AXIOM_ORG_ID: undefined,
-		}
-
-		expect(() => parseStartupEnv(uppercaseMockEnv)).toThrow(
-			/PATREON_API_URL/,
-		)
-		expect(() => parseStartupEnv(uppercaseMockEnv)).toThrow(/AXIOM_DATASET/)
-		expect(() => parseStartupEnv(uppercaseMockEnv)).toThrow(
-			/AXIOM_API_TOKEN/,
-		)
-		expect(() => parseStartupEnv(uppercaseMockEnv)).toThrow(/AXIOM_ORG_ID/)
-	})
-
-	it('requires each Axiom identifier outside mock mode', () => {
 		expect(() =>
 			parseStartupEnv({
 				...requiredEnv,
-				AXIOM_DATASET: undefined,
+				USE_MOCK_DATA: 'TRUE',
+				PATREON_API_URL: undefined,
 			}),
-		).toThrow(/AXIOM_DATASET/)
-
-		expect(() =>
-			parseStartupEnv({
-				...requiredEnv,
-				AXIOM_ORG_ID: undefined,
-			}),
-		).toThrow(/AXIOM_ORG_ID/)
+		).toThrow(/PATREON_API_URL/)
 	})
 
 	it('keeps the new profile views off unless PROFILE_VIEWS_ENABLED is true', () => {
