@@ -39,11 +39,6 @@ const envSchema = z
 			'KH_PLUTO_CLIENT_KEY is required for Khronos API authentication',
 		),
 		APP_OWNER_ID: z.string(),
-		AXIOM_DATASET: optionalNonEmptyString,
-		AXIOM_API_TOKEN: optionalNonEmptyString.describe(
-			'Axiom API token used for logging',
-		),
-		AXIOM_ORG_ID: optionalNonEmptyString,
 		BULL_BOARD_USERNAME: requiredString('BULL_BOARD_USERNAME is required'),
 		BULL_BOARD_PASSWORD: requiredString('BULL_BOARD_PASSWORD is required'),
 		API_KEY: requiredString('API_KEY is required for API authentication'),
@@ -148,27 +143,6 @@ const envSchema = z
 					message: 'PATREON_API_URL is required',
 				})
 			}
-			if (!data.AXIOM_DATASET) {
-				ctx.addIssue({
-					code: z.ZodIssueCode.custom,
-					path: ['AXIOM_DATASET'],
-					message: 'AXIOM_DATASET is required for Axiom logging',
-				})
-			}
-			if (!data.AXIOM_API_TOKEN) {
-				ctx.addIssue({
-					code: z.ZodIssueCode.custom,
-					path: ['AXIOM_API_TOKEN'],
-					message: 'AXIOM_API_TOKEN is required for Axiom logging',
-				})
-			}
-			if (!data.AXIOM_ORG_ID) {
-				ctx.addIssue({
-					code: z.ZodIssueCode.custom,
-					path: ['AXIOM_ORG_ID'],
-					message: 'AXIOM_ORG_ID is required for Axiom logging',
-				})
-			}
 		}
 	})
 
@@ -198,9 +172,6 @@ export function parseStartupEnv(
 		PATREON_API_URL: source.PATREON_API_URL,
 		KH_PLUTO_CLIENT_KEY: source.KH_PLUTO_CLIENT_KEY,
 		APP_OWNER_ID: source.APP_OWNER_ID,
-		AXIOM_DATASET: source.AXIOM_DATASET,
-		AXIOM_API_TOKEN: source.AXIOM_API_TOKEN,
-		AXIOM_ORG_ID: source.AXIOM_ORG_ID,
 		BULL_BOARD_USERNAME: source.BULL_BOARD_USERNAME,
 		BULL_BOARD_PASSWORD: source.BULL_BOARD_PASSWORD,
 		API_KEY: source.API_KEY,
@@ -267,8 +238,6 @@ if (shouldLogDebug) {
 		LOG_LEVEL: env.LOG_LEVEL,
 		PATREON_API_URL: env.PATREON_API_URL,
 		APP_OWNER_ID: env.APP_OWNER_ID,
-		AXIOM_DATASET: env.AXIOM_DATASET,
-		AXIOM_ORG_ID: env.AXIOM_ORG_ID,
 		LOKI_URL: env.LOKI_URL,
 		LOKI_USER: env.LOKI_USER,
 		MAINTENANCE_MODE: env.MAINTENANCE_MODE,
@@ -297,7 +266,6 @@ if (shouldLogDebug) {
 		KH_API_TOKEN: '[REDACTED]',
 		R_PASS: '[REDACTED]',
 		KH_PLUTO_CLIENT_KEY: '[REDACTED]',
-		AXIOM_API_TOKEN: '[REDACTED]',
 		BULL_BOARD_USERNAME: '[REDACTED]',
 		BULL_BOARD_PASSWORD: '[REDACTED]',
 		API_KEY: '[REDACTED]',

@@ -13,9 +13,6 @@ importers:
 
   .:
     dependencies:
-      '@axiomhq/winston':
-        specifier: ^2.0.0
-        version: 2.0.0
       '@bull-board/api':
         specifier: ^9.10.4
         version: 9.10.4(@bull-board/ui@9.10.4(bullmq@6.3.19)(typescript@7.1.0-beta))(bullmq@6.3.19)(typescript@7.1.0-beta)
@@ -385,14 +382,6 @@ importers:
         version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@26.6.5)(vite@8.3.5(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
 packages:
-
-  '@axiomhq/js@2.0.0':
-    resolution: {integrity: sha512-mhDH0KLFkDko9ytoltgmch2gOiwE6kY6VWhCmTux9lzL9hmjTej68JeQKwq9GGqOY7xwDsya88bNiTnp/zc8+Q==}
-    engines: {node: '>=20'}
-
-  '@axiomhq/winston@2.0.0':
-    resolution: {integrity: sha512-PT2/iC4goWKI8yuGJn5AotN157mJNq++5d3UfaMHR41pPkI31OBsZ6MXnQqZi36BR8taRIzsmdR1E5exNyNhIg==}
-    engines: {node: '>=20'}
 
   '@babel/code-frame@7.27.1':
     resolution: {integrity: sha512-cjQ7ZlQ0Mv3b47hABuTevyTuYN4i+loJKGeV9flcCgIK37cCXRh+L1bd3iBHlynerhQ7BhCkn2BPbQUL+rGqFg==}
@@ -5197,7 +5186,6 @@ packages:
 
   glob@10.5.0:
     resolution: {integrity: sha512-DfXN8DfhJ7NH3Oe7cFmu3NCu1wKbkReJ8TorzSAFbSKrlNaQSKfIzqYqVY8zlbs2NLBbWpRiU52GX2PbaBVNkg==}
-    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
     hasBin: true
 
   glob@13.0.6:
@@ -5210,7 +5198,6 @@ packages:
 
   glob@7.2.3:
     resolution: {integrity: sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==}
-    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   globalthis@1.0.4:
     resolution: {integrity: sha512-DpLKbNU4WylpxJykQujfCcwYWiV/Jhm50Goo0wrVILAv5jOr9d+H+UR3PhSCD2rCCEIg0uc+G+muBTwD54JhDQ==}
@@ -8311,15 +8298,6 @@ packages:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
 snapshots:
-
-  '@axiomhq/js@2.0.0':
-    dependencies:
-      fetch-retry: 6.0.0
-
-  '@axiomhq/winston@2.0.0':
-    dependencies:
-      '@axiomhq/js': 2.0.0
-      winston-transport: 4.9.0
 
   '@babel/code-frame@7.27.1':
     dependencies:
