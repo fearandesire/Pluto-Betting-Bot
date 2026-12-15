@@ -6,6 +6,7 @@ import {
 	type EmbedBuilder,
 	InteractionContextType,
 	type Message,
+	MessageFlags,
 	PermissionFlagsBits,
 } from 'discord.js'
 import {
@@ -17,6 +18,8 @@ import {
 	predictionStatsEmbed,
 	resolveStreakBadgeTier,
 } from '../../lib/discord/builders/props.js'
+import { guardCollect } from '../../lib/discord/interaction-failure.js'
+import { reportError } from '../../lib/telemetry/error-reporting.js'
 import LeaderboardWrapper, {
 	LEADERBOARD_PERIODS,
 	LEADERBOARD_TYPES,
@@ -455,43 +458,50 @@ export class UserCommand extends Subcommand {
 		let currentPage = 1
 		const collector = reply.createMessageComponentCollector({ time: 60000 })
 
-		collector.on('collect', async (buttonInteraction) => {
-			if (buttonInteraction.user.id !== interaction.user.id) {
-				await buttonInteraction.followUp({
-					content:
-						'Only the original user can interact with these buttons.',
-					ephemeral: true,
-				})
-				return
-			}
-			switch (buttonInteraction.customId) {
-				case 'first':
-					currentPage = 1
-					break
-				case 'previous':
-					currentPage = Math.max(1, currentPage - 1)
-					break
-				case 'next':
-					currentPage = Math.min(totalPages, currentPage + 1)
-					break
-				case 'last':
-					currentPage = totalPages
-					break
-			}
-			const embed = await this.createLeaderboardEmbed(
-				leaderboard,
-				currentPage,
-			)
-			await buttonInteraction.update({
-				embeds: [embed],
-				components: new Pagination().createPaginationButtons(
-					currentPage,
-					totalPages,
-				),
-			})
-		})
+		collector.on(
+			'collect',
+			guardCollect(
+				'predictions.leaderboard.collect',
+				async (buttonInteraction) => {
+					if (buttonInteraction.user.id !== interaction.user.id) {
+						await buttonInteraction.reply({
+							content:
+								'Only the original user can interact with these buttons.',
+							flags: MessageFlags.Ephemeral,
+						})
+						return
+					}
+					await buttonInteraction.deferUpdate()
+					switch (buttonInteraction.customId) {
+						case 'first':
+							currentPage = 1
+							break
+						case 'previous':
+							currentPage = Math.max(1, currentPage - 1)
+							break
+						case 'next':
+							currentPage = Math.min(totalPages, currentPage + 1)
+							break
+						case 'last':
+							currentPage = totalPages
+							break
+					}
+					const embed = await this.createLeaderboardEmbed(
+						leaderboard,
+						currentPage,
+					)
+					await buttonInteraction.editReply({
+						embeds: [embed],
+						components: new Pagination().createPaginationButtons(
+							currentPage,
+							totalPages,
+						),
+					})
+				},
+			),
+		)
 
-		collector.on('end', async () => {
+		collector.on('end', () => {
 			const disabled = new Pagination()
 				.createPaginationButtons(currentPage, totalPages)
 				.map((row) => {
@@ -499,7 +509,12 @@ export class UserCommand extends Subcommand {
 						button.setDisabled(true)
 					return row
 				})
-			await reply.edit({ components: disabled })
+			reply.edit({ components: disabled }).catch((error: unknown) => {
+				void reportError(error, {
+					event: 'interaction.error',
+					where: 'predictions.leaderboard.collector_end',
+				})
+			})
 		})
 	}
 }

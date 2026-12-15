@@ -9,10 +9,12 @@ const logger = vi.hoisted(() => ({
 vi.mock('../../../../logging/WinstonLogger.js', () => ({ logger }))
 
 const { deliveryEnvelopeSchema } = await import('../delivery-contract.js')
-const { NotificationDeliveryQueue } = await import('../delivery-queue.js')
+const { NotificationDeliveryQueue, readDeliveryQueueStats } = await import(
+	'../delivery-queue.js'
+)
 const { RedisDeliveryStore } = await import('../delivery-store.js')
 
-import type { Job } from 'bullmq'
+import { type Job, UnrecoverableError } from 'bullmq'
 import type { DeliveryEnvelope } from '../delivery-contract.js'
 import type {
 	DeliveryDispatcher,
@@ -134,6 +136,21 @@ describe('notification delivery failure observability', () => {
 		await queue.close()
 	})
 
+	it('does not alert twice for a job that process() already marked dead', async () => {
+		const { queue, reporter } = buildQueue()
+
+		await queue.handleJobFailed(
+			jobFor(envelope, 8),
+			new UnrecoverableError('Permanent failure on 1 of 1 destinations.'),
+		)
+
+		expect(loggedEvents('error')).toEqual([
+			'notification.delivery.job_failed',
+		])
+		expect(reporter.firing).not.toHaveBeenCalled()
+		await queue.close()
+	})
+
 	it('only logs the attempt when retries remain', async () => {
 		const { queue, reporter } = buildQueue()
 
@@ -198,7 +215,9 @@ describe('notification delivery failure observability', () => {
 		})
 		await queue.accept(envelope)
 
-		await queue.processJob(jobFor(envelope, 7))
+		await expect(
+			queue.processJob(jobFor(envelope, 7)),
+		).rejects.toBeInstanceOf(UnrecoverableError)
 
 		expect(logger.error).toHaveBeenCalledWith(
 			expect.objectContaining({
@@ -214,7 +233,9 @@ describe('notification delivery failure observability', () => {
 	it('reports a queued job whose delivery record no longer exists', async () => {
 		const { queue, reporter, dispatcher } = buildQueue()
 
-		await queue.processJob(jobFor(envelope, 0))
+		await expect(queue.processJob(jobFor(envelope, 0))).rejects.toThrow(
+			new UnrecoverableError('Delivery record is missing'),
+		)
 
 		expect(dispatcher.deliver).not.toHaveBeenCalled()
 		expect(logger.error).toHaveBeenCalledWith(
@@ -228,6 +249,79 @@ describe('notification delivery failure observability', () => {
 			expect.objectContaining({
 				key: 'delivery.failed',
 				scope: `prop_settled:${envelope.delivery_id}`,
+			}),
+		)
+		await queue.close()
+	})
+
+	it('moves a permanent failure to the failed set with its reason', async () => {
+		const { queue } = buildQueue({
+			dispatcher: {
+				deliver: vi.fn().mockRejectedValue(
+					Object.assign(new Error('unknown channel'), {
+						status: 404,
+					}),
+				),
+			},
+		})
+		await queue.accept(envelope)
+
+		const failure = queue.processJob(jobFor(envelope, 0))
+
+		await expect(failure).rejects.toBeInstanceOf(UnrecoverableError)
+		await expect(failure).rejects.toThrow(/unknown channel/)
+		expect(logger.error).toHaveBeenCalledWith(
+			expect.objectContaining({
+				event: 'notification.delivery.dead',
+				delivery_id: envelope.delivery_id,
+				kind: 'prop_settled',
+				reason: expect.stringContaining('unknown channel'),
+			}),
+		)
+		expect((await queue.get(envelope.delivery_id))?.state).toBe(
+			'permanent_failed',
+		)
+		await queue.close()
+	})
+})
+
+describe('notification delivery queue stats', () => {
+	it('reports the age of the oldest waiting job', async () => {
+		const stats = await readDeliveryQueueStats(
+			{
+				getWaitingCount: async () => 3,
+				getWaiting: async () => [{ timestamp: 1_000 }],
+			},
+			61_000,
+		)
+
+		expect(stats).toEqual({ waiting: 3, oldest_waiting_age_ms: 60_000 })
+	})
+
+	it('reports zero age when nothing is waiting', async () => {
+		const stats = await readDeliveryQueueStats({
+			getWaitingCount: async () => 0,
+			getWaiting: async () => [],
+		})
+
+		expect(stats).toEqual({ waiting: 0, oldest_waiting_age_ms: 0 })
+	})
+
+	it('logs queue_stats with a numeric oldest_waiting_age_ms', async () => {
+		const { queue } = buildQueue()
+
+		await queue.logQueueStats({
+			getWaitingCount: async () => 0,
+			getWaiting: async () => [],
+		})
+
+		expect(logger.info).toHaveBeenCalledWith(
+			expect.objectContaining({
+				message: 'notification.delivery.queue_stats',
+				event: 'notification.delivery.queue_stats',
+				queue: 'notification-delivery-v1',
+				waiting: 0,
+				oldest_waiting_age_ms: 0,
 			}),
 		)
 		await queue.close()

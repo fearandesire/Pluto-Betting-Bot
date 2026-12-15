@@ -1,10 +1,15 @@
-import { configureSystemNotificationDelivery } from '../../utils/api/routes/notifications/delivery-queue.js'
+import { Events } from 'discord.js'
+import {
+	configureSystemNotificationDelivery,
+	getNotificationDeliveryQueue,
+} from '../../utils/api/routes/notifications/delivery-queue.js'
 import { logger } from '../../utils/logging/WinstonLogger.js'
 import env, { isSystemStartupMode, type ParsedStartupEnv } from './env.js'
 import { installShutdownHandlers } from './shutdown.js'
 
 interface StartupClient {
 	login(token: string): Promise<unknown>
+	once?(event: typeof Events.ClientReady, listener: () => void): unknown
 	destroy(): void
 	logger: {
 		fatal(error: unknown): unknown
@@ -96,6 +101,13 @@ export async function startPluto({
 		}
 
 		await initializeServices()
+		if (!startupEnv.USE_MOCK_DATA) {
+			// Deliveries left from before a restart need Discord's caches, so the
+			// worker starts once the gateway is ready rather than at boot.
+			client.once?.(Events.ClientReady, () => {
+				getNotificationDeliveryQueue()
+			})
+		}
 		await client.login(startupEnv.TOKEN)
 		logger.info('Pluto is up and running!')
 	} catch (error) {

@@ -2,7 +2,11 @@ import {
 	InteractionHandler,
 	InteractionHandlerTypes,
 } from '@sapphire/framework'
-import type { Interaction, MessageComponentInteraction } from 'discord.js'
+import {
+	type Interaction,
+	type MessageComponentInteraction,
+	MessageFlags,
+} from 'discord.js'
 import {
 	decodePropPickerId,
 	type PropPickerAction,
@@ -57,20 +61,26 @@ export class PropPickerHandler extends InteractionHandler {
 		route: Route,
 	): Promise<void> {
 		if (!interaction.isMessageComponent()) return
+		const ownReply = route.action === 'preview'
+		if (ownReply) {
+			await interaction.deferReply({ flags: MessageFlags.Ephemeral })
+		} else {
+			await interaction.deferUpdate()
+		}
 		const session = await loadPropPickerSession(route.token)
 		if (!session) {
-			await interaction.reply(
-				propPickerNotice(
-					'This picker expired. Run `/admin props pick` again.',
-				),
+			await this.notify(
+				interaction,
+				'This picker expired. Run `/admin props pick` again.',
+				ownReply,
 			)
 			return
 		}
 		if (session.userId !== interaction.user.id) {
-			await interaction.reply(
-				propPickerNotice(
-					'Only the admin who opened this picker can use it.',
-				),
+			await this.notify(
+				interaction,
+				'Only the admin who opened this picker can use it.',
+				ownReply,
 			)
 			return
 		}
@@ -89,7 +99,10 @@ export class PropPickerHandler extends InteractionHandler {
 					await this.clear(interaction, session, route.token)
 					return
 				case 'preview':
-					await interaction.reply(propPickerPreviewPayload(session))
+					await interaction.editReply({
+						...propPickerPreviewPayload(session),
+						flags: v2EditFlags(),
+					})
 					return
 				case 'post':
 					await this.post(interaction, session, route.token)
@@ -103,15 +116,29 @@ export class PropPickerHandler extends InteractionHandler {
 				userId: interaction.user.id,
 				error: error instanceof Error ? error.message : String(error),
 			})
-			const notice = propPickerNotice(
+			await this.notify(
+				interaction,
 				"Couldn't update the picker. Try again.",
+				ownReply,
 			)
-			if (interaction.deferred || interaction.replied) {
-				await interaction.followUp(notice).catch(() => undefined)
-			} else {
-				await interaction.reply(notice).catch(() => undefined)
-			}
 		}
+	}
+
+	/**
+	 * Every route acknowledges before the session read, so notices follow up.
+	 * A preview was deferred as its own private reply, which the notice fills.
+	 */
+	private async notify(
+		interaction: MessageComponentInteraction,
+		content: string,
+		ownReply = false,
+	): Promise<void> {
+		const notice = propPickerNotice(content)
+		const send =
+			ownReply && !interaction.replied
+				? interaction.editReply({ ...notice, flags: v2EditFlags() })
+				: interaction.followUp(notice)
+		await send.catch(() => undefined)
 	}
 
 	private async handleSelect(
@@ -120,7 +147,6 @@ export class PropPickerHandler extends InteractionHandler {
 		token: string,
 	): Promise<void> {
 		if (!interaction.isStringSelectMenu()) return
-		await interaction.deferUpdate()
 		const page = paginatePropPickerPairs(session.pairs, session.page)
 		const pageKeys = new Set(page.items.map((pair) => pair.key))
 		const picked = new Set(
@@ -151,7 +177,6 @@ export class PropPickerHandler extends InteractionHandler {
 		delta: number,
 		token: string,
 	): Promise<void> {
-		await interaction.deferUpdate()
 		const last = paginatePropPickerPairs(session.pairs, session.page)
 		const target = Math.min(Math.max(0, last.page + delta), last.pages - 1)
 		session.page = target
@@ -167,7 +192,6 @@ export class PropPickerHandler extends InteractionHandler {
 		session: PropPickerSession,
 		token: string,
 	): Promise<void> {
-		await interaction.deferUpdate()
 		session.selected = []
 		if (!(await this.persist(interaction, token, session))) return
 		await interaction.editReply({
@@ -199,12 +223,9 @@ export class PropPickerHandler extends InteractionHandler {
 		token: string,
 	): Promise<void> {
 		if (session.selected.length === 0) {
-			await interaction.reply(
-				propPickerNotice('Select at least one prop first.'),
-			)
+			await this.notify(interaction, 'Select at least one prop first.')
 			return
 		}
-		await interaction.deferUpdate()
 		await interaction.editReply({
 			...propPickerNotice('Checking prices before posting…'),
 			flags: v2EditFlags(),

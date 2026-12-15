@@ -57,6 +57,7 @@ vi.mock('../env.js', () => ({
 
 vi.mock('../../../utils/api/routes/notifications/delivery-queue.js', () => ({
 	configureSystemNotificationDelivery: vi.fn(),
+	getNotificationDeliveryQueue: vi.fn(),
 	resetNotificationDeliveryQueue: vi.fn(),
 }))
 
@@ -65,6 +66,9 @@ vi.mock('../../../utils/logging/WinstonLogger.js', () => ({
 }))
 
 const { startPluto } = await import('../pluto.js')
+const { getNotificationDeliveryQueue } = await import(
+	'../../../utils/api/routes/notifications/delivery-queue.js'
+)
 
 describe('Pluto startup orchestration', () => {
 	it('does not call Discord gateway login in system mode', async () => {
@@ -111,6 +115,56 @@ describe('Pluto startup orchestration', () => {
 		})
 
 		expect(client.login).toHaveBeenCalledWith('discord-token')
+	})
+
+	it('starts the delivery worker only once the gateway is ready', async () => {
+		const readyListeners: Array<() => void> = []
+		const client = {
+			login: vi.fn(async () => 'ready'),
+			once: vi.fn((_event: string, listener: () => void) => {
+				readyListeners.push(listener)
+			}),
+			destroy: vi.fn(),
+			logger: { fatal: vi.fn() },
+		}
+		vi.mocked(getNotificationDeliveryQueue).mockClear()
+
+		await startPluto({
+			client,
+			env: baseEnv,
+			initializeStartupServices: vi.fn(async () => undefined),
+			initializeSystemStartupServices: vi.fn(async () => undefined),
+			installShutdownHandlers: vi.fn(),
+			exitProcess: vi.fn(),
+		})
+
+		expect(client.once).toHaveBeenCalledWith(
+			'clientReady',
+			expect.any(Function),
+		)
+		expect(getNotificationDeliveryQueue).not.toHaveBeenCalled()
+		for (const listener of readyListeners) listener()
+		expect(getNotificationDeliveryQueue).toHaveBeenCalledOnce()
+	})
+
+	it('does not start the delivery worker in mock data mode', async () => {
+		const client = {
+			login: vi.fn(async () => 'ready'),
+			once: vi.fn(),
+			destroy: vi.fn(),
+			logger: { fatal: vi.fn() },
+		}
+
+		await startPluto({
+			client,
+			env: { ...baseEnv, USE_MOCK_DATA: true },
+			initializeStartupServices: vi.fn(async () => undefined),
+			initializeSystemStartupServices: vi.fn(async () => undefined),
+			installShutdownHandlers: vi.fn(),
+			exitProcess: vi.fn(),
+		})
+
+		expect(client.once).not.toHaveBeenCalled()
 	})
 
 	it('installs shutdown handlers before slow service initialization', async () => {

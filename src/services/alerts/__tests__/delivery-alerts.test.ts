@@ -1,3 +1,4 @@
+import { UnrecoverableError } from 'bullmq'
 import { describe, expect, it, vi } from 'vitest'
 import { deliveryEnvelopeSchema } from '../../../utils/api/routes/notifications/delivery-contract.js'
 import {
@@ -69,11 +70,13 @@ describe('notification delivery alerts', () => {
 		})
 
 		await queue.accept(envelope)
-		await queue.processJob({
-			data: envelope,
-			attemptsMade: 7,
-			opts: { attempts: 8 },
-		} as never)
+		await expect(
+			queue.processJob({
+				data: envelope,
+				attemptsMade: 7,
+				opts: { attempts: 8 },
+			} as never),
+		).rejects.toBeInstanceOf(UnrecoverableError)
 
 		expect(reporter.firing).toHaveBeenCalledOnce()
 		await queue.close()

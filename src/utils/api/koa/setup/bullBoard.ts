@@ -8,6 +8,7 @@ import { channelCreationQueue } from '../../../cache/queue/ChannelCreationQueue.
 import { channelDeletionQueue } from '../../../cache/queue/ChannelDeletionQueue.js'
 import { channelPresentationQueue } from '../../../cache/queue/ChannelPresentationQueue.js'
 import { getMatchRefreshQueue } from '../../../cache/queue/match-refresh-queue.js'
+import { getNotificationDeliveryBoardQueue } from '../../../cache/queue/notification-delivery-board.js'
 
 /**
  * Sets up Bull Board with the application
@@ -24,6 +25,7 @@ export function setupBullBoard(app: Application) {
 			new BullMQAdapter(channelPresentationQueue.queue),
 			new BullMQAdapter(channelDeletionQueue.queue),
 			new BullMQAdapter(getMatchRefreshQueue().queue),
+			new BullMQAdapter(getNotificationDeliveryBoardQueue().queue),
 		],
 		serverAdapter,
 	})

@@ -1,4 +1,4 @@
-import { type Job, Queue, Worker } from 'bullmq'
+import { type Job, Queue, UnrecoverableError, Worker } from 'bullmq'
 import { registerShutdownQueue } from '../../../../lib/startup/shutdown-registry.js'
 import { bullmqTelemetry } from '../../../../lib/telemetry/bullmq-telemetry.js'
 import {
@@ -31,10 +31,11 @@ export const SYSTEM_DISCORD_BASE_URL = 'http://fake-discord:8080'
 const MIN_RETRY_DELAY_MS = 60_000
 const MAX_RETRY_WINDOW_DELAY_MS = 60 * 60 * 1000
 const DELIVERY_SHUTDOWN_TIMEOUT_MS = 30_000
+export const QUEUE_STATS_INTERVAL_MS = 60_000
 
 // Keep queue construction lazy and environment-only. Importing notification
 // routes in unit tests must not force Pluto's full startup env schema.
-const REDIS_CONFIG = {
+export const NOTIFICATION_DELIVERY_CONNECTION = {
 	host: process.env.R_HOST ?? '127.0.0.1',
 	port: Number(process.env.R_PORT ?? 6379),
 	password: process.env.R_PASS,
@@ -345,6 +346,29 @@ export interface DeliveryQueuePort {
 	close(): Promise<void>
 }
 
+export interface DeliveryQueueStatsSource {
+	getWaitingCount(): Promise<number>
+	/** BullMQ returns the oldest waiting job first. */
+	getWaiting(
+		start: number,
+		end: number,
+	): Promise<Array<{ timestamp: number }>>
+}
+
+export async function readDeliveryQueueStats(
+	source: DeliveryQueueStatsSource,
+	now = Date.now(),
+): Promise<{ waiting: number; oldest_waiting_age_ms: number }> {
+	const [waiting, [oldest]] = await Promise.all([
+		source.getWaitingCount(),
+		source.getWaiting(0, 0),
+	])
+	return {
+		waiting,
+		oldest_waiting_age_ms: oldest ? Math.max(0, now - oldest.timestamp) : 0,
+	}
+}
+
 export class NotificationDeliveryQueue {
 	readonly queue: DeliveryQueuePort
 	private readonly worker?: Worker<DeliveryJob>
@@ -354,6 +378,7 @@ export class NotificationDeliveryQueue {
 	private readonly discordRateLimitTracker?: ConsecutiveFailureTracker
 	private activeJobs = new Set<Promise<void>>()
 	private unregisterShutdownQueue?: () => void
+	private statsTimer?: ReturnType<typeof setInterval>
 
 	constructor(options: NotificationDeliveryQueueOptions = {}) {
 		this.store = options.store ?? new RedisDeliveryStore()
@@ -376,7 +401,7 @@ export class NotificationDeliveryQueue {
 		this.queue =
 			options.queue ??
 			(new Queue<DeliveryJob>(NOTIFICATION_DELIVERY_QUEUE, {
-				connection: REDIS_CONFIG,
+				connection: NOTIFICATION_DELIVERY_CONNECTION,
 				...bullmqTelemetry(),
 				defaultJobOptions: {
 					attempts: 8,
@@ -390,7 +415,7 @@ export class NotificationDeliveryQueue {
 				NOTIFICATION_DELIVERY_QUEUE,
 				withJobRequestId(async (job) => this.runJob(job), undefined),
 				{
-					connection: REDIS_CONFIG,
+					connection: NOTIFICATION_DELIVERY_CONNECTION,
 					...bullmqTelemetry(),
 					concurrency: 8,
 					lockDuration: 60_000,
@@ -414,6 +439,32 @@ export class NotificationDeliveryQueue {
 				NOTIFICATION_DELIVERY_QUEUE,
 				this,
 			)
+			if (!options.queue) {
+				const statsSource = this
+					.queue as unknown as DeliveryQueueStatsSource
+				this.statsTimer = setInterval(() => {
+					void this.logQueueStats(statsSource)
+				}, QUEUE_STATS_INTERVAL_MS)
+				this.statsTimer.unref?.()
+			}
+		}
+	}
+
+	async logQueueStats(source: DeliveryQueueStatsSource): Promise<void> {
+		try {
+			await this.logEvent('info', {
+				event: 'notification.delivery.queue_stats',
+				queue: NOTIFICATION_DELIVERY_QUEUE,
+				...(await readDeliveryQueueStats(source)),
+			})
+		} catch (error) {
+			await this.logEvent('warn', {
+				event: 'notification.delivery.queue_stats_failed',
+				error: (error instanceof Error
+					? error.message
+					: String(error)
+				).slice(0, 500),
+			})
 		}
 	}
 
@@ -481,7 +532,7 @@ export class NotificationDeliveryQueue {
 				kind: job.data.kind,
 			})
 			await this.reportAlertFailure(deliveryId, job.data.kind)
-			return
+			throw new UnrecoverableError('Delivery record is missing')
 		}
 
 		await this.store.update(deliveryId, (current) => ({
@@ -589,6 +640,18 @@ export class NotificationDeliveryQueue {
 		if (hasRetryableFailure || final.state === 'retryable_failed') {
 			throw new RetryableDeliveryError(retryAfterMs)
 		}
+		if (final.state === 'permanent_failed') {
+			const reason = permanentFailureReason(final)
+			await this.logEvent('error', {
+				event: 'notification.delivery.dead',
+				delivery_id: deliveryId,
+				kind: job.data.kind,
+				reason,
+			})
+			// BullMQ moves an UnrecoverableError straight to the failed set,
+			// which keeps it (removeOnFail: false) with this reason for operators.
+			throw new UnrecoverableError(reason)
+		}
 	}
 
 	/** BullMQ custom backoff keeps server-provided retry hints bounded. */
@@ -626,7 +689,8 @@ export class NotificationDeliveryQueue {
 			event: 'notification.delivery.job_failed',
 			...details,
 		})
-		if (!exhausted || !job) return
+		// process() already logged and alerted before throwing UnrecoverableError.
+		if (!exhausted || !job || error.name === 'UnrecoverableError') return
 		await this.logEvent('error', {
 			event: 'notification.delivery.exhausted',
 			...details,
@@ -635,12 +699,16 @@ export class NotificationDeliveryQueue {
 	}
 
 	private async logEvent(
-		level: 'warn' | 'error',
+		level: 'info' | 'warn' | 'error',
 		fields: Record<string, unknown>,
 	): Promise<void> {
 		try {
 			const { logger } = await import('../../../logging/WinstonLogger.js')
-			logger[level]({ method: 'NotificationDeliveryQueue', ...fields })
+			logger[level]({
+				message: String(fields.event),
+				method: 'NotificationDeliveryQueue',
+				...fields,
+			})
 		} catch {
 			// Logging must never change delivery behaviour.
 		}
@@ -725,6 +793,8 @@ export class NotificationDeliveryQueue {
 		drainTimeoutMs = DELIVERY_SHUTDOWN_TIMEOUT_MS,
 	): Promise<boolean> {
 		let forceClose = false
+		if (this.statsTimer) clearInterval(this.statsTimer)
+		this.statsTimer = undefined
 		if (this.worker) {
 			await this.worker.pause(true)
 			const deadline = Date.now() + drainTimeoutMs
@@ -932,6 +1002,23 @@ function assertBoardReceipts(
 	) {
 		throw new Error('Prop-board destination returned incomplete receipts')
 	}
+}
+
+/** One line naming each permanently failed destination and why it failed. */
+export function permanentFailureReason(record: DeliveryRecord): string {
+	const failed = record.destinations.filter(
+		(destination) => destination.state === 'permanent_failed',
+	)
+	const details = failed
+		.map(
+			(destination) =>
+				`${destination.id}: ${destination.last_error ?? 'no error recorded'}`,
+		)
+		.join('; ')
+	return `Permanent failure on ${failed.length} of ${record.destinations.length} destinations. ${details}`.slice(
+		0,
+		1000,
+	)
 }
 
 function isDuplicateQueueError(error: unknown): boolean {
