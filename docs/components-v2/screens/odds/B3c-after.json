@@ -13,7 +13,7 @@
 				},
 				{
 					"type": 10,
-					"content": "Bets go in <#300000000000000003>. Run </bet:400000000000000004> there, pick this game and your team, then enter your amount."
+					"content": "Place bets in <#300000000000000003>\nRun </bet:400000000000000004> to get started instantly"
 				},
 				{
 					"type": 1,

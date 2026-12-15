@@ -41,9 +41,10 @@ export function matchBetPayload(
 ): V2MessagePayload {
 	const command = betCommandMention(route)
 	const url = bettingChannelUrl(route)
-	const how = url
-		? `Bets go in <#${route.channel?.id}>. Run ${command} there, pick this game and your team, then enter your amount.`
-		: `Run ${command}, pick this game and your team, then enter your amount.`
+	const how = [
+		...(url ? [`Place bets in <#${route.channel?.id}>`] : []),
+		`Run ${command} to get started instantly`,
+	].join('\n')
 	const actions: MessageActionRowComponentBuilder[][] = url
 		? [[bettingLinkButton(route, url)]]
 		: []

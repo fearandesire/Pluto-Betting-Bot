@@ -158,7 +158,7 @@ describe('MatchBetHandler', () => {
 			'### Buffalo Bills @ Kansas City Chiefs\n**Buffalo Bills**  `+115`\n<:Chiefs:500000000000000006> **Kansas City Chiefs**  `-135`\nStarts <t:1791145500:f>',
 		)
 		expect(nodes[1].content).toBe(
-			`Bets go in <#${BETTING}>. Run </bet:400000000000000004> there, pick this game and your team, then enter your amount.`,
+			`Place bets in <#${BETTING}>\nRun </bet:400000000000000004> to get started instantly`,
 		)
 		expect(nodes[2].components?.[0]).toMatchObject({
 			style: 5,
@@ -173,7 +173,7 @@ describe('MatchBetHandler', () => {
 		await handler.run(interaction as never, GAME)
 		const { nodes } = reply(interaction)
 		expect(nodes[1].content).toBe(
-			'Run </bet:400000000000000004>, pick this game and your team, then enter your amount.',
+			'Run </bet:400000000000000004> to get started instantly',
 		)
 		expect(nodes).toHaveLength(2)
 	})
