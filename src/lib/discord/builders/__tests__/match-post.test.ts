@@ -13,6 +13,7 @@ const GUILD = '200000000000000002'
 const BETTING = '300000000000000003'
 const BET_COMMAND = '400000000000000004'
 const GAME = '0f6f1c1e-6a1b-4c39-9b1c-1d2e3f4a5b6c'
+const COMPACT = GAME.replaceAll('-', '')
 
 const route = (over: Partial<BettingRoute> = {}): BettingRoute => ({
 	guildId: GUILD,
@@ -98,7 +99,7 @@ describe('game-channel match post (B3)', () => {
 				type: 2,
 				style: 1,
 				label: 'Place bet',
-				custom_id: `matchpost.v1.bet.${GAME}`,
+				custom_id: `matchpost.v1.bet.${COMPACT}`,
 			},
 			{
 				type: 2,
@@ -133,7 +134,7 @@ describe('game-channel match post (B3)', () => {
 				type: 2,
 				style: 1,
 				label: 'Place bet',
-				custom_id: `matchpost.v1.bet.${GAME}`,
+				custom_id: `matchpost.v1.bet.${COMPACT}`,
 			},
 		])
 	})
@@ -141,12 +142,16 @@ describe('game-channel match post (B3)', () => {
 	it('round-trips the Place bet id and leaves out the button for a bad game id', () => {
 		expect(
 			decodePlaceBetCustomId(encodePlaceBetCustomId(GAME.toUpperCase())),
-		).toBe(GAME)
+		).toBe(COMPACT)
+		expect(encodePlaceBetCustomId(COMPACT)).toBe(
+			encodePlaceBetCustomId(GAME),
+		)
 		expect(() => encodePlaceBetCustomId('game-1')).toThrow()
 		for (const id of [
-			`matchpost.v2.bet.${GAME}`,
+			`matchpost.v2.bet.${COMPACT}`,
+			`matchpost.v1.bet.${GAME}`,
 			'matchpost.v1.bet.game-1',
-			`matchpost.v1.bet.${GAME}x`,
+			`matchpost.v1.bet.${COMPACT}0`,
 		])
 			expect(decodePlaceBetCustomId(id)).toBeNull()
 		expect(encodePlaceBetCustomId(GAME).length).toBeLessThanOrEqual(100)

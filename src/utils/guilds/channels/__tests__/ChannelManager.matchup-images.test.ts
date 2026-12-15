@@ -348,7 +348,7 @@ describe('ChannelManager matchup attachments', () => {
 		expect(row.components?.[0]).toMatchObject({
 			style: 1,
 			label: 'Place bet',
-			custom_id: 'matchpost.v1.bet.0f6f1c1e-6a1b-4c39-9b1c-1d2e3f4a5b6c',
+			custom_id: 'matchpost.v1.bet.0f6f1c1e6a1b4c399b1c1d2e3f4a5b6c',
 		})
 		if (present) {
 			expect(nodes[at].content).toBe(

@@ -10,6 +10,7 @@ import {
 } from '../lib/discord/builders/match-bet.js'
 import { decodePlaceBetCustomId } from '../lib/discord/builders/match-post.js'
 import { text, v2EditFlags, v2Payload } from '../lib/discord/v2/kit.js'
+import { canonicalGameId } from '../lib/game-id.js'
 import env from '../lib/startup/env.js'
 import MatchCacheService from '../utils/api/routes/cache/match-cache-service.js'
 import { findEmoji } from '../utils/bot_res/findEmoji.js'
@@ -23,6 +24,21 @@ const guildSettings = new ChannelPresentationClient()
 
 const emojiFor = async (team: string) =>
 	(await findEmoji(team).catch(() => '')) || undefined
+
+/** The guild settings call retries on its own; the reply waits this long at most. */
+const SETTINGS_WAIT_MS = 2000
+
+const bettingChannelOf = (guildId: string | null) =>
+	guildId
+		? Promise.race([
+				guildSettings.bettingChannelId(guildId).catch(() => undefined),
+				new Promise<undefined>((resolve) =>
+					setTimeout(resolve, SETTINGS_WAIT_MS),
+				),
+			])
+		: Promise.resolve(undefined)
+
+const started = (tipoff: Date) => !(tipoff.getTime() > Date.now())
 
 /**
  * Routes `matchpost.v1.bet.<game id>`, the match post's Place bet button.
@@ -57,30 +73,25 @@ export class MatchBetHandler extends InteractionHandler {
 		try {
 			if (env.MAINTENANCE_MODE) return void (await closed('maintenance'))
 			const match = (await matchCache.getMatches())?.find(
-				(candidate) => candidate.id?.toLowerCase() === gameId,
+				(candidate) => canonicalGameId(candidate.id) === gameId,
 			)
 			if (!match?.home_team || !match.away_team || !match.commence_time)
 				return void (await closed('unknown'))
 			const tipoff = new Date(match.commence_time)
-			if (
-				match.status === 'in_progress' ||
-				match.status === 'complete' ||
-				!(tipoff.getTime() > Date.now())
-			)
+			if (match.status === 'in_progress' || match.status === 'complete')
 				return void (await closed('closed'))
 			if (match.status && match.status !== 'scheduled')
 				return void (await closed('unknown'))
+			if (started(tipoff)) return void (await closed('closed'))
 
 			const guildId = interaction.guildId
 			const [channelId, awayEmoji, homeEmoji] = await Promise.all([
-				guildId
-					? guildSettings
-							.bettingChannelId(guildId)
-							.catch(() => undefined)
-					: undefined,
+				bettingChannelOf(guildId),
 				emojiFor(match.away_team),
 				emojiFor(match.home_team),
 			])
+			// The lookups above can outlast tip-off; never offer a closed game.
+			if (started(tipoff)) return void (await closed('closed'))
 			await interaction.editReply({
 				...matchBetPayload(
 					{

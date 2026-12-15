@@ -58,12 +58,13 @@ vi.mock('../../index.js', () => ({
 
 const { MatchBetHandler } = await import('../match-bet-handler.js')
 
-const GAME = '0f6f1c1e-6a1b-4c39-9b1c-1d2e3f4a5b6c'
+const DASHED = '0f6f1c1e-6a1b-4c39-9b1c-1d2e3f4a5b6c'
+const GAME = DASHED.replaceAll('-', '')
 const GUILD = '200000000000000002'
 const BETTING = '300000000000000003'
 
 const match = (over: Record<string, unknown> = {}) => ({
-	id: GAME.toUpperCase(),
+	id: DASHED.toUpperCase(),
 	away_team: 'Buffalo Bills',
 	home_team: 'Kansas City Chiefs',
 	away_team_odds: 115,
@@ -131,6 +132,7 @@ describe('MatchBetHandler', () => {
 		})
 		for (const id of [
 			`matchpost.v2.bet.${GAME}`,
+			`matchpost.v1.bet.${DASHED}`,
 			'matchpost.v1.bet.not-a-game',
 			`matchpost.v1.bet.${GAME}.extra`,
 			'matchup_btn_confirm',
@@ -198,9 +200,39 @@ describe('MatchBetHandler', () => {
 		},
 	)
 
+	it('finds the game whether the cache holds its id dashed or compact', async () => {
+		mocks.getMatches.mockResolvedValue([match({ id: GAME })])
+		const interaction = makeInteraction()
+		await handler.run(interaction as never, GAME)
+		expect(reply(interaction).nodes[0].content).toMatch(
+			/^### Buffalo Bills @ Kansas City Chiefs/,
+		)
+	})
+
+	it('never offers prices once tip-off passes during the lookups', async () => {
+		mocks.bettingChannelId.mockImplementation(async () => {
+			vi.setSystemTime(new Date('2026-10-04T20:26:00Z'))
+			return BETTING
+		})
+		const interaction = makeInteraction()
+		await handler.run(interaction as never, GAME)
+		expect(reply(interaction).nodes[0].content).toBe(
+			'Betting on this game is closed because it has started or finished.',
+		)
+	})
+
 	it.each([
 		['is not on the board', []],
 		['was postponed', [match({ status: 'postponed' })]],
+		[
+			'was cancelled after its old tip-off',
+			[
+				match({
+					status: 'cancelled',
+					commence_time: '2026-10-04T19:00:00Z',
+				}),
+			],
+		],
 	])('says betting is not open when the game %s', async (_c, games) => {
 		mocks.getMatches.mockResolvedValue(games)
 		const interaction = makeInteraction()

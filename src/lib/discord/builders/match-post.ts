@@ -10,6 +10,7 @@ import {
 import type { PrepareMatchEmbed } from '../../../utils/cache/data/schemas.js'
 import { buildRecordsStr } from '../../../utils/guilds/channels/matchEmbedUtils.js'
 import embedColors from '../../colorsConfig.js'
+import { canonicalGameId } from '../../game-id.js'
 import {
 	divider,
 	footer,
@@ -53,13 +54,16 @@ export type MatchPostOptions = {
 
 const SNOWFLAKE = /^\d{17,20}$/
 const MAX_CHANNEL_LABEL = 60
-const GAME_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const PLACE_BET_PREFIX = 'matchpost.v1.bet.'
 
-/** `matchpost.v1.bet.<game id>`: the match post's Place bet button. */
+/**
+ * `matchpost.v1.bet.<game id>`: the match post's Place bet button. The id is
+ * the event id as 32 lowercase hex, so dashed and compact forms of the same
+ * game share one button id.
+ */
 export function encodePlaceBetCustomId(gameId: string) {
-	const id = gameId.toLowerCase()
-	if (!GAME_ID.test(id)) throw new Error(`Not a game id: ${gameId}`)
+	const id = canonicalGameId(gameId)
+	if (!id) throw new Error(`Not a game id: ${gameId}`)
 	return `${PLACE_BET_PREFIX}${id}`
 }
 
@@ -67,7 +71,7 @@ export function encodePlaceBetCustomId(gameId: string) {
 export function decodePlaceBetCustomId(customId: string): string | null {
 	if (!customId.startsWith(PLACE_BET_PREFIX)) return null
 	const id = customId.slice(PLACE_BET_PREFIX.length)
-	return GAME_ID.test(id) ? id : null
+	return /^[0-9a-f]{32}$/.test(id) ? id : null
 }
 
 /**
@@ -199,8 +203,8 @@ function bettingItems(route: BettingRoute, gameId?: string): V2Item[] {
 		? `**Place your bets** with ${command} in <#${route.channel?.id}>`
 		: `**Place your bets** with ${command}`
 	const buttons: ButtonBuilder[] = []
-	const game = gameId?.toLowerCase()
-	if (game && GAME_ID.test(game))
+	const game = canonicalGameId(gameId)
+	if (game)
 		buttons.push(
 			new ButtonBuilder()
 				.setStyle(ButtonStyle.Primary)

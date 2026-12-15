@@ -120,6 +120,11 @@ const matchJpg = `data:image/jpeg;base64,${readFileSync(
 	path.resolve(__dirname, 'images/match-placeholder.jpg'),
 ).toString('base64')}`
 
+const withoutFiles = <T extends { files?: unknown }>({
+	files: _files,
+	...payload
+}: T) => payload
+
 // ChannelPresentationService posts this with the matchup art attached.
 const matchPost = (channel: BettingRoute['channel']) => {
 	const { files: _files, ...payload } = matchPostPayload(
@@ -202,31 +207,33 @@ const fixtures: ClusterFixtures = {
 			id: 'B3c',
 			name: 'Place bet reply',
 			after: () =>
-				matchBetPayload(
-					{
-						away: {
-							name: 'Buffalo Bills',
-							emoji: '<:Bills:500000000000000005>',
-							odds: 115,
+				withoutFiles(
+					matchBetPayload(
+						{
+							away: {
+								name: 'Buffalo Bills',
+								emoji: '<:Bills:500000000000000005>',
+								odds: 115,
+							},
+							home: {
+								name: 'Kansas City Chiefs',
+								emoji: '<:Chiefs:500000000000000006>',
+								odds: -135,
+							},
+							tipoff: new Date('2026-10-04T20:25:00Z'),
 						},
-						home: {
-							name: 'Kansas City Chiefs',
-							emoji: '<:Chiefs:500000000000000006>',
-							odds: -135,
+						{
+							guildId: FIXED.guildId,
+							channel: { id: FIXED.channelId, name: 'betting' },
+							betCommandId: '400000000000000004',
 						},
-						tipoff: new Date('2026-10-04T20:25:00Z'),
-					},
-					{
-						guildId: FIXED.guildId,
-						channel: { id: FIXED.channelId, name: 'betting' },
-						betCommandId: '400000000000000004',
-					},
+					),
 				),
 		},
 		{
 			id: 'B3d',
 			name: 'Place bet reply, game closed',
-			after: () => matchBetClosedPayload('closed'),
+			after: () => withoutFiles(matchBetClosedPayload('closed')),
 		},
 	],
 }
