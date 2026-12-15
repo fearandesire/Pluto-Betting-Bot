@@ -195,7 +195,6 @@ export const prepareMatchEmbedSchema = z
 		homeTeamShortName: z.string().describe('Short name of the home team'),
 		away_team: z.string().describe('Name of the away team'),
 		awayTeamShortName: z.string().describe('Short name of the away team'),
-		bettingChanId: z.string().describe('Discord channel ID for betting'),
 		header: z.string().describe('Header text for the embed'),
 		sport: z.string() as z.ZodType<SportsServing>,
 		records: teamRecordsResultSchema

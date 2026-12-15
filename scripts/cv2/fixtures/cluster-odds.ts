@@ -1,9 +1,17 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { MatchDetailDto } from '@pluto-khronos/api-client'
+import { AttachmentBuilder } from 'discord.js'
+import {
+	matchBetClosedPayload,
+	matchBetPayload,
+} from '../../../src/lib/discord/builders/match-bet.js'
+import {
+	type BettingRoute,
+	matchPostPayload,
+} from '../../../src/lib/discord/builders/match-post.js'
 import {
 	dailyScheduleEmbed,
-	matchPostEmbed,
 	scheduleGameLine,
 } from '../../../src/lib/discord/builders/odds.js'
 import type { IMatchupAggregated } from '../../../src/utils/api/common/interfaces/kh-pluto/kh-pluto.interface.js'
@@ -112,6 +120,53 @@ const matchJpg = `data:image/jpeg;base64,${readFileSync(
 	path.resolve(__dirname, 'images/match-placeholder.jpg'),
 ).toString('base64')}`
 
+const withoutFiles = <T extends { files?: unknown }>({
+	files: _files,
+	...payload
+}: T) => payload
+
+// ChannelPresentationService posts this with the matchup art attached.
+const matchPost = (channel: BettingRoute['channel']) => {
+	const { files: _files, ...payload } = matchPostPayload(
+		{
+			favored: 'Kansas City Chiefs',
+			favoredTeamClr: '#E31837',
+			bettingAvailable: true,
+			gametime: new Date('2026-10-04T20:25:00Z'),
+			gameStatus: 'scheduled',
+			home_team: 'Kansas City Chiefs',
+			homeTeamShortName: 'Chiefs',
+			away_team: 'Buffalo Bills',
+			awayTeamShortName: 'Bills',
+			header: '',
+			sport: 'nfl',
+			records: {
+				home_team: { total_record: '3-1' },
+				away_team: { total_record: '4-0' },
+			},
+		},
+		{
+			// Offline renders point the emoji CDN at local team logos.
+			teamEmoji: '<:Chiefs:500000000000000006>',
+			teamEmojis: {
+				away: '<:Bills:500000000000000005>',
+				home: '<:Chiefs:500000000000000006>',
+			},
+			footer: 'Pluto | dev. fenixforever',
+			betting: {
+				guildId: FIXED.guildId,
+				channel,
+				betCommandId: '400000000000000004',
+			},
+			image: new AttachmentBuilder(Buffer.alloc(0), {
+				name: 'match.jpg',
+			}),
+			gameId: '0f6f1c1e-6a1b-4c39-9b1c-1d2e3f4a5b6c',
+		},
+	)
+	return { ...payload, files: [{ name: 'match.jpg', url: matchJpg }] }
+}
+
 const fixtures: ClusterFixtures = {
 	cluster: 'odds',
 	surfaces: [
@@ -141,32 +196,44 @@ const fixtures: ClusterFixtures = {
 		{
 			id: 'B3',
 			name: 'Game-channel match post',
-			before: () => {
-				const embed = matchPostEmbed(
-					{
-						favored: 'Kansas City Chiefs',
-						favoredTeamClr: '#E31837',
-						home_team: 'Kansas City Chiefs',
-						homeTeamShortName: 'Chiefs',
-						away_team: 'Buffalo Bills',
-						awayTeamShortName: 'Bills',
-						bettingChanId: FIXED.channelId,
-						header: '',
-						sport: 'nfl',
-						records: {
-							home_team: { total_record: '3-1' },
-							away_team: { total_record: '4-0' },
+			after: () => matchPost({ id: FIXED.channelId, name: 'betting' }),
+		},
+		{
+			id: 'B3b',
+			name: 'Game-channel match post, no betting channel',
+			after: () => matchPost(null),
+		},
+		{
+			id: 'B3c',
+			name: 'Place bet reply',
+			after: () =>
+				withoutFiles(
+					matchBetPayload(
+						{
+							away: {
+								name: 'Buffalo Bills',
+								emoji: '<:Bills:500000000000000005>',
+								odds: 115,
+							},
+							home: {
+								name: 'Kansas City Chiefs',
+								emoji: '<:Chiefs:500000000000000006>',
+								odds: -135,
+							},
+							tipoff: new Date('2026-10-04T20:25:00Z'),
 						},
-					},
-					'',
-				)
-				// ChannelManager.prepareGameMessage attaches the matchup image.
-				embed.setImage('attachment://match.jpg')
-				return {
-					embeds: [embed],
-					files: [{ name: 'match.jpg', url: matchJpg }],
-				}
-			},
+						{
+							guildId: FIXED.guildId,
+							channel: { id: FIXED.channelId, name: 'betting' },
+							betCommandId: '400000000000000004',
+						},
+					),
+				),
+		},
+		{
+			id: 'B3d',
+			name: 'Place bet reply, game closed',
+			after: () => withoutFiles(matchBetClosedPayload('closed')),
 		},
 	],
 }

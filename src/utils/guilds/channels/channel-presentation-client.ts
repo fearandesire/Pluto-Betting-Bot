@@ -41,10 +41,17 @@ export class ChannelPresentationClient {
 			eligibleMatches: [],
 			sport: guild.sport.toLowerCase(),
 			preferredTeams,
-			bettingChannelId: setting('BETTING_CHAN'),
+			// A server without one still gets its card, without the betting link.
+			bettingChannelId: setting('BETTING_CHAN') ?? '',
 			gameCategoryId: setting('GAMES_CATEGORY'),
 			gameChannelTopic: setting('GAME_CHANNEL_TOPIC'),
 		})
+	}
+
+	/** The server's configured betting channel id, if it has one. */
+	async bettingChannelId(guildId: string) {
+		const guild = await GuildsInstance.getGuildById({ id: guildId })
+		return configValue(guild.config, 'BETTING_CHAN') || undefined
 	}
 
 	private async request(

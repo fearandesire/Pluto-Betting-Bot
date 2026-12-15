@@ -14,7 +14,7 @@ import {
 	tagStageFailure,
 } from '../../logging/game-channel-stage.js'
 import { LeaseLostError } from './ChannelCreationWorkflow.js'
-import ChannelManager, { V2_PRESENTATION_FOOTER } from './ChannelManager.js'
+import ChannelManager, { isPresentationPost } from './ChannelManager.js'
 import { ChannelPresentationClient } from './channel-presentation-client.js'
 import {
 	type PresentationLock,
@@ -463,9 +463,7 @@ export class DiscordPresentationPort implements PresentationDiscord {
 		const channel = await this.text(guildId, channelId)
 		const owns = (message: Message) =>
 			message.author.id === SapDiscClient.user?.id &&
-			message.embeds.some(
-				(embed) => embed.footer?.text === V2_PRESENTATION_FOOTER,
-			)
+			isPresentationPost(message)
 
 		if (messageId) {
 			const message = await channel.messages.fetch(messageId)

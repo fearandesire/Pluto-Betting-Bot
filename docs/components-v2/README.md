@@ -44,6 +44,7 @@ The other kit files cover the cases a plain send does not:
 | `/admin props pick` | `propPickerPayload()` in `src/lib/discord/builders/prop-picker.ts` | `src/utils/admin-handlers/admin-prop-picker-handler.ts` and `src/interaction-handlers/prop-picker-handler.ts` | Ephemeral |
 | Prop board (when the payload carries `boards`) | `propBoardPayload()` in `src/lib/discord/builders/prop-board.ts` | `NotificationDeliveryQueue` via `PropPostingHandler.postPropBoard()` | Public, in a channel |
 | Browse more | `renderPage()` with `boardBrowseLines()` | `src/interaction-handlers/prop-browse-handler.ts` | Ephemeral |
+| Game-channel match post (B3) | `matchPostPayload()` in `src/lib/discord/builders/match-post.ts` | `ChannelManager` for the create path and `ChannelPresentationService` for create and edit | Public, in a game channel |
 | Error notices on V2 screens | `sendErrorNotice()` in `src/lib/discord/v2/notice.ts` | `src/listeners/chatInputCommandError.ts`, `src/utils/api/Khronos/error-handling/ApiErrorHandler.ts` | Ephemeral |
 
 The parlay builder predates the kit. It builds its container by hand and does not set `allowedMentions`. Treat it as an example of layout, not of the kit, and move it to `v2Payload()` when you next change it.
@@ -249,7 +250,7 @@ Status: 📸 before captured · 🔁 migrated · ✅ merged and verified live
 | A12 | /parlay builder | betting | `ParlayBuilderService.render` | — | already V2 |
 | B1 | /odds board | odds | `parseScheduled` | | 📸 |
 | B2 | Daily schedule | odds | `GameSchedule` | | 📸 |
-| B3 | Game-channel post | odds | `ChannelManager.prepareGameMessage` | | 📸 |
+| B3 | Game-channel post | odds | `matchPostPayload` via `ChannelManager.prepareGameMessage` | | 🔁 |
 | C1 | Prop post | props | `PropPostingHandler` | | 📸 |
 | C2 | Prop settlement edit | props | `notifications.service.buildPropSettlementEmbed` | | 📸 |
 | C3 | Prediction placed | props | `ButtonListener` prop branch | | 📸 |
@@ -302,6 +303,7 @@ Status: 📸 before captured · 🔁 migrated · ✅ merged and verified live
 |---|---|---|
 | C2 prop settlement | `isV2Message(original)` ? rebuild from ledger : legacy embed rebuild | No unsettled props posted before the props migration remain in the ledger |
 | B3 game-channel dedupe | matches TextDisplay content **or** legacy `embed.description` | One full season after the odds migration ships |
+| B3 presentation marker | `isPresentationPost()` accepts the V2 footer text **or** the legacy embed footer; edits always go through `editMessageToV2()` | No game channel holds a card posted before the V2 match post |
 
 ### Known issues to fix during migration
 

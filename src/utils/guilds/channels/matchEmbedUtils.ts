@@ -4,7 +4,13 @@ interface RecordsArgs {
 	records?: TeamMatchupRecords | null
 	awayTeamShortName: string
 	homeTeamShortName: string
+	/** Custom team emoji markup; a team without one keeps its plain name. */
+	awayEmoji?: string
+	homeEmoji?: string
 }
+
+const withEmoji = (emoji: string | undefined, label: string) =>
+	emoji ? `${emoji} ${label}` : label
 
 export function buildRecordsStr(args: RecordsArgs): string {
 	if (!args.records) return ''
@@ -14,8 +20,8 @@ export function buildRecordsStr(args: RecordsArgs): string {
 	if (!series) {
 		const recordsBlock =
 			`### Records\n` +
-			`\` ${args.awayTeamShortName} \`  ${away_team.total_record ?? '—'}\n` +
-			`\` ${args.homeTeamShortName} \`  ${home_team.total_record ?? '—'}`
+			`${withEmoji(args.awayEmoji, `\` ${args.awayTeamShortName} \``)}  ${away_team.total_record ?? '—'}\n` +
+			`${withEmoji(args.homeEmoji, `\` ${args.homeTeamShortName} \``)}  ${home_team.total_record ?? '—'}`
 		return `\n\n${recordsBlock}`
 	}
 
@@ -26,6 +32,8 @@ export function buildRecordsStr(args: RecordsArgs): string {
 		summary: series.summary,
 		homeName: home_team.display_name ?? args.homeTeamShortName,
 		awayName: away_team.display_name ?? args.awayTeamShortName,
+		homeEmoji: args.homeEmoji,
+		awayEmoji: args.awayEmoji,
 	})
 
 	return `\n\n${headerLine}${stateLine ? `\n${stateLine}` : ''}`
@@ -37,6 +45,8 @@ interface SeriesStateInput {
 	summary?: string
 	homeName: string
 	awayName: string
+	homeEmoji?: string
+	awayEmoji?: string
 }
 
 function buildSeriesStateLine(input: SeriesStateInput): string | null {
@@ -50,9 +60,10 @@ function buildSeriesStateLine(input: SeriesStateInput): string | null {
 		}
 		const homeLeads = home_wins > away_wins
 		const leaderName = homeLeads ? homeName : awayName
+		const leaderEmoji = homeLeads ? input.homeEmoji : input.awayEmoji
 		const leaderWins = homeLeads ? home_wins : away_wins
 		const trailerWins = homeLeads ? away_wins : home_wins
-		return `**${leaderName}** lead the series ${leaderWins}–${trailerWins}`
+		return `${withEmoji(leaderEmoji, `**${leaderName}**`)} lead the series ${leaderWins}–${trailerWins}`
 	}
 
 	return summary ?? null

@@ -3,16 +3,23 @@ import {
 	AttachmentBuilder,
 	type CategoryChannelResolvable,
 	ChannelType,
-	EmbedBuilder,
 	type Guild,
 	type GuildBasedChannel,
-	type MessageCreateOptions,
+	type Message,
 	type TextChannel,
 } from 'discord.js'
 import _ from 'lodash'
 import { teamResolver } from 'resolve-team'
 import { SapDiscClient } from '../../../index.js'
-import { matchPostEmbed } from '../../../lib/discord/builders/odds.js'
+import {
+	matchPostPayload,
+	matchPostSummary,
+} from '../../../lib/discord/builders/match-post.js'
+import {
+	editMessageToV2,
+	v2TextContents,
+} from '../../../lib/discord/v2/edit.js'
+import type { V2MessagePayload } from '../../../lib/discord/v2/kit.js'
 import env from '../../../lib/startup/env.js'
 import { findEmoji } from '../../bot_res/findEmoji.js'
 import type { ChannelAggregatedV2 } from '../../cache/data/channel-presentation-contract.js'
@@ -21,7 +28,6 @@ import {
 	type GuildEligibility,
 	type IncomingChannelData,
 	incomingChannelDataSchema,
-	type PrepareMatchEmbed,
 } from '../../cache/data/schemas.js'
 import {
 	type ChannelIntent,
@@ -34,6 +40,7 @@ import {
 	tagStageFailure,
 } from '../../logging/game-channel-stage.js'
 import { logger } from '../../logging/WinstonLogger.js'
+import { bettingRoute } from './betting-route.js'
 import {
 	ChannelCreationBusyError,
 	ChannelCreationWorkflow,
@@ -51,6 +58,18 @@ import { createGameChannel, replaceLegacyTopic } from './game-channel-topic.js'
 import { resolveMatchupImage } from './matchup-image-resolver.js'
 
 export const V2_PRESENTATION_FOOTER = 'Pluto | dev. fenixforever'
+const V1_MATCH_POST_FOOTER = 'Pluto | Created by fenixforever'
+
+/**
+ * Whether a message is a presentation-owned match post. Posts sent before the
+ * Components V2 match post carry the marker as a classic embed footer.
+ */
+export const isPresentationPost = (
+	message: Pick<Message, 'embeds' | 'components'>,
+) =>
+	message.embeds.some(
+		(embed) => embed.footer?.text === V2_PRESENTATION_FOOTER,
+	) || v2TextContents(message).includes(`-# ${V2_PRESENTATION_FOOTER}`)
 
 /**
  * Handle interactions between Pluto API & Discord user interface/interactions
@@ -242,6 +261,7 @@ export default class ChannelManager {
 		const messageOptions = await this.prepareGameMessage(channel, guild, {
 			favoredTeamInfo,
 			matchImg,
+			footer: V1_MATCH_POST_FOOTER,
 		})
 		const locatedGuild = SapDiscClient.guilds.cache.get(guild.guildId)
 		if (!locatedGuild) throw new Error('Guild is no longer available')
@@ -296,25 +316,28 @@ export default class ChannelManager {
 			awayTeam: channel.away_team,
 			homeTeam: channel.home_team,
 		})
-		const messageOptions = await this.prepareGameMessage(channel, guild, {
+		const {
+			payload: messageOptions,
+			summary,
+			legacySummary,
+		} = await this.buildGameMessage(channel, guild, {
 			favoredTeamInfo,
 			matchImg,
+			footer: V1_MATCH_POST_FOOTER,
 		})
-		const expectedDescription =
-			messageOptions.embeds?.[0] instanceof EmbedBuilder
-				? messageOptions.embeds[0].data.description
-				: undefined
 		const recentMessages = await existing.messages
 			.fetch({ limit: 10 })
 			.catch(() => null)
-		if (
-			expectedDescription &&
-			recentMessages?.some((message) =>
-				message.embeds.some(
-					(embed) => embed.description === expectedDescription,
-				),
-			)
-		) {
+		// A classic post carried the summary plus its betting line in one embed.
+		const postedHere = (message: Message) =>
+			message.embeds.some(
+				(embed) =>
+					embed.description === legacySummary ||
+					embed.description?.startsWith(
+						`${legacySummary}\n\n**Place your bets**`,
+					),
+			) || v2TextContents(message).includes(summary)
+		if (recentMessages?.some(postedHere)) {
 			return 'already_sent'
 		}
 		await existing.send(messageOptions)
@@ -324,8 +347,24 @@ export default class ChannelManager {
 	private async prepareGameMessage(
 		channel: ChannelAggregated | ChannelAggregatedV2,
 		guild: GuildEligibility,
-		metadata: { favoredTeamInfo: any; matchImg: Buffer | null },
-	): Promise<MessageCreateOptions> {
+		metadata: {
+			favoredTeamInfo: any
+			matchImg: Buffer | null
+			footer: string
+		},
+	): Promise<V2MessagePayload> {
+		return (await this.buildGameMessage(channel, guild, metadata)).payload
+	}
+
+	private async buildGameMessage(
+		channel: ChannelAggregated | ChannelAggregatedV2,
+		guild: GuildEligibility,
+		metadata: {
+			favoredTeamInfo: any
+			matchImg: Buffer | null
+			footer: string
+		},
+	) {
 		const bettingAvailable =
 			'betting' in channel
 				? channel.betting.state === 'available' &&
@@ -338,8 +377,15 @@ export default class ChannelManager {
 					? channel.betting.matchOdds
 					: undefined
 				: (channel as ChannelAggregated).matchOdds
-		const matchEmbed = await this.prepMatchEmbed({
-			favored: bettingAvailable ? matchOdds?.favored : undefined,
+		const favored = bettingAvailable ? matchOdds?.favored : undefined
+		const [teamEmoji, awayEmoji, homeEmoji] = await Promise.all([
+			favored ? findEmoji(favored) : '',
+			findEmoji(channel.away_team),
+			findEmoji(channel.home_team),
+		])
+		const teamEmojis = { away: awayEmoji, home: homeEmoji }
+		const args = {
+			favored,
 			favoredTeamClr: metadata.favoredTeamInfo?.colors?.[0],
 			bettingAvailable,
 			gametime:
@@ -355,29 +401,34 @@ export default class ChannelManager {
 			awayTeamShortName: new StringUtils().getShortName(
 				channel.away_team,
 			),
-			bettingChanId: guild.bettingChannelId,
 			header: channel.metadata?.headline ?? '',
 			sport: channel.sport,
 			records: channel.metadata?.records ?? null,
-		})
-		const messageOptions: MessageCreateOptions = {
-			embeds: [matchEmbed.embed],
 		}
-		if (metadata.matchImg) {
-			const attachment = new AttachmentBuilder(metadata.matchImg, {
-				name: 'match.jpg',
-			})
-			matchEmbed.embed.setImage('attachment://match.jpg')
-			messageOptions.files = [attachment]
+		return {
+			summary: matchPostSummary(args, teamEmoji, teamEmojis),
+			// Classic cards from before the V2 match post carried no team emojis.
+			legacySummary: matchPostSummary(args, teamEmoji),
+			payload: matchPostPayload(args, {
+				teamEmoji,
+				teamEmojis,
+				footer: metadata.footer,
+				betting: bettingRoute(guild.guildId, guild.bettingChannelId),
+				gameId: channel.id,
+				image: metadata.matchImg
+					? new AttachmentBuilder(metadata.matchImg, {
+							name: 'match.jpg',
+						})
+					: undefined,
+			}),
 		}
-		return messageOptions
 	}
 
 	/** V2 presentation uses the same identity-based asset and embed builders as V1. */
 	async preparePresentationMessage(
 		channel: ChannelAggregatedV2,
 		guild: GuildEligibility,
-	): Promise<MessageCreateOptions> {
+	): Promise<V2MessagePayload> {
 		const favored =
 			channel.betting.state === 'available'
 				? channel.betting.matchOdds.favored
@@ -395,16 +446,11 @@ export default class ChannelManager {
 			awayTeam: channel.away_team,
 			homeTeam: channel.home_team,
 		})
-		const message = await this.prepareGameMessage(channel, guild, {
+		return this.prepareGameMessage(channel, guild, {
 			favoredTeamInfo,
 			matchImg,
+			footer: V2_PRESENTATION_FOOTER,
 		})
-		if (message.embeds?.[0] instanceof EmbedBuilder) {
-			message.embeds[0].setFooter({
-				text: V2_PRESENTATION_FOOTER,
-			})
-		}
-		return message
 	}
 
 	async writePresentationMessage(
@@ -421,13 +467,9 @@ export default class ChannelManager {
 		}
 		const message = await target.messages.fetch(messageId)
 		await beforeWrite?.()
-		return (
-			await message.edit({
-				embeds: payload.embeds,
-				files: payload.files,
-				attachments: [],
-			})
-		).id
+		// Converts a classic post from before the V2 match post in place.
+		await editMessageToV2(message, payload)
+		return message.id
 	}
 
 	/**
@@ -455,18 +497,6 @@ export default class ChannelManager {
 		if (!favoredTeamInfo || _.isEmpty(favoredTeamInfo.colors)) {
 			throw new Error('Unable to resolve team colors or data')
 		}
-	}
-
-	/**
-	 * Prepares the match embed with team information and betting details
-	 * @async
-	 * @param {PrepareMatchEmbed} args - The arguments for preparing the match embed
-	 */
-	async prepMatchEmbed(args: PrepareMatchEmbed) {
-		const teamEmoji = args.favored
-			? ((await findEmoji(args.favored)) ?? '')
-			: ''
-		return { embed: matchPostEmbed(args, teamEmoji) }
 	}
 
 	async locateChannel(channelName: string) {

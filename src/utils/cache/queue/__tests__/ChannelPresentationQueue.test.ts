@@ -212,14 +212,24 @@ beforeEach(() => {
 						posts.push(payload)
 						const message = {
 							id: 'message',
+							channelId: 'channel',
 							author: { id: 'bot' },
-							embeds: payload.embeds.map((e: any) => e.toJSON()),
-							edit: async (next: any) => {
-								edits.push(next)
-								message.embeds = next.embeds.map((e: any) =>
-									e.toJSON(),
-								)
-								return message
+							embeds: [] as unknown[],
+							components: payload.components.map((c: any) =>
+								c.toJSON(),
+							),
+							client: {
+								rest: {
+									patch: async (
+										_route: string,
+										next: any,
+									) => {
+										edits.push(next.body)
+										message.components =
+											next.body.components
+										return next.body
+									},
+								},
 							},
 						}
 						messages.set(message.id, message)
@@ -233,6 +243,19 @@ beforeEach(() => {
 		},
 	})
 })
+type TextNode = { content?: string; components?: TextNode[] }
+const textOf = (payload: { components: unknown[] }): string[] => {
+	const walk = (nodes: TextNode[]): string[] =>
+		nodes.flatMap((n) => [
+			...(n.content ? [n.content] : []),
+			...walk(n.components ?? []),
+		])
+	return walk(
+		payload.components.map((c: any) =>
+			typeof c.toJSON === 'function' ? c.toJSON() : c,
+		),
+	)
+}
 describe('registered queue handlers through HTTP receipts and Discord adapter', () => {
 	it('does not retry an ambiguous initial send into an empty marked channel', async () => {
 		mocks.failNextSend = true
@@ -335,8 +358,8 @@ describe('registered queue handlers through HTTP receipts and Discord adapter', 
 			channelId: 'channel',
 			messageId: 'message',
 		})
-		expect(posts[0].embeds[0].data.footer.text).toBe(
-			'Pluto | dev. fenixforever',
+		expect(textOf(posts[0]).slice(-1)[0]).toBe(
+			'-# Pluto | dev. fenixforever',
 		)
 	})
 	it('creates without prices, then edits the same card for arrival and suspension', async () => {
@@ -345,7 +368,7 @@ describe('registered queue handlers through HTTP receipts and Discord adapter', 
 			attemptsMade: 0,
 		})
 		expect(posts).toHaveLength(1)
-		expect(posts[0].embeds[0].data.description).not.toMatch(
+		expect(textOf(posts[0]).join('\n')).not.toMatch(
 			/favorite|unavailable|null|undefined|Place your bets/,
 		)
 		expect(mocks.state).toMatchObject({
@@ -372,7 +395,7 @@ describe('registered queue handlers through HTTP receipts and Discord adapter', 
 		await mocks.processors.get('channel-presentation-update')({
 			data: wake,
 		})
-		expect(edits[0].embeds[0].data.description).toContain(
+		expect(textOf(edits[0]).join('\n')).toContain(
 			'**Boston Celtics** opens as the favorite.',
 		)
 		mocks.state.desiredRevision = 3
@@ -383,7 +406,7 @@ describe('registered queue handlers through HTTP receipts and Discord adapter', 
 		await mocks.processors.get('channel-presentation-update')({
 			data: wake,
 		})
-		expect(edits[1].embeds[0].data.description).not.toMatch(
+		expect(textOf(edits[1]).join('\n')).not.toMatch(
 			/favorite|unavailable|null|undefined|Place your bets/,
 		)
 		expect(posts).toHaveLength(1)

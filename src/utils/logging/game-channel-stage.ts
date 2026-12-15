@@ -1,3 +1,4 @@
+import { canonicalGameId } from '../../lib/game-id.js'
 import { logger } from './WinstonLogger.js'
 
 export type GameChannelStage = 'created' | 'posted' | 'deleted'
@@ -23,14 +24,7 @@ export interface GameChannelStageEvent {
 	channelName?: string
 }
 
-const GAME_ID = /^[0-9a-f]{32}$/
-
-/** The Goracle event id as 32 lowercase hex, or undefined when the input is not one. */
-export function canonicalGameId(raw: unknown): string | undefined {
-	if (typeof raw !== 'string') return undefined
-	const id = raw.replaceAll('-', '').toLowerCase()
-	return GAME_ID.test(id) ? id : undefined
-}
+export { canonicalGameId }
 
 export function gameChannelSport(raw: unknown): 'nba' | 'nfl' | undefined {
 	if (typeof raw !== 'string') return undefined

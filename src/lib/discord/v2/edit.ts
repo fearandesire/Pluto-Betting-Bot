@@ -12,6 +12,27 @@ type RawFile = { name: string; data: Buffer }
 export const isV2Message = (msg: Pick<Message, 'flags'>) =>
 	msg.flags.has(MessageFlags.IsComponentsV2)
 
+type ComponentJson = { content?: unknown; components?: ComponentJson[] }
+
+/** Every Text Display's content in a message, nested ones included. */
+export function v2TextContents(msg: Pick<Message, 'components'>): string[] {
+	const out: string[] = []
+	const walk = (nodes: ComponentJson[]) => {
+		for (const node of nodes) {
+			if (typeof node.content === 'string') out.push(node.content)
+			if (node.components) walk(node.components)
+		}
+	}
+	walk(
+		(msg.components ?? []).map((component) =>
+			typeof component?.toJSON === 'function'
+				? (component.toJSON() as ComponentJson)
+				: (component as unknown as ComponentJson),
+		),
+	)
+	return out
+}
+
 /**
  * REST body that converts any message (classic or V2) into the given V2
  * payload. Discord only allows the switch when content/embeds/poll/stickers
