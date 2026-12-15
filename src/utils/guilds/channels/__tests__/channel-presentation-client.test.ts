@@ -66,4 +66,21 @@ describe('ChannelPresentationClient', () => {
 		expect(guild).toMatchObject({ preferredTeams: [] })
 		expect(guild.gameChannelTopic).toBeUndefined()
 	})
+
+	it('still loads a server that has no betting channel set', async () => {
+		vi.mocked(GuildsInstance.getGuildById).mockResolvedValue({
+			sport: 'NBA',
+			config: [
+				{
+					setting_type: 'GAMES_CATEGORY',
+					setting_value: 'category',
+				},
+			],
+		} as unknown as Awaited<ReturnType<typeof GuildsInstance.getGuildById>>)
+
+		await expect(client.guild('guild')).resolves.toMatchObject({
+			bettingChannelId: '',
+			gameCategoryId: 'category',
+		})
+	})
 })

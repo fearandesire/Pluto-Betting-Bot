@@ -41,7 +41,8 @@ export class ChannelPresentationClient {
 			eligibleMatches: [],
 			sport: guild.sport.toLowerCase(),
 			preferredTeams,
-			bettingChannelId: setting('BETTING_CHAN'),
+			// A server without one still gets its card, without the betting link.
+			bettingChannelId: setting('BETTING_CHAN') ?? '',
 			gameCategoryId: setting('GAMES_CATEGORY'),
 			gameChannelTopic: setting('GAME_CHANNEL_TOPIC'),
 		})

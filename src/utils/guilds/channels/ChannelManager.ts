@@ -73,16 +73,21 @@ export const isPresentationPost = (
 
 /**
  * The server's betting channel as Discord knows it right now. A channel that
- * is not configured, not a snowflake or no longer in the server yields no link.
+ * is not configured, not a text channel Pluto can see, or no longer in the
+ * server yields no link.
  */
 function bettingRoute(guild: GuildEligibility): BettingRoute {
 	const server = SapDiscClient.guilds.cache.get(guild.guildId)
 	const channel = guild.bettingChannelId
 		? server?.channels.cache.get(guild.bettingChannelId)
 		: undefined
+	const usable =
+		(channel?.type === ChannelType.GuildText ||
+			channel?.type === ChannelType.GuildAnnouncement) &&
+		channel.viewable
 	return {
 		guildId: guild.guildId,
-		channel: channel ? { id: channel.id, name: channel.name } : null,
+		channel: usable ? { id: channel.id, name: channel.name } : null,
 		betCommandId: SapDiscClient.application?.commands.cache.find(
 			(command) => command.name === 'bet',
 		)?.id,

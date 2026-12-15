@@ -274,10 +274,25 @@ describe('ChannelManager matchup attachments', () => {
 		expect(texts.join('\n')).not.toMatch(/[+-]175|[+]150/)
 		expect(texts.slice(-1)[0]).toBe('-# Pluto | dev. fenixforever')
 	})
+	const bettingChannel = {
+		id: '300000000000000003',
+		name: 'betting',
+		type: ChannelType.GuildText,
+		viewable: true,
+	}
 	it.each([
-		['links the betting channel the server has', true],
-		['leaves the link out when that channel is gone', false],
-	])('%s', async (_name, present) => {
+		['links the betting channel the server has', bettingChannel],
+		['leaves the link out when that channel is gone', undefined],
+		[
+			'leaves the link out when the id names a category',
+			{ ...bettingChannel, type: ChannelType.GuildCategory },
+		],
+		[
+			'leaves the link out when Pluto cannot see the channel',
+			{ ...bettingChannel, viewable: false },
+		],
+	])('%s', async (_name, configured) => {
+		const present = configured === bettingChannel
 		mocks.resolve.mockResolvedValue(null)
 		mocks.commands.set('400000000000000004', {
 			id: '400000000000000004',
@@ -286,17 +301,7 @@ describe('ChannelManager matchup attachments', () => {
 		mocks.guilds.set('200000000000000002', {
 			channels: {
 				cache: new Map(
-					present
-						? [
-								[
-									'300000000000000003',
-									{
-										id: '300000000000000003',
-										name: 'betting',
-									},
-								],
-							]
-						: [],
+					configured ? [['300000000000000003', configured]] : [],
 				),
 			},
 		})
