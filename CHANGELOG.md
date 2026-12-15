@@ -1,5 +1,19 @@
 # Changelog
 
+## [4.24.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.23.1...v4.24.0) (2026-12-15)
+
+
+### Features
+
+* **channels:** add a betting channel button to match posts ([#858](https://github.com/fearandesire/Pluto-Betting-Bot/issues/858)) ([bd39c67](https://github.com/fearandesire/Pluto-Betting-Bot/commit/bd39c6706c35eafcaae2b11a3a336947076525a6))
+* **props:** price-free prop board with headshots and team emoji ([#856](https://github.com/fearandesire/Pluto-Betting-Bot/issues/856)) ([723705c](https://github.com/fearandesire/Pluto-Betting-Bot/commit/723705c2388136e88dd1be74426de0c109db88ea))
+
+
+### Bug Fixes
+
+* **props:** show what changed in correction replies ([#857](https://github.com/fearandesire/Pluto-Betting-Bot/issues/857)) ([612b71d](https://github.com/fearandesire/Pluto-Betting-Bot/commit/612b71dbf79d3c84fd9542e0ff5a731de5d48c7c))
+* survive handler crashes and keep dead deliveries visible ([#855](https://github.com/fearandesire/Pluto-Betting-Bot/issues/855)) ([37c7c9d](https://github.com/fearandesire/Pluto-Betting-Bot/commit/37c7c9d8730f86dd29e6702312e049f2166bea87))
+
 ## [4.23.1](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.23.0...v4.23.1) (2026-12-04)
 
 
