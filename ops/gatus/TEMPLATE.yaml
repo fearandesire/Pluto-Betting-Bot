@@ -1,11 +1,11 @@
 # Alerts of type custom use the house Discord format. Keep descriptions on one line with no double quotes.
 # Copy to ops/gatus/<service>.yaml in your repo.
-# group + name must be unique across all repos.
+# group + name must be unique across all repos. Group by service when it has 2+ endpoints, else by role.
 # Lanes: critical = discord + ntfy, reminder 1h.
 #        normal   = discord only, reminder 0s (off).
 endpoints:
   - name: <service>-<check>            # e.g. khronos-api
-    group: <repo>                      # e.g. atlas
+    group: <Service>                      # service name (Dexter) or role group (APIs, Bots, Data, Edge, Ops); never the host
     url: "http://${ATLAS_TS}:<port><path>"   # or tcp://${ATLAS_TS}:<port>
     interval: 60s
     conditions:
