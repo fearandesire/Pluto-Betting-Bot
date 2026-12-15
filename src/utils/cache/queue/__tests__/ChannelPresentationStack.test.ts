@@ -71,6 +71,20 @@ vi.mock('../../../api/Khronos/KhronosInstances.js', () => ({
 	},
 }))
 
+type TextNode = { content?: string; components?: TextNode[] }
+const textOf = (payload: { components: unknown[] }): string[] => {
+	const walk = (nodes: TextNode[]): string[] =>
+		nodes.flatMap((n) => [
+			...(n.content ? [n.content] : []),
+			...walk(n.components ?? []),
+		])
+	return walk(
+		payload.components.map((c: any) =>
+			typeof c.toJSON === 'function' ? c.toJSON() : c,
+		),
+	)
+}
+
 describe.skipIf(!fixture.config)(
 	'isolated cross-service channel consumer',
 	() => {
@@ -128,16 +142,24 @@ describe.skipIf(!fixture.config)(
 								posts.push(payload)
 								const message = {
 									id: 'discord-message-1',
+									channelId: 'discord-channel-1',
 									author: { id: 'stack-bot' },
-									embeds: payload.embeds.map((embed: any) =>
-										embed.toJSON(),
+									embeds: [] as unknown[],
+									components: payload.components.map(
+										(c: any) => c.toJSON(),
 									),
-									edit: async (next: any) => {
-										edits.push(next)
-										message.embeds = next.embeds.map(
-											(embed: any) => embed.toJSON(),
-										)
-										return message
+									client: {
+										rest: {
+											patch: async (
+												_route: string,
+												next: any,
+											) => {
+												edits.push(next.body)
+												message.components =
+													next.body.components
+												return next.body
+											},
+										},
 									},
 								}
 								messages.set(message.id, message)
@@ -236,9 +258,9 @@ describe.skipIf(!fixture.config)(
 				expect(createdChannels).toBe(1)
 				expect(posts).toHaveLength(1)
 				expect(edits).toHaveLength(1)
-				neutral(posts[0].embeds[0].data.description)
-				expect(posts[0].embeds[0].data.footer.text).toBe(
-					'Pluto | dev. fenixforever',
+				neutral(textOf(posts[0]).slice(0, -1).join('\n'))
+				expect(textOf(posts[0]).slice(-1)[0]).toBe(
+					'-# Pluto | dev. fenixforever',
 				)
 				expect(await control('stats', 'GET')).toMatchObject({
 					eventCount: 1,
@@ -260,19 +282,20 @@ describe.skipIf(!fixture.config)(
 				expect(priced.desiredPresentation.betting.state).toBe(
 					'available',
 				)
-				expect(
-					edits[edits.length - 1].embeds[0].data.description,
-				).toContain('opens as the favorite.')
-				expect(
-					edits[edits.length - 1].embeds[0].data.description,
-				).toContain('Place your bets')
+				expect(textOf(edits[edits.length - 1]).join('\n')).toContain(
+					'opens as the favorite.',
+				)
+				expect(textOf(edits[edits.length - 1]).join('\n')).toContain(
+					'Place your bets',
+				)
 				expect(posts).toHaveLength(1)
 				await control('concurrent')
 				await control('postpone')
 				const postponed = await receipt(priced.desiredRevision + 1)
 				expect(postponed.desiredPresentation.status).toBe('postponed')
-				const finalDescription =
-					edits[edits.length - 1].embeds[0].data.description
+				const finalDescription = textOf(edits[edits.length - 1]).join(
+					'\n',
+				)
 				expect(finalDescription).toContain('Postponed')
 				expect(finalDescription).not.toContain('<t:')
 				neutral(finalDescription)

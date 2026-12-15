@@ -64,7 +64,6 @@ const CLASSIC_ALLOWLIST = new Set<string>([
 	'utils/cron/RecapCronService.ts',
 	'utils/embeds/pagination-utilities.ts',
 	'utils/embeds/weekly-recap.embed.ts',
-	'utils/guilds/channels/ChannelManager.ts',
 	'utils/guilds/prop-embeds/PropEmbedManager.ts',
 	'utils/logging/AppLog.ts',
 	'utils/props/PropPostingHandler.ts',
