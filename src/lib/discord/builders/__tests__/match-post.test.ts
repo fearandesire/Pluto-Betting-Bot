@@ -97,6 +97,63 @@ describe('game-channel match post (B3)', () => {
 		)
 	})
 
+	it('puts each team emoji beside its name, and the plain name without one', () => {
+		const away = '<:Bills:500000000000000005>'
+		const home = '<:Chiefs:500000000000000006>'
+		const summary = (teamEmojis: { away?: string; home?: string }) =>
+			(
+				matchPostPayload(chiefs, {
+					teamEmoji: home,
+					teamEmojis,
+					footer: 'f',
+					betting: route(),
+				}).components[0].toJSON() as Json
+			).components?.[0].content
+		expect(summary({ away, home })).toBe(
+			`# ${away} Bills @ Chiefs ${home}\n\n> ${home}  **Kansas City Chiefs** opens as the favorite.\n\n### Records\n${away} \` Bills \`  4-0\n${home} \` Chiefs \`  3-1`,
+		)
+		expect(summary({ home })).toBe(
+			`# Bills @ Chiefs ${home}\n\n> ${home}  **Kansas City Chiefs** opens as the favorite.\n\n### Records\n\` Bills \`  4-0\n${home} \` Chiefs \`  3-1`,
+		)
+		expect(summary({})).toMatch(/^# Bills @ Chiefs\n/)
+	})
+
+	it('marks the series leader with its emoji', () => {
+		const away = '<:Celtics:500000000000000007>'
+		const payload = matchPostPayload(
+			{
+				...chiefs,
+				favored: undefined,
+				bettingAvailable: false,
+				home_team: 'Detroit Pistons',
+				homeTeamShortName: 'Pistons',
+				away_team: 'Boston Celtics',
+				awayTeamShortName: 'Celtics',
+				sport: 'nba',
+				records: {
+					home_team: { total_record: '50-32' },
+					away_team: { total_record: '61-21' },
+					series: {
+						round: 'East Semifinals',
+						home_wins: 1,
+						away_wins: 2,
+					},
+				},
+			},
+			{
+				teamEmoji: '',
+				teamEmojis: { away },
+				footer: 'f',
+				betting: route(),
+			},
+		)
+		expect(
+			(payload.components[0].toJSON() as Json).components?.[0].content,
+		).toBe(
+			`# ${away} Celtics @ Pistons\n\n### 🏆 East Semifinals\n${away} **Celtics** lead the series 2–1`,
+		)
+	})
+
 	it.each([
 		['no betting channel in the server', route({ channel: null })],
 		[

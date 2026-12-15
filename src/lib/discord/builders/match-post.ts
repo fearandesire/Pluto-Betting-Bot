@@ -33,8 +33,13 @@ export type BettingRoute = {
 	betCommandId?: string
 }
 
+/** Each team's custom emoji; a team without one keeps its plain name. */
+export type TeamEmojis = { away?: EmojiLike; home?: EmojiLike }
+
 export type MatchPostOptions = {
+	/** The favorite's emoji, shown on the favorite line. */
 	teamEmoji: EmojiLike
+	teamEmojis?: TeamEmojis
 	/** Small grey line at the end. Pluto finds its own posts by this text. */
 	footer: string
 	betting: BettingRoute
@@ -85,8 +90,11 @@ const bettingOpen = (args: PrepareMatchEmbed) =>
 export function matchPostSummary(
 	args: PrepareMatchEmbed,
 	teamEmoji: EmojiLike,
+	teamEmojis: TeamEmojis = {},
 ) {
-	const matchVersus = `${args.awayTeamShortName} @ ${args.homeTeamShortName}`
+	const away = teamEmojis.away ? String(teamEmojis.away) : undefined
+	const home = teamEmojis.home ? String(teamEmojis.home) : undefined
+	const matchVersus = `${away ? `${away} ` : ''}${args.awayTeamShortName} @ ${args.homeTeamShortName}${home ? ` ${home}` : ''}`
 	const change = agreedScheduleChange(args)
 	const label = change
 		? SCHEDULE_CHANGE_LABELS[change.status]
@@ -123,7 +131,7 @@ export function matchPostSummary(
 		bettingOpen(args) && args.favored
 			? `\n\n> ${teamEmoji ?? ''}  **${args.favored}** opens as the favorite.`
 			: ''
-	return `# ${matchVersus}${status}${tipoff}${movedFrom}${favorite}${buildRecordsStr(args)}`
+	return `# ${matchVersus}${status}${tipoff}${movedFrom}${favorite}${buildRecordsStr({ ...args, awayEmoji: away, homeEmoji: home })}`
 }
 
 /** `https://discord.com/channels/<guild>/<channel>`, or null for an id Discord would reject. */
@@ -174,7 +182,9 @@ export function matchPostPayload(
 	args: PrepareMatchEmbed,
 	opts: MatchPostOptions,
 ): V2MessagePayload {
-	const blocks: V2Block[] = [text(matchPostSummary(args, opts.teamEmoji))]
+	const blocks: V2Block[] = [
+		text(matchPostSummary(args, opts.teamEmoji, opts.teamEmojis)),
+	]
 	if (bettingOpen(args)) blocks.push(divider(), bettingBlock(opts.betting))
 	if (opts.image) {
 		const name = opts.image.name ?? 'match.jpg'

@@ -137,7 +137,12 @@ const matchPost = (channel: BettingRoute['channel']) => {
 			},
 		},
 		{
-			teamEmoji: '',
+			// Offline renders point the emoji CDN at local team logos.
+			teamEmoji: '<:Chiefs:500000000000000006>',
+			teamEmojis: {
+				away: '<:Bills:500000000000000005>',
+				home: '<:Chiefs:500000000000000006>',
+			},
 			footer: 'Pluto | dev. fenixforever',
 			betting: {
 				guildId: FIXED.guildId,

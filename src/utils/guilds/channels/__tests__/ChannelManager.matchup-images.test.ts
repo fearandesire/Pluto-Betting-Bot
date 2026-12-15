@@ -48,6 +48,7 @@ vi.mock('../../../bot_res/findEmoji.js', () => ({
 	findEmoji: vi.fn(async () => ''),
 }))
 
+import { findEmoji } from '../../../bot_res/findEmoji.js'
 import ChannelManager, { isPresentationPost } from '../ChannelManager.js'
 import type {
 	GameChannelLedger,
@@ -113,6 +114,7 @@ const textsOf = (json: Json): string[] =>
 describe('ChannelManager matchup attachments', () => {
 	beforeEach(() => {
 		mocks.resolve.mockReset()
+		vi.mocked(findEmoji).mockImplementation(async () => '')
 		mocks.guilds.clear()
 		mocks.commands.clear()
 	})
@@ -439,11 +441,38 @@ describe('ChannelManager matchup attachments', () => {
 			flags: MessageFlags.IsComponentsV2,
 		})
 	})
+	it('shows each team emoji the bot can see in the header', async () => {
+		mocks.resolve.mockResolvedValue(null)
+		vi.mocked(findEmoji).mockImplementation(async (name: string) =>
+			name.includes('Commanders') ? '<:Commanders:2>' : '',
+		)
+		const { matchOdds: _matchOdds, ...core } = channel
+		const message = await new ChannelManager(
+			{} as any,
+		).preparePresentationMessage(
+			{
+				...core,
+				sport: 'nfl',
+				created: false,
+				status: 'scheduled',
+				gametime: new Date('2099-10-20T23:00:00Z'),
+				betting: { state: 'unavailable', reason: 'no_markets' },
+			},
+			guild as any,
+		)
+		expect(textsOf(containerOf(message))[0]).toMatch(
+			/^# Patriots @ Commanders <:Commanders:2>\n/,
+		)
+	})
 	it('does not repost when the channel already holds the classic card', async () => {
 		mocks.resolve.mockResolvedValue(null)
+		// Classic cards had no team emojis in the header, only on the favorite.
+		vi.mocked(findEmoji).mockImplementation(async (name: string) =>
+			name.includes('Patriots') ? '<:Patriots:1>' : '',
+		)
 		const send = vi.fn()
 		const summary =
-			'# Patriots @ Commanders\n\n>   **New England Patriots** opens as the favorite.'
+			'# Patriots @ Commanders\n\n> <:Patriots:1>  **New England Patriots** opens as the favorite.'
 		const text = {
 			id: 'text',
 			type: ChannelType.GuildText,

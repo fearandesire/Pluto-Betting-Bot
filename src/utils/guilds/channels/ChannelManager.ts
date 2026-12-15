@@ -339,12 +339,15 @@ export default class ChannelManager {
 			awayTeam: channel.away_team,
 			homeTeam: channel.home_team,
 		})
-		const { payload: messageOptions, summary } =
-			await this.buildGameMessage(channel, guild, {
-				favoredTeamInfo,
-				matchImg,
-				footer: V1_MATCH_POST_FOOTER,
-			})
+		const {
+			payload: messageOptions,
+			summary,
+			legacySummary,
+		} = await this.buildGameMessage(channel, guild, {
+			favoredTeamInfo,
+			matchImg,
+			footer: V1_MATCH_POST_FOOTER,
+		})
 		const recentMessages = await existing.messages
 			.fetch({ limit: 10 })
 			.catch(() => null)
@@ -352,9 +355,9 @@ export default class ChannelManager {
 		const postedHere = (message: Message) =>
 			message.embeds.some(
 				(embed) =>
-					embed.description === summary ||
+					embed.description === legacySummary ||
 					embed.description?.startsWith(
-						`${summary}\n\n**Place your bets**`,
+						`${legacySummary}\n\n**Place your bets**`,
 					),
 			) || v2TextContents(message).includes(summary)
 		if (recentMessages?.some(postedHere)) {
@@ -398,7 +401,12 @@ export default class ChannelManager {
 					: undefined
 				: (channel as ChannelAggregated).matchOdds
 		const favored = bettingAvailable ? matchOdds?.favored : undefined
-		const teamEmoji = favored ? ((await findEmoji(favored)) ?? '') : ''
+		const [teamEmoji, awayEmoji, homeEmoji] = await Promise.all([
+			favored ? findEmoji(favored) : '',
+			findEmoji(channel.away_team),
+			findEmoji(channel.home_team),
+		])
+		const teamEmojis = { away: awayEmoji, home: homeEmoji }
 		const args = {
 			favored,
 			favoredTeamClr: metadata.favoredTeamInfo?.colors?.[0],
@@ -421,9 +429,12 @@ export default class ChannelManager {
 			records: channel.metadata?.records ?? null,
 		}
 		return {
-			summary: matchPostSummary(args, teamEmoji),
+			summary: matchPostSummary(args, teamEmoji, teamEmojis),
+			// Classic cards from before the V2 match post carried no team emojis.
+			legacySummary: matchPostSummary(args, teamEmoji),
 			payload: matchPostPayload(args, {
 				teamEmoji,
+				teamEmojis,
 				footer: metadata.footer,
 				betting: bettingRoute(guild),
 				image: metadata.matchImg
