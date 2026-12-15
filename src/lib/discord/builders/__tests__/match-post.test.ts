@@ -2,11 +2,17 @@ import { AttachmentBuilder, MessageFlags } from 'discord.js'
 import { describe, expect, it } from 'vitest'
 import type { PrepareMatchEmbed } from '../../../../utils/cache/data/schemas.js'
 import { expectV2Payload } from '../../v2/__tests__/v2-assert.js'
-import { type BettingRoute, matchPostPayload } from '../match-post.js'
+import {
+	type BettingRoute,
+	decodePlaceBetCustomId,
+	encodePlaceBetCustomId,
+	matchPostPayload,
+} from '../match-post.js'
 
 const GUILD = '200000000000000002'
 const BETTING = '300000000000000003'
 const BET_COMMAND = '400000000000000004'
+const GAME = '0f6f1c1e-6a1b-4c39-9b1c-1d2e3f4a5b6c'
 
 const route = (over: Partial<BettingRoute> = {}): BettingRoute => ({
 	guildId: GUILD,
@@ -36,6 +42,10 @@ type Json = {
 	accent_color?: number
 	components?: Json[]
 	accessory?: { type: number; style: number; label: string; url: string }
+	style?: number
+	label?: string
+	url?: string
+	custom_id?: string
 	items?: Array<{ media: { url: string }; description?: string }>
 }
 
@@ -43,12 +53,14 @@ const container = (
 	args: PrepareMatchEmbed,
 	betting: BettingRoute = route(),
 	image?: AttachmentBuilder,
+	gameId?: string,
 ) => {
 	const payload = matchPostPayload(args, {
 		teamEmoji: '',
 		footer: 'Pluto | dev. fenixforever',
 		betting,
 		image,
+		gameId,
 	})
 	return { payload, json: payload.components[0].toJSON() as Json }
 }
@@ -60,41 +72,88 @@ const summaryOf = (args: PrepareMatchEmbed, _teamEmoji?: unknown) => {
 }
 
 describe('game-channel match post (B3)', () => {
-	it('links the configured betting channel and mentions /bet', () => {
+	it('offers Place bet and a link to the configured betting channel', () => {
 		const image = new AttachmentBuilder(Buffer.from('jpg'), {
 			name: 'match.jpg',
 		})
-		const { payload, json } = container(chiefs, route(), image)
+		const { payload, json } = container(chiefs, route(), image, GAME)
 		expectV2Payload(payload, {
 			flags: MessageFlags.IsComponentsV2,
-			components: 8,
+			components: 9,
 		})
 		expect(payload.allowedMentions).toEqual({ parse: [] })
 		expect(payload.files).toEqual([image])
 		expect(json.accent_color).toBe(0xe31837)
-		expect(json.components?.map((c) => c.type)).toEqual([10, 14, 9, 12, 10])
+		expect(json.components?.map((c) => c.type)).toEqual([
+			10, 14, 10, 1, 12, 10,
+		])
 		expect(json.components?.[0].content).toBe(
 			'# Bills @ Chiefs\n\n>   **Kansas City Chiefs** opens as the favorite.\n\n### Records\n` Bills `  4-0\n` Chiefs `  3-1',
 		)
-		const bet = json.components?.[2]
-		expect(bet?.components?.[0].content).toBe(
+		expect(json.components?.[2].content).toBe(
 			`**Place your bets** with </bet:${BET_COMMAND}> in <#${BETTING}>`,
 		)
-		expect(bet?.accessory).toEqual({
-			type: 2,
-			style: 5,
-			label: 'Go to #betting',
-			url: `https://discord.com/channels/${GUILD}/${BETTING}`,
-		})
-		expect(json.components?.[3].items).toEqual([
+		expect(json.components?.[3].components).toEqual([
+			{
+				type: 2,
+				style: 1,
+				label: 'Place bet',
+				custom_id: `matchpost.v1.bet.${GAME}`,
+			},
+			{
+				type: 2,
+				style: 5,
+				label: 'Go to #betting',
+				url: `https://discord.com/channels/${GUILD}/${BETTING}`,
+			},
+		])
+		expect(json.components?.[4].items).toEqual([
 			{
 				media: { url: 'attachment://match.jpg' },
 				description: 'Bills at Chiefs matchup art',
 			},
 		])
-		expect(json.components?.[4].content).toBe(
+		expect(json.components?.[5].content).toBe(
 			'-# Pluto | dev. fenixforever',
 		)
+	})
+
+	it('keeps Place bet when the server has no linkable betting channel', () => {
+		const { json } = container(
+			chiefs,
+			route({ channel: null }),
+			undefined,
+			GAME,
+		)
+		expect(json.components?.[2].content).toBe(
+			`**Place your bets** with </bet:${BET_COMMAND}>`,
+		)
+		expect(json.components?.[3].components).toEqual([
+			{
+				type: 2,
+				style: 1,
+				label: 'Place bet',
+				custom_id: `matchpost.v1.bet.${GAME}`,
+			},
+		])
+	})
+
+	it('round-trips the Place bet id and leaves out the button for a bad game id', () => {
+		expect(
+			decodePlaceBetCustomId(encodePlaceBetCustomId(GAME.toUpperCase())),
+		).toBe(GAME)
+		expect(() => encodePlaceBetCustomId('game-1')).toThrow()
+		for (const id of [
+			`matchpost.v2.bet.${GAME}`,
+			'matchpost.v1.bet.game-1',
+			`matchpost.v1.bet.${GAME}x`,
+		])
+			expect(decodePlaceBetCustomId(id)).toBeNull()
+		expect(encodePlaceBetCustomId(GAME).length).toBeLessThanOrEqual(100)
+		const { json } = container(chiefs, route(), undefined, 'game-1')
+		expect(json.components?.[3].components?.map((b) => b.style)).toEqual([
+			5,
+		])
 	})
 
 	it('puts each team emoji beside its name, and the plain name without one', () => {
@@ -176,7 +235,7 @@ describe('game-channel match post (B3)', () => {
 
 	it('names /bet as plain code when its command id is unknown', () => {
 		const { json } = container(chiefs, route({ betCommandId: undefined }))
-		expect(json.components?.[2].components?.[0].content).toBe(
+		expect(json.components?.[2].content).toBe(
 			`**Place your bets** with \`/bet\` in <#${BETTING}>`,
 		)
 	})
@@ -186,7 +245,7 @@ describe('game-channel match post (B3)', () => {
 			chiefs,
 			route({ channel: { id: BETTING, name: 'b'.repeat(80) } }),
 		)
-		expect(json.components?.[2].accessory?.label).toBe(
+		expect(json.components?.[3].components?.[0].label).toBe(
 			'Go to the betting channel',
 		)
 	})

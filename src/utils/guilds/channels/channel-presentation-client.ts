@@ -48,6 +48,12 @@ export class ChannelPresentationClient {
 		})
 	}
 
+	/** The server's configured betting channel id, if it has one. */
+	async bettingChannelId(guildId: string) {
+		const guild = await GuildsInstance.getGuildById({ id: guildId })
+		return configValue(guild.config, 'BETTING_CHAN') || undefined
+	}
+
 	private async request(
 		guildId: string,
 		gameId: string,

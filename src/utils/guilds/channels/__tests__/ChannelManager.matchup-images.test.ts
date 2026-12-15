@@ -313,6 +313,7 @@ describe('ChannelManager matchup attachments', () => {
 		).preparePresentationMessage(
 			{
 				...core,
+				id: '0f6f1c1e-6a1b-4c39-9b1c-1d2e3f4a5b6c',
 				sport: 'nfl',
 				created: false,
 				status: 'scheduled',
@@ -332,22 +333,37 @@ describe('ChannelManager matchup attachments', () => {
 				bettingChannelId: '300000000000000003',
 			} as any,
 		)
-		const bet = containerOf(message).components?.find(
-			(c) => c.type === 9 || c.content?.startsWith('**Place your bets**'),
+		const nodes = containerOf(message).components ?? []
+		const at = nodes.findIndex((c) =>
+			c.content?.startsWith('**Place your bets**'),
 		)
+		const row = nodes[at + 1] as Json & {
+			components?: Array<{
+				style?: number
+				custom_id?: string
+				url?: string
+				label?: string
+			}>
+		}
+		expect(row.components?.[0]).toMatchObject({
+			style: 1,
+			label: 'Place bet',
+			custom_id: 'matchpost.v1.bet.0f6f1c1e-6a1b-4c39-9b1c-1d2e3f4a5b6c',
+		})
 		if (present) {
-			expect(bet?.components?.[0].content).toBe(
+			expect(nodes[at].content).toBe(
 				'**Place your bets** with </bet:400000000000000004> in <#300000000000000003>',
 			)
-			expect(bet?.accessory).toMatchObject({
+			expect(row.components?.[1]).toMatchObject({
+				style: 5,
 				label: 'Go to #betting',
 				url: 'https://discord.com/channels/200000000000000002/300000000000000003',
 			})
 		} else {
-			expect(bet).toEqual({
-				type: 10,
-				content: '**Place your bets** with </bet:400000000000000004>',
-			})
+			expect(nodes[at].content).toBe(
+				'**Place your bets** with </bet:400000000000000004>',
+			)
+			expect(row.components).toHaveLength(1)
 		}
 	})
 	it('never lets a retried V1 job repost inside a V2-owned channel, including a deleted card', async () => {

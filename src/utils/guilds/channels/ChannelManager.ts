@@ -12,7 +12,6 @@ import _ from 'lodash'
 import { teamResolver } from 'resolve-team'
 import { SapDiscClient } from '../../../index.js'
 import {
-	type BettingRoute,
 	matchPostPayload,
 	matchPostSummary,
 } from '../../../lib/discord/builders/match-post.js'
@@ -41,6 +40,7 @@ import {
 	tagStageFailure,
 } from '../../logging/game-channel-stage.js'
 import { logger } from '../../logging/WinstonLogger.js'
+import { bettingRoute } from './betting-route.js'
 import {
 	ChannelCreationBusyError,
 	ChannelCreationWorkflow,
@@ -70,29 +70,6 @@ export const isPresentationPost = (
 	message.embeds.some(
 		(embed) => embed.footer?.text === V2_PRESENTATION_FOOTER,
 	) || v2TextContents(message).includes(`-# ${V2_PRESENTATION_FOOTER}`)
-
-/**
- * The server's betting channel as Discord knows it right now. A channel that
- * is not configured, not a text channel Pluto can see, or no longer in the
- * server yields no link.
- */
-function bettingRoute(guild: GuildEligibility): BettingRoute {
-	const server = SapDiscClient.guilds.cache.get(guild.guildId)
-	const channel = guild.bettingChannelId
-		? server?.channels.cache.get(guild.bettingChannelId)
-		: undefined
-	const usable =
-		(channel?.type === ChannelType.GuildText ||
-			channel?.type === ChannelType.GuildAnnouncement) &&
-		channel.viewable
-	return {
-		guildId: guild.guildId,
-		channel: usable ? { id: channel.id, name: channel.name } : null,
-		betCommandId: SapDiscClient.application?.commands.cache.find(
-			(command) => command.name === 'bet',
-		)?.id,
-	}
-}
 
 /**
  * Handle interactions between Pluto API & Discord user interface/interactions
@@ -436,7 +413,8 @@ export default class ChannelManager {
 				teamEmoji,
 				teamEmojis,
 				footer: metadata.footer,
-				betting: bettingRoute(guild),
+				betting: bettingRoute(guild.guildId, guild.bettingChannelId),
+				gameId: channel.id,
 				image: metadata.matchImg
 					? new AttachmentBuilder(metadata.matchImg, {
 							name: 'match.jpg',

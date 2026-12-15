@@ -1,8 +1,10 @@
 import {
+	ActionRowBuilder,
 	type AttachmentBuilder,
 	ButtonBuilder,
 	ButtonStyle,
 	type ColorResolvable,
+	type MessageActionRowComponentBuilder,
 	resolveColor,
 } from 'discord.js'
 import type { PrepareMatchEmbed } from '../../../utils/cache/data/schemas.js'
@@ -12,9 +14,9 @@ import {
 	divider,
 	footer,
 	gallery,
-	section,
 	text,
 	type V2Block,
+	type V2Item,
 	type V2MessagePayload,
 	v2Payload,
 } from '../v2/kit.js'
@@ -45,10 +47,28 @@ export type MatchPostOptions = {
 	betting: BettingRoute
 	/** Matchup art, attached and shown under the betting line. */
 	image?: AttachmentBuilder
+	/** The game's id; with a valid one the post carries a Place bet button. */
+	gameId?: string
 }
 
 const SNOWFLAKE = /^\d{17,20}$/
 const MAX_CHANNEL_LABEL = 60
+const GAME_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const PLACE_BET_PREFIX = 'matchpost.v1.bet.'
+
+/** `matchpost.v1.bet.<game id>`: the match post's Place bet button. */
+export function encodePlaceBetCustomId(gameId: string) {
+	const id = gameId.toLowerCase()
+	if (!GAME_ID.test(id)) throw new Error(`Not a game id: ${gameId}`)
+	return `${PLACE_BET_PREFIX}${id}`
+}
+
+/** The game id a Place bet button carries, or null for any other id. */
+export function decodePlaceBetCustomId(customId: string): string | null {
+	if (!customId.startsWith(PLACE_BET_PREFIX)) return null
+	const id = customId.slice(PLACE_BET_PREFIX.length)
+	return GAME_ID.test(id) ? id : null
+}
 
 /**
  * A stored change is shown only while it agrees with the card's own facts: a
@@ -146,7 +166,8 @@ export function bettingChannelUrl(route: BettingRoute): string | null {
 	return `https://discord.com/channels/${route.guildId}/${channelId}`
 }
 
-function bettingLink(route: BettingRoute, url: string) {
+/** The grey Link button that opens the betting channel. */
+export function bettingLinkButton(route: BettingRoute, url: string) {
 	const name = route.channel?.name
 	const label =
 		name && name.length + 1 <= MAX_CHANNEL_LABEL
@@ -158,23 +179,42 @@ function bettingLink(route: BettingRoute, url: string) {
 		.setURL(url)
 }
 
+/** \`</bet:id>\` when Discord knows the command, else plain code. */
+export function betCommandMention(route: BettingRoute) {
+	return route.betCommandId && SNOWFLAKE.test(route.betCommandId)
+		? `</bet:${route.betCommandId}>`
+		: '`/bet`'
+}
+
 /**
- * The call to action. With a reachable betting channel it is a section whose
- * Link button opens that channel; otherwise it is the same line without a
- * channel or button. A link button cannot fill in a slash command, so the
- * line carries the /bet mention, which Discord opens in the composer.
+ * The call to action: the bet line, then a row with a Place bet button that
+ * opens this game's bet details privately and a Link button to the betting
+ * channel. A channel Discord cannot link drops the channel and its button;
+ * a game id the codec rejects drops Place bet.
  */
-function bettingBlock(route: BettingRoute): V2Block {
-	const command =
-		route.betCommandId && SNOWFLAKE.test(route.betCommandId)
-			? `</bet:${route.betCommandId}>`
-			: '`/bet`'
+function bettingItems(route: BettingRoute, gameId?: string): V2Item[] {
+	const command = betCommandMention(route)
 	const url = bettingChannelUrl(route)
-	if (!url) return text(`**Place your bets** with ${command}`)
-	return section(
-		`**Place your bets** with ${command} in <#${route.channel?.id}>`,
-		bettingLink(route, url),
-	)
+	const line = url
+		? `**Place your bets** with ${command} in <#${route.channel?.id}>`
+		: `**Place your bets** with ${command}`
+	const buttons: ButtonBuilder[] = []
+	const game = gameId?.toLowerCase()
+	if (game && GAME_ID.test(game))
+		buttons.push(
+			new ButtonBuilder()
+				.setStyle(ButtonStyle.Primary)
+				.setLabel('Place bet')
+				.setCustomId(encodePlaceBetCustomId(game)),
+		)
+	if (url) buttons.push(bettingLinkButton(route, url))
+	if (!buttons.length) return [text(line)]
+	return [
+		text(line),
+		new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+			buttons,
+		),
+	]
 }
 
 /** Game-channel match post (surface B3). */
@@ -182,10 +222,11 @@ export function matchPostPayload(
 	args: PrepareMatchEmbed,
 	opts: MatchPostOptions,
 ): V2MessagePayload {
-	const blocks: V2Block[] = [
+	const blocks: V2Item[] = [
 		text(matchPostSummary(args, opts.teamEmoji, opts.teamEmojis)),
 	]
-	if (bettingOpen(args)) blocks.push(divider(), bettingBlock(opts.betting))
+	if (bettingOpen(args))
+		blocks.push(divider(), ...bettingItems(opts.betting, opts.gameId))
 	if (opts.image) {
 		const name = opts.image.name ?? 'match.jpg'
 		const art = gallery([`attachment://${name}`])

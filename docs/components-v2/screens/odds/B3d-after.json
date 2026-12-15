@@ -1,0 +1,21 @@
+{
+	"author": {
+		"name": "Pluto",
+		"bot": true
+	},
+	"components": [
+		{
+			"type": 17,
+			"components": [
+				{
+					"type": 10,
+					"content": "Betting on this game is closed because it has started or finished."
+				}
+			]
+		}
+	],
+	"flags": 32832,
+	"allowedMentions": {
+		"parse": []
+	}
+}

@@ -3,6 +3,10 @@ import path from 'node:path'
 import type { MatchDetailDto } from '@pluto-khronos/api-client'
 import { AttachmentBuilder } from 'discord.js'
 import {
+	matchBetClosedPayload,
+	matchBetPayload,
+} from '../../../src/lib/discord/builders/match-bet.js'
+import {
 	type BettingRoute,
 	matchPostPayload,
 } from '../../../src/lib/discord/builders/match-post.js'
@@ -152,6 +156,7 @@ const matchPost = (channel: BettingRoute['channel']) => {
 			image: new AttachmentBuilder(Buffer.alloc(0), {
 				name: 'match.jpg',
 			}),
+			gameId: '0f6f1c1e-6a1b-4c39-9b1c-1d2e3f4a5b6c',
 		},
 	)
 	return { ...payload, files: [{ name: 'match.jpg', url: matchJpg }] }
@@ -192,6 +197,36 @@ const fixtures: ClusterFixtures = {
 			id: 'B3b',
 			name: 'Game-channel match post, no betting channel',
 			after: () => matchPost(null),
+		},
+		{
+			id: 'B3c',
+			name: 'Place bet reply',
+			after: () =>
+				matchBetPayload(
+					{
+						away: {
+							name: 'Buffalo Bills',
+							emoji: '<:Bills:500000000000000005>',
+							odds: 115,
+						},
+						home: {
+							name: 'Kansas City Chiefs',
+							emoji: '<:Chiefs:500000000000000006>',
+							odds: -135,
+						},
+						tipoff: new Date('2026-10-04T20:25:00Z'),
+					},
+					{
+						guildId: FIXED.guildId,
+						channel: { id: FIXED.channelId, name: 'betting' },
+						betCommandId: '400000000000000004',
+					},
+				),
+		},
+		{
+			id: 'B3d',
+			name: 'Place bet reply, game closed',
+			after: () => matchBetClosedPayload('closed'),
 		},
 	],
 }
