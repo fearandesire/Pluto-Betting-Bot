@@ -189,13 +189,23 @@ describe('resolvePeriodWinnersGuilds', () => {
 		expect(result).toEqual({ source: 'env', guildIds: [] })
 	})
 
-	it('falls back to the env list when the settings read fails', async () => {
+	it('rejects instead of falling back when the settings read fails', async () => {
+		await expect(
+			resolvePeriodWinnersGuilds(
+				{ list: vi.fn().mockRejectedValue(new Error('503')) },
+				['env-1'],
+				true,
+			),
+		).rejects.toThrow('503')
+	})
+
+	it('lists each env guild once', async () => {
 		const result = await resolvePeriodWinnersGuilds(
-			{ list: vi.fn().mockRejectedValue(new Error('down')) },
-			['env-1'],
+			settings([]),
+			['env-1', 'env-1'],
 			true,
 		)
 
-		expect(result).toEqual({ source: 'env', guildIds: ['env-1'] })
+		expect(result.guildIds).toEqual(['env-1'])
 	})
 })

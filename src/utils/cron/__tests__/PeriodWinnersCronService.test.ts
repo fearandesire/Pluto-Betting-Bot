@@ -134,17 +134,40 @@ describe('PeriodWinnersCronService', () => {
 		).toEqual(['guild-1', 'guild-2'])
 	})
 
-	it('posts nothing and fails nothing when its guilds cannot be read', async () => {
+	it('retries a failed guild read and posts once it recovers', async () => {
 		const harness = makeHarness()
+		const resolveGuildIds = vi
+			.fn()
+			.mockRejectedValueOnce(new Error('503'))
+			.mockResolvedValueOnce(['guild-1', 'guild-1'])
 		const service = makeService(harness, {
-			resolveGuildIds: vi.fn().mockRejectedValue(new Error('down')),
+			resolveGuildIds,
+			resolveRetryDelaysMs: [0, 0],
+		})
+
+		expect(await service.runPeriodWinners('weekly')).toEqual({
+			posted: 1,
+			skipped: 0,
+			failed: 0,
+		})
+		expect(resolveGuildIds).toHaveBeenCalledTimes(2)
+		expect(harness.send).toHaveBeenCalledTimes(1)
+	})
+
+	it('counts the run as failed and posts nothing when every guild read fails', async () => {
+		const harness = makeHarness()
+		const resolveGuildIds = vi.fn().mockRejectedValue(new Error('down'))
+		const service = makeService(harness, {
+			resolveGuildIds,
+			resolveRetryDelaysMs: [0, 0],
 		})
 
 		expect(await service.runPeriodWinners('weekly')).toEqual({
 			posted: 0,
 			skipped: 0,
-			failed: 0,
+			failed: 1,
 		})
+		expect(resolveGuildIds).toHaveBeenCalledTimes(3)
 		expect(harness.recapApi.getPeriodWinners).not.toHaveBeenCalled()
 	})
 

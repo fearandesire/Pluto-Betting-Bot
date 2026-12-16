@@ -19,6 +19,13 @@ import {
 } from './delivery.js'
 import type { RecapRunResult } from './RecapCronService.js'
 
+// The scheduler fires once per period, so a settings outage gets about
+// 2.5 minutes of retries before that period's run is given up.
+const DEFAULT_RESOLVE_RETRY_DELAYS_MS = [5_000, 30_000, 120_000]
+
+const sleep = (ms: number) =>
+	new Promise<void>((resolve) => setTimeout(resolve, ms))
+
 // Longest period posted is monthly; keep the marker well past the next run.
 const WINNERS_DEDUP_TTL_SECONDS = 35 * 24 * 60 * 60
 const WINNERS_EVENT = 'period_winners'
@@ -27,6 +34,8 @@ export interface PeriodWinnersCronOptions {
 	guildIds?: string[]
 	/** Re-read on every run, so a settings change applies without a restart. Replaces `guildIds`. */
 	resolveGuildIds?: () => Promise<string[]>
+	/** Waits before each retry of a failed `resolveGuildIds`; the run fails once they are used up. */
+	resolveRetryDelaysMs?: number[]
 	enabled?: boolean
 	channelId?: string
 	/** Sports to post for; the caller adds nba only when RECAP_NBA_ENABLED. */
@@ -43,7 +52,10 @@ export class PeriodWinnersCronService {
 	private readonly cache: DeliveryCache
 	private readonly channelResolver: DeliveryChannelResolver
 	private readonly options: Required<
-		Pick<PeriodWinnersCronOptions, 'guildIds' | 'enabled' | 'sports'>
+		Pick<
+			PeriodWinnersCronOptions,
+			'guildIds' | 'enabled' | 'sports' | 'resolveRetryDelaysMs'
+		>
 	> &
 		Pick<PeriodWinnersCronOptions, 'channelId' | 'resolveGuildIds'>
 
@@ -59,6 +71,8 @@ export class PeriodWinnersCronService {
 		this.options = {
 			guildIds: (options.guildIds ?? []).filter(Boolean),
 			resolveGuildIds: options.resolveGuildIds,
+			resolveRetryDelaysMs:
+				options.resolveRetryDelaysMs ?? DEFAULT_RESOLVE_RETRY_DELAYS_MS,
 			enabled: options.enabled ?? false,
 			channelId: options.channelId,
 			sports: options.sports ?? ['nfl'],
@@ -81,21 +95,12 @@ export class PeriodWinnersCronService {
 
 		let guildIds = this.options.guildIds
 		if (this.options.resolveGuildIds) {
-			try {
-				guildIds = (await this.options.resolveGuildIds()).filter(
-					Boolean,
-				)
-			} catch (error) {
-				await logger.warn({
-					message: 'period_winners_skipped',
-					metadata: {
-						reason: 'targets_unavailable',
-						period,
-						error: errorMessage(error),
-					},
-				})
+			const resolved = await this.resolveGuildIdsWithRetry(period)
+			if (!resolved) {
+				result.failed++
 				return result
 			}
+			guildIds = resolved
 		}
 
 		for (const guildId of guildIds) {
@@ -111,6 +116,36 @@ export class PeriodWinnersCronService {
 		}
 
 		return result
+	}
+
+	/** Null once every attempt failed; the caller counts the run as failed. */
+	private async resolveGuildIdsWithRetry(
+		period: WinnersPeriod,
+	): Promise<string[] | null> {
+		const resolve = this.options.resolveGuildIds
+		if (!resolve) return null
+		const delays = this.options.resolveRetryDelaysMs
+		for (let attempt = 0; attempt <= delays.length; attempt++) {
+			try {
+				return [...new Set((await resolve()).filter(Boolean))]
+			} catch (error) {
+				const lastAttempt = attempt === delays.length
+				await logger[lastAttempt ? 'error' : 'warn']({
+					message: lastAttempt
+						? 'period_winners_failed'
+						: 'period_winners_targets_retry',
+					metadata: {
+						reason: 'targets_unavailable',
+						period,
+						attempt: attempt + 1,
+						error: errorMessage(error),
+					},
+				})
+				if (lastAttempt) return null
+				await sleep(delays[attempt])
+			}
+		}
+		return null
 	}
 
 	private async runGuildWinners(

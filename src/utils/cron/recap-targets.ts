@@ -71,27 +71,15 @@ export async function resolveRecapTargets(
  * carries `winners_enabled` follows it, on or off. A guild without that field
  * (no row, or an older Khronos) falls back to the environment: listed in
  * RECAP_GUILD_IDS while PERIOD_WINNERS_ENABLED is on. A failed settings read
- * also falls back, so an outage never silences the env guilds.
+ * rejects, because an outage says nothing about which guilds opted out; the
+ * caller retries and then skips the run.
  */
 export async function resolvePeriodWinnersGuilds(
 	propSettings: Pick<PropSettingsWrapper, 'list'>,
 	envGuildIds: string[],
 	envEnabled: boolean,
 ): Promise<{ guildIds: string[]; source: 'settings' | 'env' }> {
-	const envFallback = envEnabled ? envGuildIds : []
-	let rows: Awaited<ReturnType<PropSettingsWrapper['list']>>
-	try {
-		rows = await propSettings.list()
-	} catch (error) {
-		await logger.warn({
-			message: 'period_winners_settings_unavailable',
-			metadata: {
-				error: error instanceof Error ? error.message : String(error),
-			},
-		})
-		return { guildIds: [...envFallback], source: 'env' }
-	}
-
+	const rows = await propSettings.list()
 	const decided = new Map<string, boolean>()
 	for (const row of rows) {
 		if (typeof row.winners_enabled === 'boolean') {
@@ -101,7 +89,9 @@ export async function resolvePeriodWinnersGuilds(
 	const fromSettings = [...decided]
 		.filter(([, enabled]) => enabled)
 		.map(([guildId]) => guildId)
-	const fromEnv = envFallback.filter((guildId) => !decided.has(guildId))
+	const fromEnv = (envEnabled ? envGuildIds : []).filter(
+		(guildId) => !decided.has(guildId),
+	)
 	return {
 		guildIds: [...new Set([...fromSettings, ...fromEnv])],
 		source: decided.size > 0 ? 'settings' : 'env',
