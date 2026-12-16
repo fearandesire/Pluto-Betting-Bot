@@ -307,7 +307,7 @@ export function propsSettingsSavedPayload(change: PropsSettingsChange) {
 	})
 }
 
-/** The rules saved but the channel write failed, so the channel did not change. */
+/** The rules saved but the channel write failed, so whether the channel moved is unconfirmed. */
 export function propsSettingsPartialPayload(
 	saved: PropsSettingsChange,
 	channelId: string,
