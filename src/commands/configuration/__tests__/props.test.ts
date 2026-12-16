@@ -4,6 +4,7 @@ const mockSetGuildConfig = vi.fn()
 const mockGetGuild = vi.fn()
 const mockGetSettings = vi.fn()
 const mockSetStrategy = vi.fn()
+const mockUpdateRules = vi.fn()
 
 // Mock only the Khronos HTTP edge; the wrapper's own setting mapping runs for real.
 vi.mock('@pluto-khronos/api-client', async (importOriginal) => {
@@ -37,7 +38,11 @@ vi.mock(
 		return {
 			...actual,
 			default: vi.fn().mockImplementation(function () {
-				return { get: mockGetSettings, setStrategy: mockSetStrategy }
+				return {
+					get: mockGetSettings,
+					setStrategy: mockSetStrategy,
+					updateRules: mockUpdateRules,
+				}
 			}),
 		}
 	},
@@ -67,23 +72,94 @@ const ALL_PERMISSIONS = [
 	PermissionFlagsBits.ReadMessageHistory,
 ]
 
+const EVERYONE_ID = GUILD_ID
+const MEMBER_ROLE_ID = '1200000000000000001'
+
+type Overwrite = { allow?: bigint[]; deny?: bigint[] }
+
 function makeInteraction(
-	opts: { permissions?: bigint[]; channelId?: string } = {},
+	opts: {
+		permissions?: bigint[]
+		channelId?: string
+		/** Channel overwrites by role id. */
+		overwrites?: Record<string, Overwrite>
+		/** Role ids that end up with View Channel. */
+		canView?: string[]
+		/** The props channel is missing from the server. */
+		channelMissing?: boolean
+		memberRole?: boolean
+		/** Pluto's member is not cached and fetching it fails. */
+		meUnavailable?: boolean
+		/** Options passed to /props settings; `channel: false` leaves it out. */
+		settings?: {
+			limit?: number
+			tally_noun?: string
+			post_time?: string
+			channel?: boolean
+		}
+	} = {},
 ) {
 	const me = { id: 'bot' }
 	const channel = {
 		id: opts.channelId ?? CHANNEL_ID,
-		permissionsFor: vi.fn(
-			() => new PermissionsBitField(opts.permissions ?? ALL_PERMISSIONS),
+		type: 0,
+		permissionOverwrites: {
+			cache: new Map(
+				Object.entries(opts.overwrites ?? {}).map(([id, o]) => [
+					id,
+					{
+						allow: new PermissionsBitField(o.allow ?? []),
+						deny: new PermissionsBitField(o.deny ?? []),
+					},
+				]),
+			),
+		},
+		permissionsFor: vi.fn((target: { id: string }) =>
+			target === me
+				? new PermissionsBitField(opts.permissions ?? ALL_PERMISSIONS)
+				: new PermissionsBitField(
+						(opts.canView ?? []).includes(target.id)
+							? [PermissionFlagsBits.ViewChannel]
+							: [],
+					),
 		),
 	}
+	const everyone = { id: EVERYONE_ID }
+	const memberRole = { id: MEMBER_ROLE_ID }
+	const settings = opts.settings ?? {}
 	return {
 		guildId: GUILD_ID,
-		guild: { members: { me, fetchMe: vi.fn() } },
+		guild: {
+			members: opts.meUnavailable
+				? {
+						me: null,
+						fetchMe: vi
+							.fn()
+							.mockRejectedValue(new Error('gateway')),
+					}
+				: { me, fetchMe: vi.fn() },
+			roles: { everyone },
+			channels: {
+				cache: new Map(
+					opts.channelMissing ? [] : [[channel.id, channel]],
+				),
+				fetch: vi.fn().mockRejectedValue(new Error('Unknown Channel')),
+			},
+		},
 		inCachedGuild: () => true,
 		deferReply: vi.fn().mockResolvedValue(undefined),
 		editReply: vi.fn().mockResolvedValue(undefined),
-		options: { getChannel: vi.fn(() => channel) },
+		options: {
+			getChannel: vi.fn(() =>
+				opts.settings && settings.channel !== true ? null : channel,
+			),
+			getRole: vi.fn(() => (opts.memberRole ? memberRole : null)),
+			getInteger: vi.fn(() => settings.limit ?? null),
+			getString: vi.fn(
+				(name: string) =>
+					(settings as Record<string, unknown>)[name] ?? null,
+			),
+		},
 		channel,
 		me,
 	}
@@ -181,6 +257,7 @@ describe('/props', () => {
 			'disable',
 			'status',
 			'strategy',
+			'settings',
 		])
 		const enable = json.options?.[0] as {
 			options: Array<{
@@ -209,6 +286,29 @@ describe('/props', () => {
 				{ name: 'smart', value: 'smart' },
 			],
 		})
+		const settings = json.options?.[4] as {
+			options: Array<{
+				name: string
+				required?: boolean
+				min_value?: number
+				max_value?: number
+			}>
+		}
+		expect(settings.options.map((o) => o.name)).toEqual([
+			'limit',
+			'tally_noun',
+			'post_time',
+			'channel',
+		])
+		expect(settings.options.every((o) => !o.required)).toBe(true)
+		expect(settings.options[0]).toMatchObject({
+			min_value: 1,
+			max_value: 10,
+		})
+		const status = json.options?.[2] as {
+			options: Array<{ name: string; required?: boolean }>
+		}
+		expect(status.options).toMatchObject([{ name: 'member_role' }])
 		expect(options.idHints).toEqual([])
 	})
 
@@ -537,6 +637,344 @@ describe('/props', () => {
 			expect(text).toContain('Daily props: enabled')
 			expect(text).toContain(`**Channel:** <#${CHANNEL_ID}>`)
 			expect(text).toContain('settings unavailable')
+		})
+	})
+
+	describe('status channel access', () => {
+		const config = [
+			{ setting_type: 'PREDICTIONS_CHAN', setting_value: CHANNEL_ID },
+		]
+
+		beforeEach(() => {
+			mockGetGuild.mockResolvedValue({ guild_id: GUILD_ID, config })
+		})
+
+		it('says members can see the channel when @everyone can, with its overwrite', async () => {
+			const interaction = makeInteraction({
+				overwrites: {
+					[EVERYONE_ID]: { allow: [PermissionFlagsBits.ViewChannel] },
+				},
+				canView: [EVERYONE_ID],
+			})
+
+			await command.handleStatus(interaction as never)
+
+			const text = replyText(interaction)
+			expect(text).toContain(
+				'**Who can see it:** @everyone can see the props channel.',
+			)
+			expect(text).toContain(
+				'- @everyone: can see it (View Channel allowed by this channel)',
+			)
+			expect(text).not.toContain('<@&')
+		})
+
+		it('passes through the member role when @everyone is denied', async () => {
+			const interaction = makeInteraction({
+				memberRole: true,
+				overwrites: {
+					[EVERYONE_ID]: { deny: [PermissionFlagsBits.ViewChannel] },
+					[MEMBER_ROLE_ID]: {
+						allow: [PermissionFlagsBits.ViewChannel],
+					},
+				},
+				canView: [MEMBER_ROLE_ID],
+			})
+
+			await command.handleStatus(interaction as never)
+
+			const text = replyText(interaction)
+			expect(text).toContain(
+				`**Who can see it:** <@&${MEMBER_ROLE_ID}> can see the props channel. Other roles a member holds can change this.`,
+			)
+			expect(text).toContain(
+				'- @everyone: cannot see it (View Channel denied by this channel)',
+			)
+			expect(text).toContain(
+				`- <@&${MEMBER_ROLE_ID}>: can see it (View Channel allowed by this channel)`,
+			)
+		})
+
+		it('says members cannot see it when @everyone can but the member role is denied', async () => {
+			const interaction = makeInteraction({
+				memberRole: true,
+				overwrites: {
+					[MEMBER_ROLE_ID]: {
+						deny: [PermissionFlagsBits.ViewChannel],
+					},
+				},
+				canView: [EVERYONE_ID],
+			})
+
+			await command.handleStatus(interaction as never)
+
+			const text = replyText(interaction)
+			expect(text).toContain(
+				`<@&${MEMBER_ROLE_ID}> cannot see the props channel. Allow View Channel for that role.`,
+			)
+			expect(text).toContain('- @everyone: can see it')
+		})
+
+		it('tells the admin to allow View Channel when neither role can see it', async () => {
+			const interaction = makeInteraction({
+				memberRole: true,
+				overwrites: {
+					[EVERYONE_ID]: { deny: [PermissionFlagsBits.ViewChannel] },
+				},
+				permissions: [PermissionFlagsBits.ViewChannel],
+			})
+
+			await command.handleStatus(interaction as never)
+
+			const text = replyText(interaction)
+			expect(text).toContain(
+				`<@&${MEMBER_ROLE_ID}> cannot see the props channel.`,
+			)
+			expect(text).toContain(
+				`- <@&${MEMBER_ROLE_ID}>: cannot see it (View Channel not set here for this role)`,
+			)
+			expect(text).toContain(
+				'**Pluto is missing:** Send Messages, Embed Links, Read Message History',
+			)
+		})
+
+		it('reports a channel Pluto cannot open instead of failing', async () => {
+			const interaction = makeInteraction({ channelMissing: true })
+
+			await command.handleStatus(interaction as never)
+
+			expectSingleV2Reply(interaction)
+			const text = replyText(interaction)
+			expect(text).toContain('Pluto cannot open the props channel')
+			expect(text).toContain('Daily props: enabled')
+		})
+
+		it('skips the access check when no channel is set up', async () => {
+			mockGetGuild.mockResolvedValue({ guild_id: GUILD_ID, config: [] })
+			const interaction = makeInteraction()
+
+			await command.handleStatus(interaction as never)
+
+			expect(replyText(interaction)).not.toContain('Who can see it')
+		})
+
+		it('shows the Accuracy Challenge limit and tally noun from the row', async () => {
+			mockGetSettings.mockResolvedValue({
+				guild_id: GUILD_ID,
+				strategy: 'default',
+				enabled: true,
+				post_time: null,
+				props_per_game: 3,
+				tally_noun: 'FFC members',
+			})
+			const interaction = makeInteraction({ canView: [EVERYONE_ID] })
+
+			await command.handleStatus(interaction as never)
+
+			const text = replyText(interaction)
+			expect(text).toContain('**Props per game:** 3 per member')
+			expect(text).toContain(
+				'**Tally noun:** FFC members (as in "62% of 40 FFC members got it right")',
+			)
+		})
+	})
+
+	describe('settings', () => {
+		beforeEach(() => {
+			mockUpdateRules.mockImplementation(
+				async (_guildId: string, rules: Record<string, unknown>) => ({
+					guild_id: GUILD_ID,
+					strategy: 'default',
+					enabled: true,
+					post_time: null,
+					props_per_game: 1,
+					tally_noun: 'players',
+					...rules,
+				}),
+			)
+		})
+
+		it('saves the limit, tally noun and post time in one Khronos write', async () => {
+			const interaction = makeInteraction({
+				settings: {
+					limit: 2,
+					tally_noun: '  FFC   members ',
+					post_time: '7:30',
+				},
+			})
+
+			await command.handleSettings(interaction as never)
+
+			expect(mockUpdateRules).toHaveBeenCalledTimes(1)
+			expect(mockUpdateRules).toHaveBeenCalledWith(GUILD_ID, {
+				props_per_game: 2,
+				tally_noun: 'FFC members',
+				post_time: '07:30',
+			})
+			expect(mockSetGuildConfig).not.toHaveBeenCalled()
+			expectSingleV2Reply(interaction)
+			const text = replyText(interaction)
+			expect(text).toContain('Accuracy Challenge settings saved')
+			expect(text).toContain(
+				'**Props per game:** 2 per member. It applies from the next pick.',
+			)
+			expect(text).toContain('**Tally noun:** FFC members')
+			expect(text).toContain('**Post time:** 07:30 UTC every day')
+			expect(text).not.toContain('**Channel:**')
+		})
+
+		it('puts the server back on the shared schedule', async () => {
+			const interaction = makeInteraction({
+				settings: { post_time: 'Shared' },
+			})
+
+			await command.handleSettings(interaction as never)
+
+			expect(mockUpdateRules).toHaveBeenCalledWith(GUILD_ID, {
+				post_time: null,
+			})
+			expect(replyText(interaction)).toContain(
+				'**Post time:** back on the shared schedule',
+			)
+		})
+
+		it('moves the channel without touching PROPS_ENABLED or Khronos settings', async () => {
+			const interaction = makeInteraction({
+				settings: { channel: true },
+			})
+
+			await command.handleSettings(interaction as never)
+
+			expect(mockUpdateRules).not.toHaveBeenCalled()
+			expect(writes()).toEqual([`PREDICTIONS_CHAN:${CHANNEL_ID}`])
+			expect(replyText(interaction)).toContain(
+				`**Channel:** <#${CHANNEL_ID}>`,
+			)
+		})
+
+		it('refuses a channel Pluto cannot post in and saves nothing', async () => {
+			const interaction = makeInteraction({
+				permissions: [PermissionFlagsBits.ViewChannel],
+				settings: { limit: 2, channel: true },
+			})
+
+			await command.handleSettings(interaction as never)
+
+			expect(mockUpdateRules).not.toHaveBeenCalled()
+			expect(mockSetGuildConfig).not.toHaveBeenCalled()
+			const text = replyText(interaction)
+			expect(text).toContain('Missing permissions')
+			expect(text).toContain('run /props settings again')
+			expect(text).not.toContain('/props enable')
+		})
+
+		it.each([
+			{
+				name: 'a post time that is not a time',
+				settings: { post_time: '25:00' },
+				problem:
+					'The post time must be a 24-hour UTC time such as 17:30',
+			},
+			{
+				name: 'a tally noun with digits',
+				settings: { tally_noun: '40 players' },
+				problem: 'The tally noun must be 1 to 32 letters',
+			},
+			{
+				name: 'no options at all',
+				settings: {},
+				problem: 'Choose at least one setting to change',
+			},
+		])(
+			'saves nothing and says what to fix for $name',
+			async ({ settings, problem }) => {
+				const interaction = makeInteraction({ settings })
+
+				await command.handleSettings(interaction as never)
+
+				expect(mockUpdateRules).not.toHaveBeenCalled()
+				expect(mockSetGuildConfig).not.toHaveBeenCalled()
+				const text = replyText(interaction)
+				expect(text).toContain('Settings not saved')
+				expect(text).toContain(problem)
+				expect(text).toContain('Nothing was changed.')
+			},
+		)
+
+		it('keeps the channel when Khronos refuses the settings', async () => {
+			mockUpdateRules.mockRejectedValue(
+				new PropSettingsError('rejected', 400),
+			)
+			const interaction = makeInteraction({
+				settings: { limit: 2, channel: true },
+			})
+
+			await command.handleSettings(interaction as never)
+
+			expect(mockSetGuildConfig).not.toHaveBeenCalled()
+			expect(replyText(interaction)).toContain(
+				'Khronos refused those settings. Nothing was changed.',
+			)
+		})
+
+		it('says which settings saved when only the channel write fails', async () => {
+			mockSetGuildConfig.mockRejectedValue(new Error('boom'))
+			const interaction = makeInteraction({
+				settings: { limit: 3, channel: true },
+			})
+
+			await command.handleSettings(interaction as never)
+
+			const text = replyText(interaction)
+			expect(text).toContain('Some settings saved')
+			expect(text).toContain('**Props per game:** 3 per member')
+			expect(text).toContain(
+				`Pluto could not confirm props moved to <#${CHANNEL_ID}>. Run /props status`,
+			)
+			expect(text).not.toContain('did not change')
+		})
+
+		it('does not claim the channel stayed put when a channel-only write fails', async () => {
+			mockSetGuildConfig.mockRejectedValue(new Error('socket closed'))
+			const interaction = makeInteraction({ settings: { channel: true } })
+
+			await command.handleSettings(interaction as never)
+
+			expectSingleV2Reply(interaction)
+			const text = replyText(interaction)
+			expect(text).toContain(
+				'Pluto could not confirm the props channel changed. Run /props status',
+			)
+			expect(text).not.toContain('Nothing was changed')
+		})
+
+		it('answers and saves nothing when Pluto cannot check its own permissions', async () => {
+			const interaction = makeInteraction({
+				meUnavailable: true,
+				settings: { limit: 2, channel: true },
+			})
+
+			await command.handleSettings(interaction as never)
+
+			expect(mockUpdateRules).not.toHaveBeenCalled()
+			expect(mockSetGuildConfig).not.toHaveBeenCalled()
+			expectSingleV2Reply(interaction)
+			expect(replyText(interaction)).toContain(
+				'Pluto could not check its permissions in that channel. Nothing was changed',
+			)
+		})
+
+		it('does not claim nothing changed when the save is unconfirmed', async () => {
+			mockUpdateRules.mockRejectedValue(
+				new PropSettingsError('unconfirmed'),
+			)
+			const interaction = makeInteraction({ settings: { limit: 2 } })
+
+			await command.handleSettings(interaction as never)
+
+			const text = replyText(interaction)
+			expect(text).toContain('could not confirm the settings were saved')
+			expect(text).not.toContain('Nothing was changed')
 		})
 	})
 

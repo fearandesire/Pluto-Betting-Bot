@@ -1,0 +1,35 @@
+{
+	"author": {
+		"name": "Pluto",
+		"bot": true
+	},
+	"components": [
+		{
+			"type": 17,
+			"accent_color": 11152685,
+			"components": [
+				{
+					"type": 10,
+					"content": "### Settings not saved"
+				},
+				{
+					"type": 10,
+					"content": "- The post time must be a 24-hour UTC time such as 17:30, or \"shared\" to use the shared schedule."
+				},
+				{
+					"type": 14,
+					"divider": true,
+					"spacing": 1
+				},
+				{
+					"type": 10,
+					"content": "-# Nothing was changed."
+				}
+			]
+		}
+	],
+	"flags": 32768,
+	"allowedMentions": {
+		"parse": []
+	}
+}

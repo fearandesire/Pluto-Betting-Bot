@@ -1,0 +1,35 @@
+{
+	"author": {
+		"name": "Pluto",
+		"bot": true
+	},
+	"components": [
+		{
+			"type": 17,
+			"accent_color": 5763719,
+			"components": [
+				{
+					"type": 10,
+					"content": "### Accuracy Challenge settings saved"
+				},
+				{
+					"type": 10,
+					"content": "**Props per game:** 2 per member. It applies from the next pick.\n**Tally noun:** FFC members (as in \"62% of 40 FFC members got it right\")\n**Post time:** 17:30 UTC every day\n**Channel:** <#300000000000000003>"
+				},
+				{
+					"type": 14,
+					"divider": true,
+					"spacing": 1
+				},
+				{
+					"type": 10,
+					"content": "-# See every setting with /props status."
+				}
+			]
+		}
+	],
+	"flags": 32768,
+	"allowedMentions": {
+		"parse": []
+	}
+}

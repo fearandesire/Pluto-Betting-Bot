@@ -1,0 +1,47 @@
+{
+	"author": {
+		"name": "Pluto",
+		"bot": true
+	},
+	"components": [
+		{
+			"type": 17,
+			"accent_color": 5763719,
+			"components": [
+				{
+					"type": 10,
+					"content": "### Daily props: enabled"
+				},
+				{
+					"type": 10,
+					"content": "**Channel:** <#300000000000000003>"
+				},
+				{
+					"type": 10,
+					"content": "**Who can see it:** <@&400000000000000004> cannot see the props channel. Allow View Channel for that role.\n- @everyone: cannot see it (View Channel denied by this channel)\n- <@&400000000000000004>: cannot see it (View Channel not set here for this role)"
+				},
+				{
+					"type": 10,
+					"content": "**Pluto is missing:** Embed Links in this channel, so posts may fail."
+				},
+				{
+					"type": 10,
+					"content": "**Strategy:** Default\n**Post time:** Shared schedule\n**Props per game:** 1 per member\n**Tally noun:** players (as in \"62% of 40 players got it right\")"
+				},
+				{
+					"type": 14,
+					"divider": true,
+					"spacing": 1
+				},
+				{
+					"type": 10,
+					"content": "-# Turn them off with /props disable."
+				}
+			]
+		}
+	],
+	"flags": 32768,
+	"allowedMentions": {
+		"parse": []
+	}
+}

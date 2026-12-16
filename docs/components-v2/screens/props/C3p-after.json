@@ -1,0 +1,16 @@
+{
+	"author": {
+		"name": "Pluto",
+		"bot": true
+	},
+	"embeds": [
+		{
+			"title": "Predictions Error",
+			"description": "Props are paused for a moment. Your pick was not placed, so try again shortly.",
+			"color": 11152685,
+			"footer": {
+				"text": "❓ Need help? Use /help for assistance"
+			}
+		}
+	]
+}
