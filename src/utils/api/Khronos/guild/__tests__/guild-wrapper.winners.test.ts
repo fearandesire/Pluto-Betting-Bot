@@ -21,10 +21,10 @@ const bettingId = '100000000000000003'
 const props = { setting_type: 'PREDICTIONS_CHAN', setting_value: propsId }
 const betting = { setting_type: 'BETTING_CHAN', setting_value: bettingId }
 const fetchChannel = vi.fn()
-const textChannel = (id: string, owner = guildId) => ({
+const textChannel = (id: string) => ({
 	id,
 	type: ChannelType.GuildText,
-	guild: { id: owner },
+	guild: { id: guildId },
 })
 
 describe('winners channel for an opted-in guild', () => {
@@ -71,14 +71,11 @@ describe('winners channel for an opted-in guild', () => {
 		expect(fetchChannel).toHaveBeenCalledExactlyOnceWith(bettingId)
 	})
 
-	it('does not accept a props channel from a different guild', async () => {
-		getGuildById.mockResolvedValue({ guild_id: guildId, config: [props] })
-		fetchChannel.mockResolvedValue(
-			textChannel(propsId, '100000000000000004'),
-		)
-
+	it('cannot resolve a destination without a configured betting or props channel', async () => {
+		getGuildById.mockResolvedValue({ guild_id: guildId, config: [] })
 		await expect(
 			new GuildWrapper().getPeriodWinnersChannel(guildId),
-		).rejects.toThrow('different guild')
+		).rejects.toThrow('Guild does not have any configuration set')
+		expect(fetchChannel).not.toHaveBeenCalled()
 	})
 })

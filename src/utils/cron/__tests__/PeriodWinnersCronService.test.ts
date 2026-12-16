@@ -59,10 +59,17 @@ function makeHarness(winners = [winner('111')]) {
 		}),
 	}
 	const send = vi.fn(async (_payload: unknown) => ({ id: 'message-1' }))
-	const channel = { id: 'recap-channel', send } as unknown as TextChannel
+	const channel = (guildId: string) =>
+		({
+			id: 'recap-channel',
+			guild: { id: guildId },
+			send,
+		}) as unknown as TextChannel
 	const channelResolver = {
-		getBettingChannel: vi.fn(async () => channel),
-		getPeriodWinnersChannel: vi.fn(async () => channel),
+		getBettingChannel: vi.fn(async (guildId: string) => channel(guildId)),
+		getPeriodWinnersChannel: vi.fn(async (guildId: string) =>
+			channel(guildId),
+		),
 	}
 	const recapApi = {
 		getPeriodWinners: vi.fn(async (request: PeriodWinnersRequest) =>
@@ -142,6 +149,39 @@ describe('PeriodWinnersCronService', () => {
 			client.client = previous
 		}
 	})
+
+	it.each([
+		{
+			source: 'settings' as const,
+			resolver: 'getPeriodWinnersChannel' as const,
+		},
+		{ source: 'env' as const, resolver: 'getBettingChannel' as const },
+	])(
+		'never sends to a different guild through the $source resolver',
+		async ({ source, resolver }) => {
+			const harness = makeHarness()
+			harness.channelResolver[resolver].mockResolvedValueOnce({
+				id: 'foreign-channel',
+				guild: { id: 'another-guild' },
+				send: harness.send,
+			} as unknown as TextChannel)
+			const service = makeService(harness, {
+				resolveTargets: async () => [{ guildId: 'guild-1', source }],
+			})
+
+			expect(await service.runPeriodWinners('weekly')).toEqual({
+				posted: 0,
+				skipped: 0,
+				failed: 1,
+			})
+			expect(harness.send).not.toHaveBeenCalled()
+			expect(harness.cache.set).not.toHaveBeenCalledWith(
+				expect.any(String),
+				true,
+				expect.any(Number),
+			)
+		},
+	)
 
 	it('posts the closed previous period once and dedups a replay', async () => {
 		const harness = makeHarness()

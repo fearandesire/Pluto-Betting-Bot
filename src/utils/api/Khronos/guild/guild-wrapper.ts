@@ -284,17 +284,11 @@ export default class GuildWrapper {
 				'betting',
 			)
 		}
-		const channel = await this.resolveConfiguredChannel(
+		return this.resolveConfiguredChannel(
 			guild,
 			DiscordConfigEnums.PREDICTIONS_CHAN,
 			'prediction',
 		)
-		if (channel.guild.id !== guildId) {
-			throw new Error(
-				`Prediction channel is in a different guild than ${guildId}`,
-			)
-		}
-		return channel
 	}
 
 	/**
