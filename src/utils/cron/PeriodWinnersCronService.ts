@@ -24,7 +24,9 @@ const WINNERS_DEDUP_TTL_SECONDS = 35 * 24 * 60 * 60
 const WINNERS_EVENT = 'period_winners'
 
 export interface PeriodWinnersCronOptions {
-	guildIds: string[]
+	guildIds?: string[]
+	/** Re-read on every run, so a settings change applies without a restart. Replaces `guildIds`. */
+	resolveGuildIds?: () => Promise<string[]>
 	enabled?: boolean
 	channelId?: string
 	/** Sports to post for; the caller adds nba only when RECAP_NBA_ENABLED. */
@@ -43,7 +45,7 @@ export class PeriodWinnersCronService {
 	private readonly options: Required<
 		Pick<PeriodWinnersCronOptions, 'guildIds' | 'enabled' | 'sports'>
 	> &
-		Pick<PeriodWinnersCronOptions, 'channelId'>
+		Pick<PeriodWinnersCronOptions, 'channelId' | 'resolveGuildIds'>
 
 	constructor(
 		recapApi: Pick<RecapWrapper, 'getPeriodWinners'>,
@@ -55,7 +57,8 @@ export class PeriodWinnersCronService {
 		this.cache = cache
 		this.channelResolver = channelResolver
 		this.options = {
-			guildIds: options.guildIds.filter(Boolean),
+			guildIds: (options.guildIds ?? []).filter(Boolean),
+			resolveGuildIds: options.resolveGuildIds,
 			enabled: options.enabled ?? false,
 			channelId: options.channelId,
 			sports: options.sports ?? ['nfl'],
@@ -76,7 +79,26 @@ export class PeriodWinnersCronService {
 			return result
 		}
 
-		for (const guildId of this.options.guildIds) {
+		let guildIds = this.options.guildIds
+		if (this.options.resolveGuildIds) {
+			try {
+				guildIds = (await this.options.resolveGuildIds()).filter(
+					Boolean,
+				)
+			} catch (error) {
+				await logger.warn({
+					message: 'period_winners_skipped',
+					metadata: {
+						reason: 'targets_unavailable',
+						period,
+						error: errorMessage(error),
+					},
+				})
+				return result
+			}
+		}
+
+		for (const guildId of guildIds) {
 			for (const sport of this.options.sports) {
 				await this.runGuildWinners(
 					guildId,

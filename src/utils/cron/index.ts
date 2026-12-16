@@ -5,6 +5,7 @@
 import env from '../../lib/startup/env.js'
 import GuildWrapper from '../api/Khronos/guild/guild-wrapper.js'
 import LeaderboardWrapper from '../api/Khronos/leaderboard/leaderboard-wrapper.js'
+import PropSettingsWrapper from '../api/Khronos/props/prop-settings-wrapper.js'
 import RecapWrapper from '../api/Khronos/recap/recap-wrapper.js'
 import { Cache } from '../cache/cache-manager.js'
 import { logger } from '../logging/WinstonLogger.js'
@@ -14,6 +15,7 @@ import { RecapCronScheduler } from './RecapCronScheduler.js'
 import { RecapCronService } from './RecapCronService.js'
 import {
 	resolveLeaderboardTargets,
+	resolvePeriodWinnersGuilds,
 	resolveRecapTargets,
 } from './recap-targets.js'
 
@@ -84,10 +86,11 @@ export async function initializeRecapCron(): Promise<RecapCronScheduler | null> 
 }
 
 /**
- * Initialize the opt-in period winners posts (weekly and monthly). Inert
- * unless PERIOD_WINNERS_ENABLED is set; NBA additionally needs
- * RECAP_NBA_ENABLED. Reuses the recap scheduler for its UTC cron matching and
- * restart catch-up.
+ * Initialize the opt-in period winners posts (weekly and monthly). Each run
+ * posts to the guilds whose props settings turn `winners_enabled` on, plus
+ * the RECAP_GUILD_IDS guilds with no such setting while PERIOD_WINNERS_ENABLED
+ * is on. NBA additionally needs RECAP_NBA_ENABLED. Reuses the recap scheduler
+ * for its UTC cron matching and restart catch-up.
  */
 export async function initializePeriodWinnersCron(): Promise<
 	RecapCronScheduler[]
@@ -97,31 +100,29 @@ export async function initializePeriodWinnersCron(): Promise<
 		.map((guildId) => guildId.trim())
 		.filter(Boolean)
 
-	if (
-		env.USE_MOCK_DATA ||
-		!env.PERIOD_WINNERS_ENABLED ||
-		guildIds.length === 0
-	) {
+	if (env.USE_MOCK_DATA) {
 		await logger.info({
 			message: 'period_winners_skipped',
-			metadata: {
-				reason: env.USE_MOCK_DATA
-					? 'mock_data'
-					: !env.PERIOD_WINNERS_ENABLED
-						? 'disabled'
-						: 'no_guilds_configured',
-			},
+			metadata: { reason: 'mock_data' },
 		})
 		return []
 	}
 
 	try {
+		const propSettings = new PropSettingsWrapper()
 		const service = new PeriodWinnersCronService(
 			new RecapWrapper(),
 			Cache(),
 			new GuildWrapper(),
 			{
-				guildIds,
+				resolveGuildIds: async () =>
+					(
+						await resolvePeriodWinnersGuilds(
+							propSettings,
+							guildIds,
+							env.PERIOD_WINNERS_ENABLED,
+						)
+					).guildIds,
 				enabled: true,
 				channelId: env.RECAP_CHANNEL_ID,
 				sports: env.RECAP_NBA_ENABLED ? ['nfl', 'nba'] : ['nfl'],
@@ -151,7 +152,8 @@ export async function initializePeriodWinnersCron(): Promise<
 		await logger.info({
 			message: 'Period winners schedulers initialized and started',
 			metadata: {
-				guild_count: guildIds.length,
+				env_guild_count: guildIds.length,
+				env_enabled: env.PERIOD_WINNERS_ENABLED,
 				nba: env.RECAP_NBA_ENABLED,
 			},
 		})

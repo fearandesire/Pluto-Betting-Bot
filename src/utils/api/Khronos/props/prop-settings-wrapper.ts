@@ -19,6 +19,8 @@ export interface GuildPropSettings {
 	props_per_game: number
 	/** Plural noun in the result tally, as in "62% of 40 players". */
 	tally_noun: string
+	/** Post the weekly and monthly winners in this server. */
+	winners_enabled: boolean
 }
 
 /** The Accuracy Challenge fields `/props settings` changes. Omitted fields keep their value. */
@@ -37,7 +39,7 @@ export const TALLY_NOUN_PATTERN = /^[\p{L}][\p{L} '\-]{0,31}$/u
 
 type GeneratedPropSettingsClient = Pick<
 	PropsApi,
-	'getPropSettings' | 'updatePropSettings'
+	'getPropSettings' | 'updatePropSettings' | 'listPropSettings'
 >
 
 /**
@@ -102,6 +104,11 @@ export default class PropSettingsWrapper {
 			}
 			throw error
 		}
+	}
+
+	/** Every server that has a settings row. */
+	async list(): Promise<GuildPropSettings[]> {
+		return this.call(() => this.api.listPropSettings({}))
 	}
 
 	async setStrategy(

@@ -22,6 +22,7 @@ describe('PropSettingsWrapper', () => {
 	it('reads the settings row for a guild', async () => {
 		const getPropSettings = vi.fn().mockResolvedValue(row)
 		const wrapper = new PropSettingsWrapper({
+			listPropSettings: vi.fn(),
 			getPropSettings,
 			updatePropSettings: vi.fn(),
 		})
@@ -32,6 +33,7 @@ describe('PropSettingsWrapper', () => {
 
 	it('treats a 404 as no settings row yet', async () => {
 		const wrapper = new PropSettingsWrapper({
+			listPropSettings: vi.fn(),
 			getPropSettings: vi.fn().mockRejectedValue(failing(404)),
 			updatePropSettings: vi.fn(),
 		})
@@ -42,6 +44,7 @@ describe('PropSettingsWrapper', () => {
 	it('sends only the strategy when updating', async () => {
 		const updatePropSettings = vi.fn().mockResolvedValue(row)
 		const wrapper = new PropSettingsWrapper({
+			listPropSettings: vi.fn(),
 			getPropSettings: vi.fn(),
 			updatePropSettings,
 		})
@@ -61,6 +64,7 @@ describe('PropSettingsWrapper', () => {
 		[500, 'unavailable'],
 	])('maps HTTP %i to %s', async (status, reason) => {
 		const wrapper = new PropSettingsWrapper({
+			listPropSettings: vi.fn(),
 			getPropSettings: vi.fn(),
 			updatePropSettings: vi.fn().mockRejectedValue(failing(status)),
 		})
@@ -75,6 +79,7 @@ describe('PropSettingsWrapper', () => {
 		async (name) => {
 			const lost = Object.assign(new Error('lost'), { name })
 			const wrapper = new PropSettingsWrapper({
+				listPropSettings: vi.fn(),
 				getPropSettings: vi.fn(),
 				updatePropSettings: vi.fn().mockRejectedValue(lost),
 			})
@@ -97,5 +102,31 @@ describe('PropSettingsWrapper', () => {
 		await expect(wrapper.get(GUILD_ID)).rejects.toMatchObject({
 			reason: 'unavailable',
 		})
+	})
+
+	it('lists every settings row with no guild filter', async () => {
+		const listPropSettings = vi
+			.fn()
+			.mockResolvedValue([{ ...row, winners_enabled: true }])
+		const wrapper = new PropSettingsWrapper({
+			getPropSettings: vi.fn(),
+			updatePropSettings: vi.fn(),
+			listPropSettings,
+		})
+
+		await expect(wrapper.list()).resolves.toEqual([
+			{ ...row, winners_enabled: true },
+		])
+		expect(listPropSettings).toHaveBeenCalledWith({})
+	})
+
+	it('turns a failed list into a settings error', async () => {
+		const wrapper = new PropSettingsWrapper({
+			getPropSettings: vi.fn(),
+			updatePropSettings: vi.fn(),
+			listPropSettings: vi.fn().mockRejectedValue(failing(503)),
+		})
+
+		await expect(wrapper.list()).rejects.toBeInstanceOf(PropSettingsError)
 	})
 })

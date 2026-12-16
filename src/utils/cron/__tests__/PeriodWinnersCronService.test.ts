@@ -113,6 +113,41 @@ describe('PeriodWinnersCronService', () => {
 		)
 	})
 
+	it('re-reads its guilds on every run so a settings change applies', async () => {
+		const harness = makeHarness()
+		const resolveGuildIds = vi
+			.fn()
+			.mockResolvedValueOnce(['guild-1'])
+			.mockResolvedValueOnce(['guild-2'])
+		const service = makeService(harness, {
+			guildIds: ['ignored'],
+			resolveGuildIds,
+		})
+
+		await service.runPeriodWinners('weekly')
+		await service.runPeriodWinners('weekly')
+
+		expect(
+			harness.recapApi.getPeriodWinners.mock.calls.map(
+				([request]) => request.guildId,
+			),
+		).toEqual(['guild-1', 'guild-2'])
+	})
+
+	it('posts nothing and fails nothing when its guilds cannot be read', async () => {
+		const harness = makeHarness()
+		const service = makeService(harness, {
+			resolveGuildIds: vi.fn().mockRejectedValue(new Error('down')),
+		})
+
+		expect(await service.runPeriodWinners('weekly')).toEqual({
+			posted: 0,
+			skipped: 0,
+			failed: 0,
+		})
+		expect(harness.recapApi.getPeriodWinners).not.toHaveBeenCalled()
+	})
+
 	it('posts tied winners in a single message', async () => {
 		const harness = makeHarness([winner('111'), winner('222')])
 		const service = makeService(harness)

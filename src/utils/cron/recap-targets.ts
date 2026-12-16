@@ -1,3 +1,4 @@
+import type PropSettingsWrapper from '../api/Khronos/props/prop-settings-wrapper.js'
 import type RecapWrapper from '../api/Khronos/recap/recap-wrapper.js'
 import { logger } from '../logging/WinstonLogger.js'
 import type { RecapGuildTarget } from './RecapCronService.js'
@@ -62,5 +63,47 @@ export async function resolveRecapTargets(
 			channelId: envChannelId,
 			nbaEnabled: envNbaEnabled,
 		})),
+	}
+}
+
+/**
+ * Guilds that get the period winners posts. A guild whose props settings row
+ * carries `winners_enabled` follows it, on or off. A guild without that field
+ * (no row, or an older Khronos) falls back to the environment: listed in
+ * RECAP_GUILD_IDS while PERIOD_WINNERS_ENABLED is on. A failed settings read
+ * also falls back, so an outage never silences the env guilds.
+ */
+export async function resolvePeriodWinnersGuilds(
+	propSettings: Pick<PropSettingsWrapper, 'list'>,
+	envGuildIds: string[],
+	envEnabled: boolean,
+): Promise<{ guildIds: string[]; source: 'settings' | 'env' }> {
+	const envFallback = envEnabled ? envGuildIds : []
+	let rows: Awaited<ReturnType<PropSettingsWrapper['list']>>
+	try {
+		rows = await propSettings.list()
+	} catch (error) {
+		await logger.warn({
+			message: 'period_winners_settings_unavailable',
+			metadata: {
+				error: error instanceof Error ? error.message : String(error),
+			},
+		})
+		return { guildIds: [...envFallback], source: 'env' }
+	}
+
+	const decided = new Map<string, boolean>()
+	for (const row of rows) {
+		if (typeof row.winners_enabled === 'boolean') {
+			decided.set(row.guild_id, row.winners_enabled)
+		}
+	}
+	const fromSettings = [...decided]
+		.filter(([, enabled]) => enabled)
+		.map(([guildId]) => guildId)
+	const fromEnv = envFallback.filter((guildId) => !decided.has(guildId))
+	return {
+		guildIds: [...new Set([...fromSettings, ...fromEnv])],
+		source: decided.size > 0 ? 'settings' : 'env',
 	}
 }

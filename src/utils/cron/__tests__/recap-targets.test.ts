@@ -6,6 +6,7 @@ vi.mock('../../logging/WinstonLogger.js', () => ({
 
 import {
 	resolveLeaderboardTargets,
+	resolvePeriodWinnersGuilds,
 	resolveRecapTargets,
 } from '../recap-targets.js'
 
@@ -131,5 +132,70 @@ describe('resolveLeaderboardTargets', () => {
 				'monthly_leaderboard_enabled',
 			),
 		).rejects.toThrow('down')
+	})
+})
+
+describe('resolvePeriodWinnersGuilds', () => {
+	const propsRow = (guild_id: string, winners_enabled?: boolean) => ({
+		guild_id,
+		strategy: 'default' as const,
+		enabled: true,
+		post_time: null,
+		props_per_game: 1,
+		tally_noun: 'players',
+		...(winners_enabled === undefined ? {} : { winners_enabled }),
+	})
+	const settings = (rows: ReturnType<typeof propsRow>[]) => ({
+		list: vi.fn(async () => rows as never),
+	})
+
+	it('posts to guilds whose settings turn winners on, even with the env flag off', async () => {
+		const result = await resolvePeriodWinnersGuilds(
+			settings([propsRow('guild-1', true), propsRow('guild-2', false)]),
+			['env-guild'],
+			false,
+		)
+
+		expect(result).toEqual({ source: 'settings', guildIds: ['guild-1'] })
+	})
+
+	it('lets a guild setting turn winners off for an env guild', async () => {
+		const result = await resolvePeriodWinnersGuilds(
+			settings([propsRow('env-guild', false)]),
+			['env-guild'],
+			true,
+		)
+
+		expect(result.guildIds).toEqual([])
+	})
+
+	it('falls back to the env list for guilds without the field', async () => {
+		const result = await resolvePeriodWinnersGuilds(
+			settings([propsRow('guild-1', true), propsRow('env-2')]),
+			['env-1', 'env-2', 'guild-1'],
+			true,
+		)
+
+		expect(result.guildIds).toEqual(['guild-1', 'env-1', 'env-2'])
+	})
+
+	it('uses no env guilds while PERIOD_WINNERS_ENABLED is off', async () => {
+		const result = await resolvePeriodWinnersGuilds(
+			settings([]),
+			['env-1'],
+			false,
+		)
+
+		expect(result).toEqual({ source: 'env', guildIds: [] })
+	})
+
+	it('falls back to the env list when the settings read fails', async () => {
+		const result = await resolvePeriodWinnersGuilds(
+			{ list: vi.fn().mockRejectedValue(new Error('down')) },
+			['env-1'],
+			true,
+		)
+
+		expect(result).toEqual({ source: 'env', guildIds: ['env-1'] })
 	})
 })
