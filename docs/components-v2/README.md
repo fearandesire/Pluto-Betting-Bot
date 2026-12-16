@@ -28,7 +28,7 @@ Build every V2 message with `v2Payload()` in `src/lib/discord/v2/kit.ts`. It ret
 
 The other kit files cover the cases a plain send does not:
 
-- `edit.ts` has `isV2Message()`, `editMessageToV2()` and `editInteractionToV2()`. They convert a classic message, including one posted before a deploy, into V2 through the REST API. Discord allows that switch only when `content`, `embeds`, `poll` and stickers are cleared explicitly, which `message.edit()` does not do.
+- `edit.ts` has `isV2Message()`, `editMessageToV2()` and `editInteractionToV2()`. They convert a classic message, including one posted before a deploy, into V2 through the REST API. Discord allows that switch only when `content`, `embeds` and `poll` are cleared explicitly, which `message.edit()` does not do. The body never sends `sticker_ids`, because Discord refuses any edit that names stickers (error 50080).
 - `notice.ts` has `sendErrorNotice()`, which shows an error without breaking a V2 screen.
 - `paginator.ts` has `renderPage()`, the `pg.v1.*` button codec and a page-source registry. `src/interaction-handlers/v2-pagination-handler.ts` routes its buttons. No command registers a page source yet, so it is ready for the first list screen that migrates.
 
