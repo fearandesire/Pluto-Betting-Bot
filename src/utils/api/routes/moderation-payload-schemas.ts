@@ -15,7 +15,15 @@ export const guildModeratorLookupResponseSchema = z.object({
 		z.object({
 			guild_id: discordSnowflakeSchema,
 			name: z.string().min(1),
-			permissions: z.array(z.enum(['KICK_MEMBERS', 'BAN_MEMBERS'])),
+			permissions: z.array(
+				z.enum([
+					'OWNER',
+					'ADMINISTRATOR',
+					'MANAGE_GUILD',
+					'KICK_MEMBERS',
+					'BAN_MEMBERS',
+				]),
+			),
 		}),
 	),
 	checked_at: z.iso.datetime(),

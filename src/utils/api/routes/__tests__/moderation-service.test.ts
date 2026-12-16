@@ -1,10 +1,11 @@
 import { PermissionFlagsBits } from 'discord.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getAllGuilds, guildCache, logger } = vi.hoisted(() => ({
+const { client, getAllGuilds, guildCache, logger } = vi.hoisted(() => ({
+	client: { ready: true },
 	getAllGuilds: vi.fn(),
 	guildCache: new Map<string, unknown>(),
-	logger: { info: vi.fn() },
+	logger: { info: vi.fn(), warn: vi.fn() },
 }))
 
 vi.mock('../../../logging/WinstonLogger.js', () => ({ logger }))
@@ -12,7 +13,9 @@ vi.mock('../../Khronos/KhronosInstances.js', () => ({
 	GuildsInstance: { getAllGuilds },
 }))
 vi.mock('@sapphire/framework', () => ({
-	container: { client: { guilds: { cache: guildCache } } },
+	container: {
+		client: { isReady: () => client.ready, guilds: { cache: guildCache } },
+	},
 }))
 
 import {
@@ -35,13 +38,18 @@ function guild(options: {
 		name: options.name,
 		ownerId: options.ownerId ?? '999999999999999999',
 		members: {
-			fetch: vi.fn(async () => {
+			fetch: vi.fn(async (userId: string) => {
 				if (options.error) throw options.error
 				const permissions = new Set(options.permissions ?? [])
+				// Like discord.js: the owner holds every permission, and
+				// Administrator satisfies every check.
+				const all =
+					userId === options.ownerId ||
+					permissions.has(PermissionFlagsBits.Administrator)
 				return {
 					permissions: {
 						has: (permission: bigint) =>
-							permissions.has(permission),
+							all || permissions.has(permission),
 					},
 				}
 			}),
@@ -53,6 +61,7 @@ describe('GuildModeratorLookupService', () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 		guildCache.clear()
+		client.ready = true
 	})
 
 	it('returns only the guild where the member can kick members', async () => {
@@ -161,7 +170,7 @@ describe('GuildModeratorLookupService', () => {
 		expect(result.guilds).toEqual([])
 	})
 
-	it('grants both reported permissions to the guild owner', async () => {
+	it('reports every permission for the guild owner', async () => {
 		const service = new GuildModeratorLookupService({
 			getServedGuilds: async () => [
 				guild({
@@ -175,9 +184,87 @@ describe('GuildModeratorLookupService', () => {
 		const result = await service.lookup(USER_ID)
 
 		expect(result.guilds[0]?.permissions).toEqual([
+			'OWNER',
+			'ADMINISTRATOR',
+			'MANAGE_GUILD',
 			'KICK_MEMBERS',
 			'BAN_MEMBERS',
 		])
+	})
+
+	it('reports Administrator and Manage Server, which make a guild admin', async () => {
+		const service = new GuildModeratorLookupService({
+			getServedGuilds: async () => [
+				guild({
+					id: '111111111111111111',
+					name: 'Administered Guild',
+					permissions: [PermissionFlagsBits.Administrator],
+				}),
+				guild({
+					id: '222222222222222222',
+					name: 'Managed Guild',
+					permissions: [PermissionFlagsBits.ManageGuild],
+				}),
+			],
+		})
+
+		const result = await service.lookup(USER_ID)
+
+		expect(result.guilds).toEqual([
+			{
+				guild_id: '111111111111111111',
+				name: 'Administered Guild',
+				permissions: [
+					'ADMINISTRATOR',
+					'MANAGE_GUILD',
+					'KICK_MEMBERS',
+					'BAN_MEMBERS',
+				],
+			},
+			{
+				guild_id: '222222222222222222',
+				name: 'Managed Guild',
+				permissions: ['MANAGE_GUILD'],
+			},
+		])
+	})
+
+	it('skips a configured guild the bot is no longer in instead of failing the lookup', async () => {
+		const servedGuild = guild({
+			id: '111111111111111111',
+			name: 'Served Guild',
+			permissions: [PermissionFlagsBits.KickMembers],
+		})
+		guildCache.set(servedGuild.id, servedGuild)
+		getAllGuilds.mockResolvedValue([
+			{ guild_id: '999999999999999990', config: [{}] },
+			{ guild_id: servedGuild.id, config: [{}] },
+		])
+
+		const result = await new GuildModeratorLookupService().lookup(USER_ID)
+
+		expect(result.guilds).toEqual([
+			{
+				guild_id: servedGuild.id,
+				name: 'Served Guild',
+				permissions: ['KICK_MEMBERS'],
+			},
+		])
+		expect(logger.warn).toHaveBeenCalledWith(
+			'Configured guild is not in the bot cache',
+			expect.objectContaining({ guildId: '999999999999999990' }),
+		)
+	})
+
+	it('answers unavailable before the Discord client is ready', async () => {
+		client.ready = false
+		getAllGuilds.mockResolvedValue([
+			{ guild_id: '111111111111111111', config: [{}] },
+		])
+
+		await expect(
+			new GuildModeratorLookupService().lookup(USER_ID),
+		).rejects.toBeInstanceOf(ModerationLookupUnavailableError)
 	})
 
 	it('treats Discord Unknown Member (10007) as an unknown member for that guild', async () => {
