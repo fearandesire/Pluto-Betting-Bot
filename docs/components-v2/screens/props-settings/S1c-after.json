@@ -18,7 +18,7 @@
 				},
 				{
 					"type": 10,
-					"content": "**Who can see it:** members cannot see the props channel. Allow View Channel for @everyone or your member role.\n- @everyone: cannot see it (View Channel denied by this channel)\n- <@&400000000000000004>: cannot see it (View Channel not set here, follows the category and server)"
+					"content": "**Who can see it:** members with <@&400000000000000004> cannot see the props channel. Allow View Channel for that role.\n- @everyone: cannot see it (View Channel denied by this channel)\n- <@&400000000000000004>: cannot see it (View Channel not set here, follows the category and server)"
 				},
 				{
 					"type": 10,

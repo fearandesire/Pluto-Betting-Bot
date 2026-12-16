@@ -149,8 +149,8 @@ function roleLabel(role: RoleChannelAccess['role']): string {
 
 /**
  * The props channel's View Channel overwrite for @everyone and the member
- * role, and whether members can see it in the end. Members can see it when
- * either role ends up with View Channel.
+ * role, and whether each can see it in the end. Members have the member role
+ * when one is named, so its result decides; otherwise @everyone's does.
  */
 export function channelAccessBlocks(access: PropsChannelAccess) {
 	if (access.kind === 'unreachable') {
@@ -160,14 +160,22 @@ export function channelAccessBlocks(access: PropsChannelAccess) {
 			),
 		]
 	}
-	const visible = access.roles.some((role) => role.canView)
+	const memberRole = access.roles.find((role) => role.role.kind === 'role')
+	const decider =
+		memberRole ?? access.roles.find((role) => role.role.kind === 'everyone')
 	const lines = access.roles.map(
 		(role) =>
 			`- ${roleLabel(role.role)}: ${role.canView ? 'can see it' : 'cannot see it'} (View Channel ${OVERWRITE_LABELS[role.overwrite]})`,
 	)
-	const verdict = visible
-		? '**Who can see it:** members can see the props channel.'
-		: '**Who can see it:** members cannot see the props channel. Allow View Channel for @everyone or your member role.'
+	const verdict = !decider
+		? '**Who can see it:** Pluto could not check any role.'
+		: memberRole
+			? memberRole.canView
+				? `**Who can see it:** members with ${roleLabel(memberRole.role)} can see the props channel.`
+				: `**Who can see it:** members with ${roleLabel(memberRole.role)} cannot see the props channel. Allow View Channel for that role.`
+			: decider.canView
+				? '**Who can see it:** @everyone can see the props channel.'
+				: '**Who can see it:** @everyone cannot see the props channel. Allow View Channel for @everyone, or run /props status with member_role to check the role your members have.'
 	const blocks = [text(`${verdict}\n${lines.join('\n')}`)]
 	if (access.missingBotPermissions.length > 0) {
 		blocks.push(
@@ -310,7 +318,7 @@ export function propsSettingsPartialPayload(
 			text('### Some settings saved'),
 			text(changeLines(saved).join('\n')),
 			text(
-				`Pluto could not move props to ${channelMention(channelId)}, so the channel did not change. Run /props settings with the channel again.`,
+				`Pluto could not confirm props moved to ${channelMention(channelId)}. Run /props status to see which channel is set before trying again.`,
 			),
 			divider(),
 			footer('See every setting with /props status.'),

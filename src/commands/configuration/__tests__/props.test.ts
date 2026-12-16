@@ -88,6 +88,8 @@ function makeInteraction(
 		/** The props channel is missing from the server. */
 		channelMissing?: boolean
 		memberRole?: boolean
+		/** Pluto's member is not cached and fetching it fails. */
+		meUnavailable?: boolean
 		/** Options passed to /props settings; `channel: false` leaves it out. */
 		settings?: {
 			limit?: number
@@ -128,7 +130,14 @@ function makeInteraction(
 	return {
 		guildId: GUILD_ID,
 		guild: {
-			members: { me, fetchMe: vi.fn() },
+			members: opts.meUnavailable
+				? {
+						me: null,
+						fetchMe: vi
+							.fn()
+							.mockRejectedValue(new Error('gateway')),
+					}
+				: { me, fetchMe: vi.fn() },
 			roles: { everyone },
 			channels: {
 				cache: new Map(
@@ -652,7 +661,7 @@ describe('/props', () => {
 
 			const text = replyText(interaction)
 			expect(text).toContain(
-				'**Who can see it:** members can see the props channel.',
+				'**Who can see it:** @everyone can see the props channel.',
 			)
 			expect(text).toContain(
 				'- @everyone: can see it (View Channel allowed by this channel)',
@@ -665,6 +674,9 @@ describe('/props', () => {
 				memberRole: true,
 				overwrites: {
 					[EVERYONE_ID]: { deny: [PermissionFlagsBits.ViewChannel] },
+					[MEMBER_ROLE_ID]: {
+						allow: [PermissionFlagsBits.ViewChannel],
+					},
 				},
 				canView: [MEMBER_ROLE_ID],
 			})
@@ -672,13 +684,35 @@ describe('/props', () => {
 			await command.handleStatus(interaction as never)
 
 			const text = replyText(interaction)
-			expect(text).toContain('members can see the props channel.')
+			expect(text).toContain(
+				`**Who can see it:** members with <@&${MEMBER_ROLE_ID}> can see the props channel.`,
+			)
 			expect(text).toContain(
 				'- @everyone: cannot see it (View Channel denied by this channel)',
 			)
 			expect(text).toContain(
-				`- <@&${MEMBER_ROLE_ID}>: can see it (View Channel not set here, follows the category and server)`,
+				`- <@&${MEMBER_ROLE_ID}>: can see it (View Channel allowed by this channel)`,
 			)
+		})
+
+		it('says members cannot see it when @everyone can but the member role is denied', async () => {
+			const interaction = makeInteraction({
+				memberRole: true,
+				overwrites: {
+					[MEMBER_ROLE_ID]: {
+						deny: [PermissionFlagsBits.ViewChannel],
+					},
+				},
+				canView: [EVERYONE_ID],
+			})
+
+			await command.handleStatus(interaction as never)
+
+			const text = replyText(interaction)
+			expect(text).toContain(
+				`members with <@&${MEMBER_ROLE_ID}> cannot see the props channel. Allow View Channel for that role.`,
+			)
+			expect(text).toContain('- @everyone: can see it')
 		})
 
 		it('tells the admin to allow View Channel when neither role can see it', async () => {
@@ -694,7 +728,10 @@ describe('/props', () => {
 
 			const text = replyText(interaction)
 			expect(text).toContain(
-				'members cannot see the props channel. Allow View Channel for @everyone or your member role.',
+				`members with <@&${MEMBER_ROLE_ID}> cannot see the props channel.`,
+			)
+			expect(text).toContain(
+				`- <@&${MEMBER_ROLE_ID}>: cannot see it (View Channel not set here, follows the category and server)`,
 			)
 			expect(text).toContain(
 				'**Pluto is missing:** Send Messages, Embed Links, Read Message History',
@@ -889,7 +926,38 @@ describe('/props', () => {
 			expect(text).toContain('Some settings saved')
 			expect(text).toContain('**Props per game:** 3 per member')
 			expect(text).toContain(
-				`Pluto could not move props to <#${CHANNEL_ID}>, so the channel did not change.`,
+				`Pluto could not confirm props moved to <#${CHANNEL_ID}>. Run /props status`,
+			)
+			expect(text).not.toContain('did not change')
+		})
+
+		it('does not claim the channel stayed put when a channel-only write fails', async () => {
+			mockSetGuildConfig.mockRejectedValue(new Error('socket closed'))
+			const interaction = makeInteraction({ settings: { channel: true } })
+
+			await command.handleSettings(interaction as never)
+
+			expectSingleV2Reply(interaction)
+			const text = replyText(interaction)
+			expect(text).toContain(
+				'Pluto could not confirm the props channel changed. Run /props status',
+			)
+			expect(text).not.toContain('Nothing was changed')
+		})
+
+		it('answers and saves nothing when Pluto cannot check its own permissions', async () => {
+			const interaction = makeInteraction({
+				meUnavailable: true,
+				settings: { limit: 2, channel: true },
+			})
+
+			await command.handleSettings(interaction as never)
+
+			expect(mockUpdateRules).not.toHaveBeenCalled()
+			expect(mockSetGuildConfig).not.toHaveBeenCalled()
+			expectSingleV2Reply(interaction)
+			expect(replyText(interaction)).toContain(
+				'Pluto could not check its permissions in that channel. Nothing was changed',
 			)
 		})
 

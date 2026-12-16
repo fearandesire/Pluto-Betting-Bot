@@ -18,7 +18,7 @@
 				},
 				{
 					"type": 10,
-					"content": "**Who can see it:** members can see the props channel.\n- @everyone: can see it (View Channel not set here, follows the category and server)\n- <@&400000000000000004>: can see it (View Channel allowed by this channel)"
+					"content": "**Who can see it:** members with <@&400000000000000004> can see the props channel.\n- @everyone: can see it (View Channel not set here, follows the category and server)\n- <@&400000000000000004>: can see it (View Channel allowed by this channel)"
 				},
 				{
 					"type": 10,

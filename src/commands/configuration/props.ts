@@ -495,10 +495,19 @@ export class UserCommand extends Subcommand {
 			)
 		}
 		if (channel) {
-			const me =
-				interaction.guild.members.me ??
-				(await interaction.guild.members.fetchMe())
-			const missing = missingBotPermissions(channel.permissionsFor(me))
+			let missing: string[]
+			try {
+				const me =
+					interaction.guild.members.me ??
+					(await interaction.guild.members.fetchMe())
+				missing = missingBotPermissions(channel.permissionsFor(me))
+			} catch (error) {
+				return this.replyWithError(
+					interaction,
+					error,
+					'Pluto could not check its permissions in that channel. Nothing was changed, so please try again.',
+				)
+			}
 			if (missing.length > 0) {
 				return interaction.editReply(
 					propsMissingPermissionsPayload(channel.id, missing),
@@ -549,7 +558,7 @@ export class UserCommand extends Subcommand {
 			return this.replyWithError(
 				interaction,
 				error,
-				'Pluto could not change the props channel. Nothing was changed, so please try again.',
+				'Pluto could not confirm the props channel changed. Run /props status to see which channel is set before trying again.',
 			)
 		}
 		if (channel && channelFailed) {

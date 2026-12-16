@@ -18,7 +18,7 @@
 				},
 				{
 					"type": 10,
-					"content": "Pluto could not move props to <#300000000000000003>, so the channel did not change. Run /props settings with the channel again."
+					"content": "Pluto could not confirm props moved to <#300000000000000003>. Run /props status to see which channel is set before trying again."
 				},
 				{
 					"type": 14,
