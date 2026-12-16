@@ -57,6 +57,12 @@ function isUnknownMemberError(error: unknown): boolean {
 }
 
 async function getConfiguredDiscordGuilds(): Promise<ModerationGuild[]> {
+	// The HTTP server starts before the Discord login finishes. Until then every
+	// guild is missing from the cache, and skipping them would answer an empty
+	// scope that the caller caches.
+	if (!container.client.isReady())
+		throw new ModerationLookupUnavailableError()
+
 	const configuredGuilds = (await GuildsInstance.getAllGuilds()).filter(
 		(guild) => (guild.config?.length ?? 0) > 0,
 	)
