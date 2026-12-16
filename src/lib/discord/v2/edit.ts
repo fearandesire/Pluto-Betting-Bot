@@ -35,16 +35,17 @@ export function v2TextContents(msg: Pick<Message, 'components'>): string[] {
 
 /**
  * REST body that converts any message (classic or V2) into the given V2
- * payload. Discord only allows the switch when content/embeds/poll/stickers
- * are explicitly cleared; discord.js `message.edit` turns `content: null`
+ * payload. Discord only allows the switch when content/embeds/poll are
+ * explicitly cleared; discord.js `message.edit` turns `content: null`
  * into `""` and drops `poll: null`, so we build the body ourselves.
+ * The body never carries `sticker_ids`: Discord refuses any edit that names
+ * stickers (error 50080), and Pluto never sends stickers.
  */
 export function buildV2EditBody(payload: V2MessagePayload) {
 	return {
 		content: null,
 		embeds: [],
 		poll: null,
-		sticker_ids: [],
 		attachments: (payload.files ?? []).map((f, id) => ({
 			id,
 			filename: f.name ?? `file${id}`,
