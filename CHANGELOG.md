@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.24.2](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.24.1...v4.24.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **khronos:** bump @pluto-khronos/* to 3.26.0 ([e54b9fa](https://github.com/fearandesire/Pluto-Betting-Bot/commit/e54b9fa60462669d3b85007f3a194d77795addf4))
+
 ## [4.24.1](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.24.0...v4.24.1) (2026-12-15)
 
 
