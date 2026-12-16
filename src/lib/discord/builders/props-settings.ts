@@ -76,6 +76,7 @@ export function propsDisabledPayload() {
 export function propsMissingPermissionsPayload(
 	channelId: string,
 	missing: string[],
+	retryCommand = '/props enable',
 ) {
 	return v2Payload({
 		accent: accent('error'),
@@ -86,7 +87,7 @@ export function propsMissingPermissionsPayload(
 			),
 			divider(),
 			footer(
-				'Nothing was changed. Grant them and run /props enable again.',
+				`Nothing was changed. Grant them and run ${retryCommand} again.`,
 			),
 		],
 	})
@@ -140,7 +141,7 @@ function rulesLines(propsPerGame: number, tallyNoun: string): string {
 const OVERWRITE_LABELS: Record<ViewOverwrite, string> = {
 	allow: 'allowed by this channel',
 	deny: 'denied by this channel',
-	unset: 'not set here, follows the category and server',
+	unset: 'not set here for this role',
 }
 
 function roleLabel(role: RoleChannelAccess['role']): string {
@@ -171,8 +172,8 @@ export function channelAccessBlocks(access: PropsChannelAccess) {
 		? '**Who can see it:** Pluto could not check any role.'
 		: memberRole
 			? memberRole.canView
-				? `**Who can see it:** members with ${roleLabel(memberRole.role)} can see the props channel.`
-				: `**Who can see it:** members with ${roleLabel(memberRole.role)} cannot see the props channel. Allow View Channel for that role.`
+				? `**Who can see it:** ${roleLabel(memberRole.role)} can see the props channel. Other roles a member holds can change this.`
+				: `**Who can see it:** ${roleLabel(memberRole.role)} cannot see the props channel. Allow View Channel for that role.`
 			: decider.canView
 				? '**Who can see it:** @everyone can see the props channel.'
 				: '**Who can see it:** @everyone cannot see the props channel. Allow View Channel for @everyone, or run /props status with member_role to check the role your members have.'

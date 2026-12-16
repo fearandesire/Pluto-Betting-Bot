@@ -510,7 +510,11 @@ export class UserCommand extends Subcommand {
 			}
 			if (missing.length > 0) {
 				return interaction.editReply(
-					propsMissingPermissionsPayload(channel.id, missing),
+					propsMissingPermissionsPayload(
+						channel.id,
+						missing,
+						'/props settings',
+					),
 				)
 			}
 		}

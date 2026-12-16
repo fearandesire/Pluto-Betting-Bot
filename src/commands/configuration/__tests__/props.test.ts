@@ -685,7 +685,7 @@ describe('/props', () => {
 
 			const text = replyText(interaction)
 			expect(text).toContain(
-				`**Who can see it:** members with <@&${MEMBER_ROLE_ID}> can see the props channel.`,
+				`**Who can see it:** <@&${MEMBER_ROLE_ID}> can see the props channel. Other roles a member holds can change this.`,
 			)
 			expect(text).toContain(
 				'- @everyone: cannot see it (View Channel denied by this channel)',
@@ -710,7 +710,7 @@ describe('/props', () => {
 
 			const text = replyText(interaction)
 			expect(text).toContain(
-				`members with <@&${MEMBER_ROLE_ID}> cannot see the props channel. Allow View Channel for that role.`,
+				`<@&${MEMBER_ROLE_ID}> cannot see the props channel. Allow View Channel for that role.`,
 			)
 			expect(text).toContain('- @everyone: can see it')
 		})
@@ -728,10 +728,10 @@ describe('/props', () => {
 
 			const text = replyText(interaction)
 			expect(text).toContain(
-				`members with <@&${MEMBER_ROLE_ID}> cannot see the props channel.`,
+				`<@&${MEMBER_ROLE_ID}> cannot see the props channel.`,
 			)
 			expect(text).toContain(
-				`- <@&${MEMBER_ROLE_ID}>: cannot see it (View Channel not set here, follows the category and server)`,
+				`- <@&${MEMBER_ROLE_ID}>: cannot see it (View Channel not set here for this role)`,
 			)
 			expect(text).toContain(
 				'**Pluto is missing:** Send Messages, Embed Links, Read Message History',
@@ -862,7 +862,10 @@ describe('/props', () => {
 
 			expect(mockUpdateRules).not.toHaveBeenCalled()
 			expect(mockSetGuildConfig).not.toHaveBeenCalled()
-			expect(replyText(interaction)).toContain('Missing permissions')
+			const text = replyText(interaction)
+			expect(text).toContain('Missing permissions')
+			expect(text).toContain('run /props settings again')
+			expect(text).not.toContain('/props enable')
 		})
 
 		it.each([
