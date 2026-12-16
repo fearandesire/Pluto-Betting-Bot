@@ -1,3 +1,16 @@
+export const PROPS_PAUSED_COPY =
+	'Props are paused for a moment. Your pick was not placed, so try again shortly.'
+
+/**
+ * Staff paused player props platform-wide (HTTP 409,
+ * `details.code: PROPS_PAUSED`). Pluto owns this copy so it reads the same
+ * whatever message Khronos sends.
+ */
+export function propsPausedRefusal(details: unknown): string | null {
+	if (!isRecord(details) || details.code !== 'PROPS_PAUSED') return null
+	return PROPS_PAUSED_COPY
+}
+
 /**
  * Plain copy for Khronos's duplicate-pick refusal (HTTP 409,
  * `details.code: DUPLICATE_PREDICTION`): the limit and the pick that used

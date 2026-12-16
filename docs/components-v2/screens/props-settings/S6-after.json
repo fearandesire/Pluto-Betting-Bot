@@ -1,0 +1,39 @@
+{
+	"author": {
+		"name": "Pluto",
+		"bot": true
+	},
+	"components": [
+		{
+			"type": 17,
+			"accent_color": 15898673,
+			"components": [
+				{
+					"type": 10,
+					"content": "### Some settings saved"
+				},
+				{
+					"type": 10,
+					"content": "**Props per game:** 3 per member. It applies from the next pick."
+				},
+				{
+					"type": 10,
+					"content": "Pluto could not move props to <#300000000000000003>, so the channel did not change. Run /props settings with the channel again."
+				},
+				{
+					"type": 14,
+					"divider": true,
+					"spacing": 1
+				},
+				{
+					"type": 10,
+					"content": "-# See every setting with /props status."
+				}
+			]
+		}
+	],
+	"flags": 32768,
+	"allowedMentions": {
+		"parse": []
+	}
+}

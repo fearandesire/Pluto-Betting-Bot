@@ -139,3 +139,27 @@ describe('ApiErrorHandler on a V2 message', () => {
 		expect(sent.delete).toHaveBeenCalledTimes(1)
 	})
 })
+
+describe('ApiErrorHandler props pause refusal', () => {
+	it('answers a paused pick with the pause copy, whatever Khronos says', async () => {
+		const message = await new ApiErrorHandler().getErrorMessage(
+			new ResponseError(
+				new Response(
+					JSON.stringify({
+						statusCode: 409,
+						exception: 'CodedApiErr',
+						message: 'Something else entirely',
+						details: { code: 'PROPS_PAUSED' },
+					}),
+					{
+						status: 409,
+						headers: { 'Content-Type': 'application/json' },
+					},
+				),
+			),
+		)
+		expect(message).toBe(
+			'Props are paused for a moment. Your pick was not placed, so try again shortly.',
+		)
+	})
+})

@@ -13,9 +13,35 @@ export type PropsAutopostState =
 			strategy: string
 			enabled: boolean
 			postTime: string | null
+			propsPerGame: number
+			tallyNoun: string
 	  }
 	| { kind: 'default' }
 	| { kind: 'unavailable' }
+
+/** What Khronos uses for a server with no settings row. */
+export const DEFAULT_PROPS_PER_GAME = 1
+export const DEFAULT_TALLY_NOUN = 'players'
+
+/** How one role's own overwrite on the props channel treats View Channel. */
+export type ViewOverwrite = 'allow' | 'deny' | 'unset'
+
+/** One role's view of the props channel: its own overwrite, and what it ends up with. */
+export interface RoleChannelAccess {
+	/** `@everyone`, or the member role's id for a mention. */
+	role: { kind: 'everyone' } | { kind: 'role'; id: string }
+	overwrite: ViewOverwrite
+	canView: boolean
+}
+
+/** What `/props status` reports about who can see the props channel. */
+export type PropsChannelAccess =
+	| {
+			kind: 'checked'
+			roles: RoleChannelAccess[]
+			missingBotPermissions: string[]
+	  }
+	| { kind: 'unreachable' }
 
 const channelMention = (channelId: string) => `<#${channelId}>`
 
@@ -88,11 +114,12 @@ const AUTOPOST_OFF_FOOTER =
 
 function strategyLines(autopost: PropsAutopostState): string {
 	if (autopost.kind === 'unavailable') {
-		return 'Strategy and post time: settings unavailable right now.'
+		return 'Strategy, post time and Accuracy Challenge limits: settings unavailable right now.'
 	}
 	if (autopost.kind === 'default') {
 		return `**Strategy:** Default
-**Post time:** Shared schedule`
+**Post time:** Shared schedule
+${rulesLines(DEFAULT_PROPS_PER_GAME, DEFAULT_TALLY_NOUN)}`
 	}
 	const strategy = STRATEGY_LABELS[autopost.strategy] ?? autopost.strategy
 	const saved =
@@ -101,13 +128,63 @@ function strategyLines(autopost: PropsAutopostState): string {
 		? `${autopost.postTime} UTC (set for this server)`
 		: 'Shared schedule'
 	return `**Strategy:** ${strategy}${saved}
-**Post time:** ${postTime}`
+**Post time:** ${postTime}
+${rulesLines(autopost.propsPerGame, autopost.tallyNoun)}`
+}
+
+function rulesLines(propsPerGame: number, tallyNoun: string): string {
+	return `**Props per game:** ${propsPerGame} per member
+**Tally noun:** ${tallyNoun} (as in "62% of 40 ${tallyNoun} got it right")`
+}
+
+const OVERWRITE_LABELS: Record<ViewOverwrite, string> = {
+	allow: 'allowed by this channel',
+	deny: 'denied by this channel',
+	unset: 'not set here, follows the category and server',
+}
+
+function roleLabel(role: RoleChannelAccess['role']): string {
+	return role.kind === 'everyone' ? '@everyone' : `<@&${role.id}>`
+}
+
+/**
+ * The props channel's View Channel overwrite for @everyone and the member
+ * role, and whether members can see it in the end. Members can see it when
+ * either role ends up with View Channel.
+ */
+export function channelAccessBlocks(access: PropsChannelAccess) {
+	if (access.kind === 'unreachable') {
+		return [
+			text(
+				'**Who can see it:** Pluto cannot open the props channel, so it cannot check. The channel may be deleted, or hidden from Pluto.',
+			),
+		]
+	}
+	const visible = access.roles.some((role) => role.canView)
+	const lines = access.roles.map(
+		(role) =>
+			`- ${roleLabel(role.role)}: ${role.canView ? 'can see it' : 'cannot see it'} (View Channel ${OVERWRITE_LABELS[role.overwrite]})`,
+	)
+	const verdict = visible
+		? '**Who can see it:** members can see the props channel.'
+		: '**Who can see it:** members cannot see the props channel. Allow View Channel for @everyone or your member role.'
+	const blocks = [text(`${verdict}\n${lines.join('\n')}`)]
+	if (access.missingBotPermissions.length > 0) {
+		blocks.push(
+			text(
+				`**Pluto is missing:** ${access.missingBotPermissions.join(', ')} in this channel, so posts may fail.`,
+			),
+		)
+	}
+	return blocks
 }
 
 export function propsStatusPayload(
 	state: PropsSettingState,
 	autopost: PropsAutopostState,
+	access?: PropsChannelAccess,
 ) {
+	const accessBlocks = access ? channelAccessBlocks(access) : []
 	const autopostOff = autopost.kind === 'row' && !autopost.enabled
 	if (state.kind === 'not_set_up') {
 		return v2Payload({
@@ -133,6 +210,7 @@ export function propsStatusPayload(
 			blocks: [
 				text(`### Daily props: ${paused ? 'paused' : 'disabled'}`),
 				text(`**Channel:** ${channelMention(state.channelId)}`),
+				...accessBlocks,
 				text(AUTOPOST_OFF_LINE),
 				text(strategyLines(autopost)),
 				divider(),
@@ -146,6 +224,7 @@ export function propsStatusPayload(
 		blocks: [
 			text(`### Daily props: ${enabled ? 'enabled' : 'disabled'}`),
 			text(`**Channel:** ${channelMention(state.channelId)}`),
+			...accessBlocks,
 			text(strategyLines(autopost)),
 			divider(),
 			footer(
@@ -170,6 +249,83 @@ export function propsStrategyPayload(strategy: string) {
 			),
 			divider(),
 			footer('See it any time with /props status.'),
+		],
+	})
+}
+
+/** What `/props settings` saved, field by field. Absent fields were not changed. */
+export interface PropsSettingsChange {
+	propsPerGame?: number
+	tallyNoun?: string
+	/** `null` means the server went back to the shared schedule. */
+	postTime?: string | null
+	channelId?: string
+}
+
+function changeLines(change: PropsSettingsChange): string[] {
+	const lines: string[] = []
+	if (change.propsPerGame !== undefined) {
+		lines.push(
+			`**Props per game:** ${change.propsPerGame} per member. It applies from the next pick.`,
+		)
+	}
+	if (change.tallyNoun !== undefined) {
+		lines.push(
+			`**Tally noun:** ${change.tallyNoun} (as in "62% of 40 ${change.tallyNoun} got it right")`,
+		)
+	}
+	if (change.postTime !== undefined) {
+		lines.push(
+			change.postTime === null
+				? '**Post time:** back on the shared schedule'
+				: `**Post time:** ${change.postTime} UTC every day`,
+		)
+	}
+	if (change.channelId !== undefined) {
+		lines.push(`**Channel:** ${channelMention(change.channelId)}`)
+	}
+	return lines
+}
+
+export function propsSettingsSavedPayload(change: PropsSettingsChange) {
+	return v2Payload({
+		accent: accent('success'),
+		blocks: [
+			text('### Accuracy Challenge settings saved'),
+			text(changeLines(change).join('\n')),
+			divider(),
+			footer('See every setting with /props status.'),
+		],
+	})
+}
+
+/** The rules saved but the channel write failed, so the channel did not change. */
+export function propsSettingsPartialPayload(
+	saved: PropsSettingsChange,
+	channelId: string,
+) {
+	return v2Payload({
+		accent: accent('warning'),
+		blocks: [
+			text('### Some settings saved'),
+			text(changeLines(saved).join('\n')),
+			text(
+				`Pluto could not move props to ${channelMention(channelId)}, so the channel did not change. Run /props settings with the channel again.`,
+			),
+			divider(),
+			footer('See every setting with /props status.'),
+		],
+	})
+}
+
+export function propsSettingsInvalidPayload(problems: string[]) {
+	return v2Payload({
+		accent: accent('error'),
+		blocks: [
+			text('### Settings not saved'),
+			text(problems.map((problem) => `- ${problem}`).join('\n')),
+			divider(),
+			footer('Nothing was changed.'),
 		],
 	})
 }

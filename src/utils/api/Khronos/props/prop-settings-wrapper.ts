@@ -15,7 +15,25 @@ export interface GuildPropSettings {
 	enabled: boolean
 	/** Daily post time as `HH:MM` UTC, or null for the shared schedule. */
 	post_time: string | null
+	/** Player props a member may pick per game in this server. */
+	props_per_game: number
+	/** Plural noun in the result tally, as in "62% of 40 players". */
+	tally_noun: string
 }
+
+/** The Accuracy Challenge fields `/props settings` changes. Omitted fields keep their value. */
+export interface PropRulesUpdate {
+	props_per_game?: number
+	tally_noun?: string
+	/** `null` returns the server to the shared schedule. */
+	post_time?: string | null
+}
+
+/** Bounds Khronos enforces on `props_per_game`. */
+export const PROPS_PER_GAME_MIN = 1
+export const PROPS_PER_GAME_MAX = 10
+/** Khronos's tally noun rule: 1 to 32 letters, spaces, apostrophes or hyphens. */
+export const TALLY_NOUN_PATTERN = /^[\p{L}][\p{L} '\-]{0,31}$/u
 
 type GeneratedPropSettingsClient = Pick<
 	PropsApi,
@@ -94,6 +112,18 @@ export default class PropSettingsWrapper {
 			this.api.updatePropSettings({
 				guildId,
 				updateGuildPropSettingsDto: { strategy },
+			}),
+		)
+	}
+
+	async updateRules(
+		guildId: string,
+		rules: PropRulesUpdate,
+	): Promise<GuildPropSettings> {
+		return this.call(() =>
+			this.api.updatePropSettings({
+				guildId,
+				updateGuildPropSettingsDto: rules,
 			}),
 		)
 	}

@@ -2,6 +2,8 @@ import {
 	formatPredictionConfirmation,
 	predictionPlacedEmbed,
 } from '../../../src/lib/discord/builders/betting.js'
+import { PROPS_PAUSED_COPY } from '../../../src/lib/discord/builders/prop-refusal.js'
+import { ErrorEmbeds } from '../../../src/utils/common/errors/global.js'
 import type { ClusterFixtures } from './types.js'
 
 // C3 lives in ButtonListener (owned by the betting cluster) but renders under props.
@@ -30,6 +32,13 @@ const fixtures: ClusterFixtures = {
 						),
 					),
 				],
+			}),
+		},
+		{
+			id: 'C3p',
+			name: 'Pick refused while props are paused',
+			after: async () => ({
+				embeds: [await ErrorEmbeds.predictionsErr(PROPS_PAUSED_COPY)],
 			}),
 		},
 	],
