@@ -7,7 +7,8 @@ import type { GuildModeratorLookupResponse } from '../moderation-payload-schemas
 const DEFAULT_TIMEOUT_MS = 5_000
 const UNKNOWN_MEMBER_ERROR_CODE = 10_007
 
-type ReportedPermission = 'KICK_MEMBERS' | 'BAN_MEMBERS'
+type ReportedPermission =
+	GuildModeratorLookupResponse['guilds'][number]['permissions'][number]
 
 interface ModerationMember {
 	permissions: {
@@ -60,26 +61,34 @@ async function getConfiguredDiscordGuilds(): Promise<ModerationGuild[]> {
 		(guild) => (guild.config?.length ?? 0) > 0,
 	)
 
-	return configuredGuilds.map((configuredGuild) => {
+	return configuredGuilds.flatMap((configuredGuild) => {
 		const discordGuild = container.client.guilds.cache.get(
 			configuredGuild.guild_id,
 		)
 		if (!discordGuild) {
-			throw new ModerationLookupUnavailableError()
+			// A guild with Khronos config that the bot is no longer in grants
+			// nobody anything; it must not fail every member's lookup.
+			logger.warn('Configured guild is not in the bot cache', {
+				event: 'moderation.lookup.guild_missing',
+				guildId: configuredGuild.guild_id,
+			})
+			return []
 		}
 
-		return {
-			id: discordGuild.id,
-			name: discordGuild.name,
-			ownerId: discordGuild.ownerId,
-			members: {
-				fetch: async (userId: string) =>
-					await discordGuild.members.fetch({
-						user: userId,
-						force: true,
-					}),
+		return [
+			{
+				id: discordGuild.id,
+				name: discordGuild.name,
+				ownerId: discordGuild.ownerId,
+				members: {
+					fetch: async (userId: string) =>
+						await discordGuild.members.fetch({
+							user: userId,
+							force: true,
+						}),
+				},
 			},
-		}
+		]
 	})
 }
 
@@ -165,15 +174,23 @@ export class GuildModeratorLookupService {
 					throw error
 				}
 
+				const isOwner = guild.ownerId === userId
 				const permissions: ReportedPermission[] = []
+				if (isOwner) permissions.push('OWNER')
+				if (member.permissions.has(PermissionFlagsBits.Administrator)) {
+					permissions.push('ADMINISTRATOR')
+				}
+				if (member.permissions.has(PermissionFlagsBits.ManageGuild)) {
+					permissions.push('MANAGE_GUILD')
+				}
 				if (
-					guild.ownerId === userId ||
+					isOwner ||
 					member.permissions.has(PermissionFlagsBits.KickMembers)
 				) {
 					permissions.push('KICK_MEMBERS')
 				}
 				if (
-					guild.ownerId === userId ||
+					isOwner ||
 					member.permissions.has(PermissionFlagsBits.BanMembers)
 				) {
 					permissions.push('BAN_MEMBERS')
