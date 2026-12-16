@@ -1,5 +1,18 @@
 # Changelog
 
+## [4.26.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.25.0...v4.26.0) (2026-12-16)
+
+
+### Features
+
+* **props:** add /props settings, channel access and server winners ([#869](https://github.com/fearandesire/Pluto-Betting-Bot/issues/869)) ([40f1e98](https://github.com/fearandesire/Pluto-Betting-Bot/commit/40f1e98a7a076d94dfb62efc680f54d8f8cc7241))
+
+
+### Bug Fixes
+
+* **khronos:** bump @pluto-khronos/* to 3.27.0 ([d65eec5](https://github.com/fearandesire/Pluto-Betting-Bot/commit/d65eec56e8a882753b8e33d628b71492d9051503))
+* **props:** route guild winners to the props channel ([#872](https://github.com/fearandesire/Pluto-Betting-Bot/issues/872)) ([5de9864](https://github.com/fearandesire/Pluto-Betting-Bot/commit/5de9864f1b905fff52eaa1719d38fb27f1cc042b))
+
 ## [4.25.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.24.2...v4.25.0) (2026-12-16)
 
 
