@@ -28,7 +28,6 @@ describe('buildV2EditBody', () => {
 			content: null,
 			embeds: [],
 			poll: null,
-			sticker_ids: [],
 			attachments: [],
 			flags: MessageFlags.IsComponentsV2,
 			allowed_mentions: { parse: [] },
@@ -36,6 +35,11 @@ describe('buildV2EditBody', () => {
 				{ type: 17, components: [{ type: 10, content: 'hi' }] },
 			],
 		})
+	})
+
+	it('never names stickers, which Discord refuses on edits (50080)', () => {
+		const body = buildV2EditBody(v2Payload({ blocks: [text('hi')] }))
+		expect(body).not.toHaveProperty('sticker_ids')
 	})
 
 	it('drops Ephemeral, which Discord rejects on edits', () => {
