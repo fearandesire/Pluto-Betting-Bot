@@ -270,6 +270,27 @@ export default class GuildWrapper {
 		)
 	}
 
+	async getPeriodWinnersChannel(guildId: string): Promise<TextChannel> {
+		const guild = await this.getGuild(guildId)
+		if (
+			guild.config?.some(
+				({ setting_type }) =>
+					setting_type === DiscordConfigEnums.BETTING_CHANNEL,
+			)
+		) {
+			return this.resolveConfiguredChannel(
+				guild,
+				DiscordConfigEnums.BETTING_CHANNEL,
+				'betting',
+			)
+		}
+		return this.resolveConfiguredChannel(
+			guild,
+			DiscordConfigEnums.PREDICTIONS_CHAN,
+			'prediction',
+		)
+	}
+
 	/**
 	 * Sends a message to the guild's configured betting channel
 	 * @param guildId - Discord guild ID

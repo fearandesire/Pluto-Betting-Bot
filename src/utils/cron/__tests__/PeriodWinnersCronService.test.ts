@@ -1,4 +1,5 @@
-import type { TextChannel } from 'discord.js'
+import { container } from '@sapphire/framework'
+import { ChannelType, type TextChannel } from 'discord.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../logging/WinstonLogger.js', () => ({
@@ -58,8 +59,18 @@ function makeHarness(winners = [winner('111')]) {
 		}),
 	}
 	const send = vi.fn(async (_payload: unknown) => ({ id: 'message-1' }))
-	const channel = { id: 'recap-channel', send } as unknown as TextChannel
-	const channelResolver = { getBettingChannel: vi.fn(async () => channel) }
+	const channel = (guildId: string) =>
+		({
+			id: 'recap-channel',
+			guild: { id: guildId },
+			send,
+		}) as unknown as TextChannel
+	const channelResolver = {
+		getBettingChannel: vi.fn(async (guildId: string) => channel(guildId)),
+		getPeriodWinnersChannel: vi.fn(async (guildId: string) =>
+			channel(guildId),
+		),
+	}
 	const recapApi = {
 		getPeriodWinners: vi.fn(async (request: PeriodWinnersRequest) =>
 			response(request, winners),
@@ -84,6 +95,93 @@ function makeService(
 
 describe('PeriodWinnersCronService', () => {
 	beforeEach(() => vi.clearAllMocks())
+
+	it('uses the winners channel for an explicit opt-in and leaves legacy routing alone', async () => {
+		const harness = makeHarness()
+		const service = makeService(harness, {
+			resolveTargets: async () => [
+				{ guildId: 'props-guild', source: 'settings' },
+				{ guildId: 'legacy-guild', source: 'env' },
+			],
+		})
+
+		expect(await service.runPeriodWinners('weekly')).toMatchObject({
+			posted: 2,
+		})
+		expect(
+			harness.channelResolver.getPeriodWinnersChannel,
+		).toHaveBeenCalledExactlyOnceWith('props-guild')
+		expect(
+			harness.channelResolver.getBettingChannel,
+		).toHaveBeenCalledExactlyOnceWith('legacy-guild')
+	})
+
+	it('honors an override instead of looking up either configured channel', async () => {
+		const harness = makeHarness()
+		const fetch = vi.fn(async () => ({
+			id: 'override',
+			type: ChannelType.GuildText,
+			guild: { id: 'props-guild' },
+			send: harness.send,
+		}))
+		const client = container as { client: unknown }
+		const previous = client.client
+		client.client = { channels: { fetch } }
+		try {
+			const service = makeService(harness, {
+				channelId: 'override',
+				resolveTargets: async () => [
+					{ guildId: 'props-guild', source: 'settings' },
+				],
+			})
+
+			expect(await service.runPeriodWinners('weekly')).toMatchObject({
+				posted: 1,
+			})
+			expect(fetch).toHaveBeenCalledExactlyOnceWith('override')
+			expect(
+				harness.channelResolver.getPeriodWinnersChannel,
+			).not.toHaveBeenCalled()
+			expect(
+				harness.channelResolver.getBettingChannel,
+			).not.toHaveBeenCalled()
+		} finally {
+			client.client = previous
+		}
+	})
+
+	it.each([
+		{
+			source: 'settings' as const,
+			resolver: 'getPeriodWinnersChannel' as const,
+		},
+		{ source: 'env' as const, resolver: 'getBettingChannel' as const },
+	])(
+		'never sends to a different guild through the $source resolver',
+		async ({ source, resolver }) => {
+			const harness = makeHarness()
+			harness.channelResolver[resolver].mockResolvedValueOnce({
+				id: 'foreign-channel',
+				guild: { id: 'another-guild' },
+				send: harness.send,
+			} as unknown as TextChannel)
+			const service = makeService(harness, {
+				resolveTargets: async () => [{ guildId: 'guild-1', source }],
+			})
+
+			expect(await service.runPeriodWinners('weekly')).toEqual({
+				posted: 0,
+				skipped: 0,
+				failed: 1,
+			})
+			expect(harness.send).not.toHaveBeenCalled()
+			expect(harness.cache.set).not.toHaveBeenCalledWith(
+				expect.any(String),
+				true,
+				expect.any(Number),
+			)
+		},
+	)
 
 	it('posts the closed previous period once and dedups a replay', async () => {
 		const harness = makeHarness()
@@ -115,13 +213,13 @@ describe('PeriodWinnersCronService', () => {
 
 	it('re-reads its guilds on every run so a settings change applies', async () => {
 		const harness = makeHarness()
-		const resolveGuildIds = vi
+		const resolveTargets = vi
 			.fn()
-			.mockResolvedValueOnce(['guild-1'])
-			.mockResolvedValueOnce(['guild-2'])
+			.mockResolvedValueOnce([{ guildId: 'guild-1', source: 'settings' }])
+			.mockResolvedValueOnce([{ guildId: 'guild-2', source: 'settings' }])
 		const service = makeService(harness, {
 			guildIds: ['ignored'],
-			resolveGuildIds,
+			resolveTargets,
 		})
 
 		await service.runPeriodWinners('weekly')
@@ -136,12 +234,15 @@ describe('PeriodWinnersCronService', () => {
 
 	it('retries a failed guild read and posts once it recovers', async () => {
 		const harness = makeHarness()
-		const resolveGuildIds = vi
+		const resolveTargets = vi
 			.fn()
 			.mockRejectedValueOnce(new Error('503'))
-			.mockResolvedValueOnce(['guild-1', 'guild-1'])
+			.mockResolvedValueOnce([
+				{ guildId: 'guild-1', source: 'env' },
+				{ guildId: 'guild-1', source: 'settings' },
+			])
 		const service = makeService(harness, {
-			resolveGuildIds,
+			resolveTargets,
 			resolveRetryDelaysMs: [0, 0],
 		})
 
@@ -150,15 +251,18 @@ describe('PeriodWinnersCronService', () => {
 			skipped: 0,
 			failed: 0,
 		})
-		expect(resolveGuildIds).toHaveBeenCalledTimes(2)
+		expect(resolveTargets).toHaveBeenCalledTimes(2)
 		expect(harness.send).toHaveBeenCalledTimes(1)
+		expect(
+			harness.channelResolver.getPeriodWinnersChannel,
+		).toHaveBeenCalledExactlyOnceWith('guild-1')
 	})
 
 	it('counts the run as failed and posts nothing when every guild read fails', async () => {
 		const harness = makeHarness()
-		const resolveGuildIds = vi.fn().mockRejectedValue(new Error('down'))
+		const resolveTargets = vi.fn().mockRejectedValue(new Error('down'))
 		const service = makeService(harness, {
-			resolveGuildIds,
+			resolveTargets,
 			resolveRetryDelaysMs: [0, 0],
 		})
 
@@ -167,7 +271,7 @@ describe('PeriodWinnersCronService', () => {
 			skipped: 0,
 			failed: 1,
 		})
-		expect(resolveGuildIds).toHaveBeenCalledTimes(3)
+		expect(resolveTargets).toHaveBeenCalledTimes(3)
 		expect(harness.recapApi.getPeriodWinners).not.toHaveBeenCalled()
 	})
 

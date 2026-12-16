@@ -15,7 +15,7 @@ import { RecapCronScheduler } from './RecapCronScheduler.js'
 import { RecapCronService } from './RecapCronService.js'
 import {
 	resolveLeaderboardTargets,
-	resolvePeriodWinnersGuilds,
+	resolvePeriodWinnersTargets,
 	resolveRecapTargets,
 } from './recap-targets.js'
 
@@ -115,14 +115,12 @@ export async function initializePeriodWinnersCron(): Promise<
 			Cache(),
 			new GuildWrapper(),
 			{
-				resolveGuildIds: async () =>
-					(
-						await resolvePeriodWinnersGuilds(
-							propSettings,
-							guildIds,
-							env.PERIOD_WINNERS_ENABLED,
-						)
-					).guildIds,
+				resolveTargets: () =>
+					resolvePeriodWinnersTargets(
+						propSettings,
+						guildIds,
+						env.PERIOD_WINNERS_ENABLED,
+					),
 				enabled: true,
 				channelId: env.RECAP_CHANNEL_ID,
 				sports: env.RECAP_NBA_ENABLED ? ['nfl', 'nba'] : ['nfl'],

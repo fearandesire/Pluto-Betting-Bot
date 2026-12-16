@@ -66,6 +66,11 @@ export async function resolveRecapTargets(
 	}
 }
 
+export type PeriodWinnersTarget = {
+	guildId: string
+	source: 'settings' | 'env'
+}
+
 /**
  * Guilds that get the period winners posts. A guild whose props settings row
  * carries `winners_enabled` follows it, on or off. A guild without that field
@@ -74,11 +79,11 @@ export async function resolveRecapTargets(
  * rejects, because an outage says nothing about which guilds opted out; the
  * caller retries and then skips the run.
  */
-export async function resolvePeriodWinnersGuilds(
+export async function resolvePeriodWinnersTargets(
 	propSettings: Pick<PropSettingsWrapper, 'list'>,
 	envGuildIds: string[],
 	envEnabled: boolean,
-): Promise<{ guildIds: string[]; source: 'settings' | 'env' }> {
+): Promise<PeriodWinnersTarget[]> {
 	const rows = await propSettings.list()
 	const decided = new Map<string, boolean>()
 	for (const row of rows) {
@@ -86,14 +91,15 @@ export async function resolvePeriodWinnersGuilds(
 			decided.set(row.guild_id, row.winners_enabled)
 		}
 	}
-	const fromSettings = [...decided]
-		.filter(([, enabled]) => enabled)
-		.map(([guildId]) => guildId)
-	const fromEnv = (envEnabled ? envGuildIds : []).filter(
-		(guildId) => !decided.has(guildId),
-	)
-	return {
-		guildIds: [...new Set([...fromSettings, ...fromEnv])],
-		source: decided.size > 0 ? 'settings' : 'env',
-	}
+	return [
+		...[...decided]
+			.filter(([, enabled]) => enabled)
+			.map(([guildId]) => ({
+				guildId,
+				source: 'settings' as const,
+			})),
+		...Array.from(new Set(envEnabled ? envGuildIds : []))
+			.filter((guildId) => !decided.has(guildId))
+			.map((guildId) => ({ guildId, source: 'env' as const })),
+	]
 }

@@ -13,7 +13,9 @@ Targets are re-read from Khronos recap settings on every run, so changes need no
 
 ## Period winners
 
-`PERIOD_WINNERS_ENABLED` (off by default) posts weekly winners on `PERIOD_WINNERS_WEEKLY_CRON` and monthly winners on `PERIOD_WINNERS_MONTHLY_CRON` to `RECAP_GUILD_IDS` (or `GUILD_ID`), in `RECAP_CHANNEL_ID` when set and otherwise the guild's betting channel. These posts do not read Khronos recap settings rows. It needs the Khronos period-winners API. Each run covers the previous closed week or month, and a sport with no winners for that period is skipped. NFL is always included and NBA only with `RECAP_NBA_ENABLED`. It does not start with `USE_MOCK_DATA` on or with no guilds configured.
+Weekly winners run on `PERIOD_WINNERS_WEEKLY_CRON`; monthly winners run on `PERIOD_WINNERS_MONTHLY_CRON`. The job reads each guild's Khronos props setting `winners_enabled`. Guilds without that setting only get posts if `PERIOD_WINNERS_ENABLED` is on and they are listed in `RECAP_GUILD_IDS` (or `GUILD_ID`). A failed settings read is retried; it does not enable the environment fallback.
+
+Posts go to `RECAP_CHANNEL_ID` when it is set for the guild, otherwise to the guild's betting channel. Without an override or a configured betting channel, a guild that opted in through its props settings gets winners in its configured props channel. This does not change where recaps or bets post. Each run covers the previous closed week or month; a sport with no winners is skipped. NFL is included, and NBA is included only with `RECAP_NBA_ENABLED`. The scheduler does not start with `USE_MOCK_DATA` on.
 
 ## Leaderboard auto-posts
 
