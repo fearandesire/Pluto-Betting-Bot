@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.25.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.24.2...v4.25.0) (2026-12-16)
+
+
+### Features
+
+* **moderation:** report guild-admin permissions in the lookup ([#864](https://github.com/fearandesire/Pluto-Betting-Bot/issues/864)) ([22999f2](https://github.com/fearandesire/Pluto-Betting-Bot/commit/22999f20c18a1df524e2574e999b4caebb9fb658))
+
+
+### Bug Fixes
+
+* **channels:** stop sending sticker_ids when editing match posts ([#868](https://github.com/fearandesire/Pluto-Betting-Bot/issues/868)) ([98988a5](https://github.com/fearandesire/Pluto-Betting-Bot/commit/98988a56c7759ae8ae01428d09857f24c32ba0d0))
+
 ## [4.24.2](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.24.1...v4.24.2) (2026-12-16)
 
 
