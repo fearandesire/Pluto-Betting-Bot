@@ -1,5 +1,15 @@
 # Changelog
 
+## [4.26.1](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.26.0...v4.26.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **khronos:** bump @pluto-khronos/* to 3.27.1 ([b882c7e](https://github.com/fearandesire/Pluto-Betting-Bot/commit/b882c7e71e5e942233417dbbc9ece5e578c29140))
+* **khronos:** bump @pluto-khronos/* to 3.28.0 ([2c5ba61](https://github.com/fearandesire/Pluto-Betting-Bot/commit/2c5ba611f4ca1cb193dbb92ce4196ab555835a5f))
+* **khronos:** bump @pluto-khronos/* to 3.28.1 ([3437b60](https://github.com/fearandesire/Pluto-Betting-Bot/commit/3437b609137a80b9b9fd250f77e458806088dadf))
+* **leaderboard:** post standings after the Eastern period closes ([#877](https://github.com/fearandesire/Pluto-Betting-Bot/issues/877)) ([366c546](https://github.com/fearandesire/Pluto-Betting-Bot/commit/366c54641ce0f5931a5e2d83f9d55dd01df94019))
+
 ## [4.26.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.25.0...v4.26.0) (2026-12-16)
 
 
