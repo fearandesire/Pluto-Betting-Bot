@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { pltuoDevGuild } from '../../configs/constants.js'
 import type { ParsedStartupEnv } from '../env.js'
 
 const baseEnv: ParsedStartupEnv = {
@@ -57,6 +58,28 @@ vi.mock('../../../utils/api/routes/notifications/delivery-queue.js', () => ({
 	getNotificationDeliveryQueue: vi.fn(),
 	resetNotificationDeliveryQueue: vi.fn(),
 }))
+
+const DEV_APP = '100000000000000001'
+const devToken = `${Buffer.from(DEV_APP).toString('base64')}.timestamp.signature`
+
+vi.mock('../dev-identity-guard.js', async (importOriginal) => {
+	const { createHash } = await import('node:crypto')
+	const real =
+		await importOriginal<typeof import('../dev-identity-guard.js')>()
+	const digests = new Set([
+		createHash('sha256').update('100000000000000001').digest('hex'),
+	])
+	return {
+		...real,
+		isDevIdentity: (token: string | undefined) =>
+			real.isDevIdentity(token, digests),
+		devIdentityViolations: (
+			env: Parameters<typeof real.devIdentityViolations>[0],
+		) => real.devIdentityViolations(env, digests),
+		foreignGuildIds: (token: string | undefined, ids: Iterable<string>) =>
+			real.foreignGuildIds(token, ids, digests),
+	}
+})
 
 vi.mock('../../../utils/logging/WinstonLogger.js', () => ({
 	logger: { info: vi.fn(), error: vi.fn() },
@@ -192,5 +215,137 @@ describe('Pluto startup orchestration', () => {
 			'shutdown handlers installed',
 			'services initialized',
 		])
+	})
+
+	it('refuses to log in a development bot wired to a remote Khronos', async () => {
+		const client = {
+			login: vi.fn(async () => 'ready'),
+			destroy: vi.fn(),
+			logger: { fatal: vi.fn() },
+		}
+		const initializeStartupServices = vi.fn(async () => undefined)
+		const exitProcess = vi.fn()
+
+		await startPluto({
+			client,
+			env: {
+				...baseEnv,
+				TOKEN: devToken,
+				KH_API_URL: 'https://khronos.example.com/api',
+				R_HOST: '127.0.0.1',
+				API_URL: 'http://127.0.0.1:4000',
+			},
+			initializeStartupServices,
+			initializeSystemStartupServices: vi.fn(async () => undefined),
+			installShutdownHandlers: vi.fn(),
+			exitProcess,
+		})
+
+		expect(initializeStartupServices).not.toHaveBeenCalled()
+		expect(client.login).not.toHaveBeenCalled()
+		expect(exitProcess).toHaveBeenCalledWith(1)
+	})
+
+	it('stops a development bot that finds itself in another guild', async () => {
+		const readyListeners: Array<() => void> = []
+		const client = {
+			login: vi.fn(async () => 'ready'),
+			once: vi.fn((_event: string, listener: () => void) => {
+				readyListeners.push(listener)
+			}),
+			on: vi.fn(),
+			guilds: {
+				cache: new Map([
+					[pltuoDevGuild, {}],
+					['42', {}],
+				]),
+			},
+			destroy: vi.fn(),
+			logger: { fatal: vi.fn() },
+		}
+		const exitProcess = vi.fn()
+
+		await startPluto({
+			client,
+			env: {
+				...baseEnv,
+				TOKEN: devToken,
+				KH_API_URL: 'http://127.0.0.1:3000/api',
+				R_HOST: '127.0.0.1',
+				API_URL: 'http://127.0.0.1:4000',
+			},
+			initializeStartupServices: vi.fn(async () => undefined),
+			initializeSystemStartupServices: vi.fn(async () => undefined),
+			installShutdownHandlers: vi.fn(),
+			exitProcess,
+		})
+
+		expect(client.login).toHaveBeenCalledWith(devToken)
+		expect(exitProcess).not.toHaveBeenCalled()
+		for (const listener of readyListeners) listener()
+		expect(client.destroy).toHaveBeenCalled()
+		expect(exitProcess).toHaveBeenCalledWith(1)
+	})
+
+	it('stops a development bot that joins another guild later', async () => {
+		const guildListeners: Array<(guild: { id: string }) => void> = []
+		const client = {
+			login: vi.fn(async () => 'ready'),
+			once: vi.fn(),
+			on: vi.fn(
+				(_event: string, listener: (guild: { id: string }) => void) => {
+					guildListeners.push(listener)
+				},
+			),
+			destroy: vi.fn(),
+			logger: { fatal: vi.fn() },
+		}
+		const exitProcess = vi.fn()
+
+		await startPluto({
+			client,
+			env: {
+				...baseEnv,
+				TOKEN: devToken,
+				KH_API_URL: 'http://127.0.0.1:3000/api',
+				R_HOST: '127.0.0.1',
+				API_URL: 'http://127.0.0.1:4000',
+			},
+			initializeStartupServices: vi.fn(async () => undefined),
+			initializeSystemStartupServices: vi.fn(async () => undefined),
+			installShutdownHandlers: vi.fn(),
+			exitProcess,
+		})
+
+		for (const listener of guildListeners) listener({ id: pltuoDevGuild })
+		expect(exitProcess).not.toHaveBeenCalled()
+		for (const listener of guildListeners) listener({ id: '42' })
+		expect(client.destroy).toHaveBeenCalled()
+		expect(exitProcess).toHaveBeenCalledWith(1)
+	})
+
+	it('never stops an unlisted bot, whatever guilds it is in', async () => {
+		const client = {
+			login: vi.fn(async () => 'ready'),
+			once: vi.fn(),
+			on: vi.fn(),
+			guilds: { cache: new Map([['42', {}]]) },
+			destroy: vi.fn(),
+			logger: { fatal: vi.fn() },
+		}
+		const exitProcess = vi.fn()
+
+		await startPluto({
+			client,
+			env: { ...baseEnv, KH_API_URL: 'https://khronos.example.com/api' },
+			initializeStartupServices: vi.fn(async () => undefined),
+			initializeSystemStartupServices: vi.fn(async () => undefined),
+			installShutdownHandlers: vi.fn(),
+			exitProcess,
+		})
+
+		expect(client.login).toHaveBeenCalledWith('discord-token')
+		expect(client.on).not.toHaveBeenCalled()
+		expect(exitProcess).not.toHaveBeenCalled()
 	})
 })
