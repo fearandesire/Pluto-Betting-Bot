@@ -1,6 +1,6 @@
 export async function pageNotFound(ctx, next) {
 	return next().then(() => {
-		if (ctx.status === 404) {
+		if (ctx.status === 404 && ctx.body == null) {
 			ctx.body = `
             <!doctype html>
             <html lang="en">

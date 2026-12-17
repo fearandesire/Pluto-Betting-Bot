@@ -26,7 +26,7 @@ Done when every changed hot path has a verdict (clear or finding) and the review
 | Matchup artwork | `matchup-image-resolver.ts`, `scripts/matchup-assets/`, `config/matchup-assets-release.json` | Wrong team logo in a public game channel; deploy fails at hydrate when the R2 object is missing | Redeploy the previous digest; posted images stay |
 | Game channels | `src/utils/guilds/channels/` | Duplicate or missing daily game channels (#604, #618) | Manual |
 | Alerts and shutdown | `src/services/alerts/`, `src/lib/startup/shutdown.ts`, `docker-compose.yml` | Stale or false incidents; in-flight jobs killed on every deploy (#604, #609) | Self-heals; a lost incident is gone |
-| Inbound API auth and logging | `src/utils/api/koa/setup/apiKeyAuth.ts`, `koaSetup.ts`, `routes/moderation/` | Credentials in logs (#644); a route reachable without authentication | Key rotation required; log retention is not reversible |
+| Inbound API auth and logging | `src/utils/api/koa/setup/apiKeyAuth.ts`, `koaSetup.ts`, `routes/moderation/`, `routes/users/` | Credentials in logs (#644); a route reachable without authentication | Key rotation required; log retention is not reversible |
 | Khronos client bump | `@pluto-khronos/*` in `package.json`, `.github/workflows/khronos-client-update.yml` | A generated-client change alters request or response shapes and ships as a patch release with no human in the loop (#622, #680) | Revert makes another release |
 | CI/CD | `.github/workflows/`, `Dockerfile` | A merge becomes a release PR, a published release, a GHCR `latest` and a Watchtower pull (#537, #595, #597, #629) | Re-point to the prior image tag; no auto-rollback |
 
