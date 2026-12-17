@@ -11,7 +11,7 @@ const BUTTON = 2
 const SECTION = 9
 const TEXT_DISPLAY = 10
 
-const PROP_BUTTON_PREFIX = 'prop_'
+export const PROP_BUTTON_PREFIX = 'prop_'
 const RESULT_PREFIX = '**Result:'
 const TALLY_PREFIX = '-# 📊'
 

@@ -26,6 +26,7 @@ import {
 	resolveStreakBadgeTier,
 } from '../../../src/lib/discord/builders/props.js'
 import { renderPage } from '../../../src/lib/discord/v2/paginator.js'
+import { lockPropBoardComponents } from '../../../src/lib/discord/v2/prop-lock.js'
 import {
 	settleV2BoardComponents,
 	toComponentJsonList,
@@ -447,6 +448,23 @@ const fixtures: ClusterFixtures = {
 			after: async () => {
 				const payload = await propBoard()
 				return { components: payload.components, flags: payload.flags }
+			},
+		},
+		{
+			id: 'C1c',
+			name: 'Prop board locked at the start (new V2 surface)',
+			before: async () => {
+				const payload = await propBoard()
+				return { components: payload.components, flags: payload.flags }
+			},
+			after: async () => {
+				const payload = await propBoard()
+				return {
+					flags: payload.flags,
+					components: lockPropBoardComponents(
+						toComponentJsonList(payload.components),
+					).components,
+				}
 			},
 		},
 		{

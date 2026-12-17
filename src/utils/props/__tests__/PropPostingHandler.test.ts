@@ -42,6 +42,10 @@ vi.mock('../../cache/redis-instance.js', () => ({
 
 vi.mock('../../logging/WinstonLogger.js', () => ({ logger: mocks.logger }))
 
+vi.mock('../PropBoardLocker.js', () => ({
+	schedulePropBoardLock: vi.fn(),
+}))
+
 const { PropPostingHandler } = await import('../PropPostingHandler.js')
 
 const prop = {
@@ -534,7 +538,7 @@ describe('PropPostingHandler message references and idempotency', () => {
 				components?: Array<{ emoji?: { id?: string; name?: string } }>
 			}>
 			expect(header.content).toMatch(
-				/\n🏀 <:timberwolves:123456789012345678> MIN vs\. OKC · Tip /,
+				/\n🏀 <:timberwolves:123456789012345678> \*\*MIN\*\* vs\. \*\*OKC\*\* · @ <t:\d+:t>$/,
 			)
 			expect(winnerRow.components?.map((button) => button.emoji)).toEqual(
 				[

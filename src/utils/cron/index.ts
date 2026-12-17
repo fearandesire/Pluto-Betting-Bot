@@ -9,6 +9,7 @@ import PropSettingsWrapper from '../api/Khronos/props/prop-settings-wrapper.js'
 import RecapWrapper from '../api/Khronos/recap/recap-wrapper.js'
 import { Cache } from '../cache/cache-manager.js'
 import { logger } from '../logging/WinstonLogger.js'
+import { getPropBoardLocker } from '../props/PropBoardLocker.js'
 import {
 	LeaderboardAutoPostService,
 	MONTHLY_LEADERBOARD_CRON,
@@ -268,6 +269,7 @@ setTimeout(async () => {
 		recapCronScheduler = recapScheduler
 		periodWinnersSchedulers = await initializePeriodWinnersCron()
 		leaderboardSchedulers = await initializeLeaderboardAutoPostCrons()
+		getPropBoardLocker().start()
 	} catch (error) {
 		await logger.error({
 			message: 'Failed to initialize cron schedulers',

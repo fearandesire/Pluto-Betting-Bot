@@ -65,7 +65,7 @@ export function propBoardPayload(args: {
 	const { props, sport, teams, game, browseToken } = args
 	const pairs = props.slice(0, PROP_BOARD_MAX_PAIRS)
 	const sportEmoji = sport === 'nfl' ? '🏈' : '🏀'
-	const kickoff = kickoffStamp(pairs[0]?.commence_time)
+	const kickoff = kickoffStamp(pairs[0]?.commence_time, 't')
 	const away = withEmoji(teams.awayEmoji, teams.awayAbbrev)
 	const home = withEmoji(teams.homeEmoji, teams.homeAbbrev)
 	const matchup = `${sportEmoji} ${away} vs. ${home}`
@@ -74,7 +74,7 @@ export function propBoardPayload(args: {
 		text(
 			[
 				'## 🎯 Accuracy Challenge',
-				kickoff ? `${matchup} · Tip ${kickoff}` : matchup,
+				kickoff ? `${matchup} · @ ${kickoff}` : matchup,
 			].join('\n'),
 		),
 	]
@@ -100,8 +100,9 @@ export function propBoardPayload(args: {
 	return v2Payload({ blocks, accent: teams.homeColor })
 }
 
+/** The team in bold, behind its custom emoji when the bot can see one. */
 function withEmoji(emoji: string | undefined, abbrev: string | string[]) {
-	return emoji ? `${emoji} ${abbrev}` : String(abbrev)
+	return emoji ? `${emoji} **${abbrev}**` : `**${abbrev}**`
 }
 
 /** The winner and total rows, each text above its buttons. */
@@ -212,12 +213,18 @@ export function injuryTag(status: string | null | undefined): string | null {
 	return INJURY_TAGS[status.trim().toLowerCase()] ?? null
 }
 
-/** Discord timestamp so every viewer reads the tip-off in their own zone. */
-function kickoffStamp(commenceTime: string | undefined): string | null {
+/**
+ * Discord timestamp so every viewer reads the start in their own zone: `t` is
+ * the time alone for the board heading, `f` adds the date for the Browse list.
+ */
+function kickoffStamp(
+	commenceTime: string | undefined,
+	style: 't' | 'f' = 'f',
+): string | null {
 	if (!commenceTime) return null
 	const millis = Date.parse(commenceTime)
 	if (!Number.isFinite(millis)) return null
-	return `<t:${Math.floor(millis / 1000)}:f>`
+	return `<t:${Math.floor(millis / 1000)}:${style}>`
 }
 
 /** Player and injury tag, then the line. Props are free picks, so no prices. */

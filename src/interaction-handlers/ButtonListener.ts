@@ -13,6 +13,7 @@ import {
 	parsePlaceConfirm,
 	predictionPlacedEmbed,
 } from '../lib/discord/builders/betting.js'
+import { PROP_CLOSED_COPY } from '../lib/discord/builders/prop-refusal.js'
 import { ApiModules } from '../lib/interfaces/api/api.interface.js'
 import { btnIds } from '../lib/interfaces/interaction-handlers/interaction-handlers.interface.js'
 import {
@@ -32,6 +33,7 @@ import PredictionApiWrapper from '../utils/api/Khronos/prediction/predictionApiW
 import PropsApiWrapper from '../utils/api/Khronos/props/props-api-wrapper.js'
 import { CacheManager } from '../utils/cache/cache-manager.js'
 import { ErrorEmbeds } from '../utils/common/errors/global.js'
+import { isPropBoardClosed } from '../utils/props/prop-board-lock-store.js'
 
 /**
  * @module ButtonListener
@@ -62,6 +64,18 @@ export class ButtonHandler extends InteractionHandler {
 		// ? Handle prop buttons
 		if (_.startsWith(interaction.customId, 'prop_')) {
 			await interaction.deferReply({ ephemeral: true })
+			// ? A click that raced the board lock never reaches the API.
+			if (
+				interaction.guildId &&
+				(await isPropBoardClosed({
+					guildId: interaction.guildId,
+					channelId: interaction.channelId,
+					messageId: interaction.message.id,
+				}))
+			) {
+				await interaction.editReply({ content: PROP_CLOSED_COPY })
+				return this.none()
+			}
 			// ? Extract outcome UUID from button ID (format: prop_{uuid})
 			const outcomeUuid = interaction.customId.replace('prop_', '')
 			return this.some({ outcomeUuid })
