@@ -85,9 +85,10 @@ export class MyBetsFormatterService {
 	}
 
 	/**
-	 * The result line for a refunded bet. Bets refunded before Khronos recorded
-	 * a reason were all ties, so a missing reason reads as a tie. Null for every
-	 * other result, so a stray reason on a won or lost bet cannot rewrite it.
+	 * The result line for a refunded bet. Only an explicit tie reads as a tie:
+	 * bets refunded before Khronos recorded a reason include postponed and
+	 * cancelled games, so a missing reason stays neutral. Null for every other
+	 * result, so a stray reason on a won or lost bet cannot rewrite it.
 	 */
 	private refundedResultText(
 		bet: PlacedBetslip,
@@ -96,7 +97,10 @@ export class MyBetsFormatterService {
 		if (bet.betresult !== PlacedBetslipBetresultEnum.Push) return null
 		const parsed = REFUND_REASON.safeParse(bet)
 		const reason = parsed.success ? parsed.data.refund_reason : undefined
-		if (reason == null || reason === 'tie') {
+		if (reason == null) {
+			return { emoji: '🔄', text: `Refunded \`${amount}\`` }
+		}
+		if (reason === 'tie') {
 			return { emoji: '🔄', text: `Tie: refunded \`${amount}\`` }
 		}
 		const suffix = REFUND_REASON_SUFFIX[reason] ?? ''

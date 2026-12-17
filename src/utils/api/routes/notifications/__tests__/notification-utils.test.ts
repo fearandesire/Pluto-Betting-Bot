@@ -97,7 +97,7 @@ describe('notification payload validators', () => {
 		)
 	})
 
-	it('ignores an unknown refund_reason rather than rejecting the refund', () => {
+	it('reads an unknown refund_reason as void rather than rejecting the refund', () => {
 		const result = validateNotifyBetUsers({
 			winners: [],
 			losers: [],
@@ -108,6 +108,18 @@ describe('notification payload validators', () => {
 		})
 
 		expect(result?.pushes).toHaveLength(1)
+		expect(result?.pushes?.[0].result.refundReason).toBe('void')
+	})
+
+	it('leaves a missing refund_reason undefined', () => {
+		const result = validateNotifyBetUsers({
+			winners: [],
+			losers: [],
+			pushes: [
+				{ userid: 'user-2', amount: 15, betid: 202, team: 'Away' },
+			],
+		})
+
 		expect(result?.pushes?.[0].result.refundReason).toBeUndefined()
 	})
 

@@ -52,13 +52,20 @@ describe('mybets history line for a refunded bet', () => {
 		)
 	})
 
+	it('reads only an explicit tie as a tie', () => {
+		expect(
+			formatter.formatHistoryBetLine(bet({ refund_reason: 'tie' })),
+		).toBe(
+			'**🔄 Lakers**\nWager: `$100.00` • Tie: refunded `$100.00`\n*<t:1795132800:d>*',
+		)
+	})
+
 	it.each([
-		['a tie', { refund_reason: 'tie' }],
 		['no recorded reason', {}],
 		['an explicit null', { refund_reason: null }],
-	])('reads %s as a tie', (_name, overrides) => {
+	])('keeps a refund with %s neutral', (_name, overrides) => {
 		expect(formatter.formatHistoryBetLine(bet(overrides))).toBe(
-			'**🔄 Lakers**\nWager: `$100.00` • Tie: refunded `$100.00`\n*<t:1795132800:d>*',
+			'**🔄 Lakers**\nWager: `$100.00` • Refunded `$100.00`\n*<t:1795132800:d>*',
 		)
 	})
 
