@@ -1120,6 +1120,54 @@ describe('NotificationService.processPropSettled', () => {
 			expect(staleSkips()).toHaveLength(1)
 		})
 
+		it('skips a stale retry for the other side of a prop whose winner flipped', async () => {
+			const board = twoPropBoard()
+			useBoard(board)
+			useStatefulRedis()
+			const service = new NotificationService()
+
+			await service.processPropSettled({ ...allen, revision: 0 })
+			await service.processPropSettled({
+				...allen,
+				outcome_uuid: 'allen-under',
+				result: 'won',
+				winning_side_display: 'Under',
+				correction: true,
+				supersedes_result: 'lost',
+				revision: 1,
+			})
+			board.edit.mockClear()
+			await service.processPropSettled({ ...allen, revision: 0 })
+
+			expect(board.edit).not.toHaveBeenCalled()
+			expect(staleSkips()).toHaveLength(1)
+		})
+
+		it('skips a stale retry for the other side of a flipped prop that was corrected before the rollout', async () => {
+			const board = twoPropBoard()
+			useBoard(board)
+			const values = useStatefulRedis()
+			const service = new NotificationService()
+			await service.processPropSettled({
+				...allen,
+				outcome_uuid: 'allen-under',
+				correction: true,
+				supersedes_result: 'lost',
+				revision: 1,
+			})
+			board.edit.mockClear()
+			values.clear()
+			values.set(
+				'props:settlement-revision:guild-1:channel-1:message-1',
+				'1',
+			)
+
+			await service.processPropSettled({ ...allen, revision: 0 })
+
+			expect(board.edit).not.toHaveBeenCalled()
+			expect(staleSkips()).toHaveLength(1)
+		})
+
 		it('keeps a message-level revision from before the rollout from hiding an ungraded sibling', async () => {
 			const board = twoPropBoard()
 			useBoard(board)

@@ -22,6 +22,7 @@ import { v2EditFlags } from '../../../../lib/discord/v2/kit.js'
 import {
 	disableSettledPropRow,
 	isPropRowSettled,
+	propRowIdentity,
 	settleV2BoardComponents,
 	toComponentJsonList,
 } from '../../../../lib/discord/v2/prop-settlement.js'
@@ -426,10 +427,11 @@ export default class NotificationService {
 		const revision = data.revision ?? 0
 		const components = toComponentJsonList(message.components)
 		const v2Board = isV2Message(message)
+		const rowId = propRowIdentity(components, data.outcome_uuid)
 		if (
 			(await this.readAppliedRevision(
 				reference,
-				data.outcome_uuid,
+				rowId,
 				!v2Board || isPropRowSettled(components, data.outcome_uuid),
 			)) > revision
 		) {
@@ -460,11 +462,7 @@ export default class NotificationService {
 				components: settled.components as never,
 				flags: v2EditFlags(),
 			})
-			await this.recordAppliedRevision(
-				reference,
-				data.outcome_uuid,
-				revision,
-			)
+			await this.recordAppliedRevision(reference, rowId, revision)
 			await this.announcePropCorrection(channel, message, data, tallyNoun)
 			return
 		}
@@ -489,7 +487,7 @@ export default class NotificationService {
 			embeds: updatedEmbeds,
 			components: settled.components as never,
 		})
-		await this.recordAppliedRevision(reference, data.outcome_uuid, revision)
+		await this.recordAppliedRevision(reference, rowId, revision)
 		await this.announcePropCorrection(channel, message, data, tallyNoun)
 	}
 
@@ -568,7 +566,7 @@ export default class NotificationService {
 	 */
 	private async readAppliedRevision(
 		reference: PropSettledNotification['messages'][number],
-		outcomeUuid: string,
+		rowId: string,
 		messageKeyApplies: boolean,
 	): Promise<number> {
 		let raw: string | null
@@ -577,7 +575,7 @@ export default class NotificationService {
 				'../../../cache/redis-instance.js'
 			)
 			raw = await redisCache.get(
-				this.settlementRevisionKey(reference, outcomeUuid),
+				this.settlementRevisionKey(reference, rowId),
 			)
 			if (raw === null && messageKeyApplies) {
 				raw = await redisCache.get(
@@ -600,7 +598,7 @@ export default class NotificationService {
 
 	private async recordAppliedRevision(
 		reference: PropSettledNotification['messages'][number],
-		outcomeUuid: string,
+		rowId: string,
 		revision: number,
 	): Promise<void> {
 		try {
@@ -608,7 +606,7 @@ export default class NotificationService {
 				'../../../cache/redis-instance.js'
 			)
 			await redisCache.set(
-				this.settlementRevisionKey(reference, outcomeUuid),
+				this.settlementRevisionKey(reference, rowId),
 				String(revision),
 				'EX',
 				CORRECTION_NOTICE_MARKER_TTL_SECONDS,
@@ -624,14 +622,14 @@ export default class NotificationService {
 
 	private settlementRevisionKey(
 		reference: PropSettledNotification['messages'][number],
-		outcomeUuid?: string,
+		rowId?: string,
 	): string {
 		return [
 			'props:settlement-revision',
 			reference.guild_id,
 			reference.channel_id,
 			reference.message_id,
-			...(outcomeUuid ? [outcomeUuid] : []),
+			...(rowId ? [rowId] : []),
 		].join(':')
 	}
 
