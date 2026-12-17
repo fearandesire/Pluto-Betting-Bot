@@ -23,6 +23,9 @@ vi.mock('../../../lib/startup/parlay-gate.js', () => ({
 	parseParlayBetaUserIds: (raw: string) =>
 		new Set(raw.split(',').filter(Boolean)),
 }))
+vi.mock('../../../utils/logging/WinstonLogger.js', () => ({
+	logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
+}))
 vi.mock('../../../lib/startup/env.js', () => ({
 	default: { PARLAY_ENABLED: false, PARLAY_BETA_USER_IDS: '5' },
 }))
@@ -50,6 +53,7 @@ describe('/parlay-beta', () => {
 			[0](new SlashCommandBuilder())
 			.toJSON()
 		expect(json.name).toBe('parlay-beta')
+		expect(json.default_member_permissions).toBe('8')
 		expect(json.options?.map((o: { name: string }) => o.name)).toEqual([
 			'add',
 			'remove',

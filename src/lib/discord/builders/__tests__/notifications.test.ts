@@ -250,6 +250,43 @@ describe('notification builders (classic, pre-migration)', () => {
 		expect(note).not.toMatch(/void|push/i)
 	})
 
+	it('prefers the amount actually paid, and the big-win card shows counted legs', () => {
+		const [embed] = parlayResultEmbeds({
+			kind: 'won',
+			parlay_id: 'p-4',
+			user_id: 'u',
+			stake: 10,
+			combined_odds_american: 900,
+			actual_payout: 30,
+			legs: [
+				leg('A', 100, 'won'),
+				leg('B', 100, 'won'),
+				leg('C', 100, 'void'),
+			],
+		})
+		expect(embed.toJSON().fields?.[0]).toEqual({
+			name: '📈 Odds Paid',
+			value: '+200',
+			inline: true,
+		})
+		const big = bigWinParlayEmbed({
+			parlayId: 'p-4',
+			guildId: 'g',
+			userId: 'u',
+			payout: 30,
+			stake: 10,
+			combinedOddsAmerican: 900,
+			legs: 3,
+			skippedLegs: 1,
+			paidOddsAmerican: 200,
+		}).toJSON()
+		expect(big.fields?.[0].value).toBe('2 counted, 1 cancelled or tied')
+		expect(big.fields?.[1]).toMatchObject({
+			name: '📈 Odds Paid',
+			value: '+200',
+		})
+	})
+
 	it('pins the won parlay DM and splits long parlays (E2)', () => {
 		const base: ParlayResultNotification = {
 			kind: 'won',

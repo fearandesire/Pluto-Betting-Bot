@@ -1,11 +1,25 @@
 import { ApplyOptions } from '@sapphire/decorators'
 import { Subcommand } from '@sapphire/plugin-subcommands'
-import { InteractionContextType, MessageFlags } from 'discord.js'
+import {
+	InteractionContextType,
+	MessageFlags,
+	PermissionFlagsBits,
+} from 'discord.js'
 import env from '../../lib/startup/env.js'
 import {
 	parlayBetaStore,
 	parseParlayBetaUserIds,
 } from '../../lib/startup/parlay-gate.js'
+import { logger } from '../../utils/logging/WinstonLogger.js'
+
+const logBetaError = (action: string, error: unknown) =>
+	logger.warn({
+		message: 'Parlay beta list update failed',
+		metadata: {
+			action,
+			error: error instanceof Error ? error.message : String(error),
+		},
+	})
 
 /**
  * Owner-only management of the /parlay beta list.
@@ -30,6 +44,7 @@ export class ParlayBetaCommand extends Subcommand {
 				.setName(this.name)
 				.setDescription(this.description)
 				.setContexts([InteractionContextType.Guild])
+				.setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
 				.addSubcommand((sub) =>
 					sub
 						.setName('add')
@@ -73,7 +88,8 @@ export class ParlayBetaCommand extends Subcommand {
 					: `<@${user.id}> is already in the parlay beta.`,
 				allowedMentions: { parse: [] },
 			})
-		} catch {
+		} catch (error) {
+			logBetaError('add_or_remove', error)
 			return interaction.editReply('Could not update the beta list.')
 		}
 	}
@@ -97,7 +113,8 @@ export class ParlayBetaCommand extends Subcommand {
 				}${note}`,
 				allowedMentions: { parse: [] },
 			})
-		} catch {
+		} catch (error) {
+			logBetaError('add_or_remove', error)
 			return interaction.editReply('Could not update the beta list.')
 		}
 	}
@@ -119,7 +136,8 @@ export class ParlayBetaCommand extends Subcommand {
 				}`,
 				allowedMentions: { parse: [] },
 			})
-		} catch {
+		} catch (error) {
+			logBetaError('list', error)
 			return interaction.editReply('Could not read the beta list.')
 		}
 	}

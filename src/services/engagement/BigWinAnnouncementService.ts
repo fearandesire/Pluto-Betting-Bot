@@ -41,6 +41,10 @@ export interface BigWinParlayInput {
 	stake: number
 	combinedOddsAmerican: number
 	legs: number
+	/** Legs cancelled or tied: they did not count for or against the member. */
+	skippedLegs?: number
+	/** Odds actually paid, when skipped legs changed them. */
+	paidOddsAmerican?: number
 }
 
 export interface BigWinSingleBetInput {
