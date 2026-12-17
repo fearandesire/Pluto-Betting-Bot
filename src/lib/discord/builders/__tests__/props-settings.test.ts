@@ -118,7 +118,7 @@ describe('propsRepostFailurePayload', () => {
 		['forbidden', 'try again in a few minutes'],
 		['rejected', 'without the channel option'],
 		['unconfirmed', 'some props may have been posted'],
-		['unavailable', 'try again'],
+		['unavailable', 'Check the channel before you run /props repost again'],
 	]
 
 	it.each(reasons)(

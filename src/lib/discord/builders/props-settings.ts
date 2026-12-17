@@ -445,13 +445,13 @@ const REPOST_FAILURE_COPY: Record<PropsRepostFailureReason, string> = {
 	not_found:
 		'This server is not set up for the Accuracy Challenge yet, so nothing was posted. Run /props enable first.',
 	forbidden:
-		"Pluto's server is not allowing this repost right now. Nothing was posted. Try again in a few minutes, and ask the Accuracy Challenge staff if it keeps happening.",
+		'This bot is not allowing this repost right now. Nothing was posted. Try again in a few minutes, and ask the Accuracy Challenge staff if it keeps happening.',
 	rejected:
-		"Pluto's server could not accept that repost request. Nothing was posted. Try again without the channel option, or pick a different channel.",
+		'This bot could not accept that repost request. Nothing was posted. Try again without the channel option, or pick a different channel.',
 	unconfirmed:
-		'Pluto did not hear back in time, so some props may have been posted. Check the channel, then run /props repost again. Props already there are skipped.',
+		'Pluto did not hear back in time, so some props may have been posted. Check the channel before you run /props repost again.',
 	unavailable:
-		'Pluto could not repost the props. Try again in a minute. Props already in the channel are skipped.',
+		'Pluto could not repost the props. Check the channel before you run /props repost again.',
 }
 
 export function propsRepostFailurePayload(reason: PropsRepostFailureReason) {

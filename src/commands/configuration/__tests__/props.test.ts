@@ -1252,9 +1252,7 @@ describe('/props', () => {
 
 			await command.handleRepost(interaction as never)
 
-			expect(replyText(interaction)).toContain(
-				"Pluto's server is not allowing",
-			)
+			expect(replyText(interaction)).toContain('This bot is not allowing')
 		})
 
 		it('does not claim nothing was posted when the repost times out', async () => {
