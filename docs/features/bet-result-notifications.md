@@ -13,15 +13,19 @@ On this endpoint, refunds reach users only through the legacy batch, as entries 
 
 ## Refund reasons
 
-A legacy batch may carry a top-level `refund_reason`, which applies to every entry in its `pushes`. Pluto reads it with its own schema in `notification-utils.ts`, so it works whether or not the installed `@pluto-khronos/types` keeps the field. An absent or unknown value does not stop Pluto from attempting the DM; it uses the tie wording, which may not be the real reason. The DM names a void reason only when Khronos supplies one Pluto recognizes.
+A legacy batch may carry a top-level `refund_reason`, which applies to every entry in its `pushes`. Pluto reads it with its own schema in `notification-utils.ts`, so it works whether or not the installed `@pluto-khronos/types` keeps the field. An absent value does not stop Pluto from attempting the DM; it uses the tie wording. A value Pluto does not recognize reads as `void`: a plain cancellation with no reason line, never a tie. Member-facing copy never says a bare "void" or "push".
 
-| `refund_reason` | DM title | Reason line |
+Every refund DM says the bet won't count for or against the member and that their stake was returned.
+
+| `refund_reason` | DM title | Body |
 | --- | --- | --- |
-| `tie`, absent or unknown | 🔄 Bet Refunded - Tie Game | The match ended in a tie. Your bet has been refunded. |
-| `postponed` | 🔄 Bet Refunded - Game Postponed | The game was postponed and not played in time, so your bet was voided and refunded. |
-| `cancelled` | 🔄 Bet Refunded - Game Cancelled | The game was cancelled, so your bet was voided and refunded. |
-| `abandoned` | 🔄 Bet Refunded - Game Abandoned | The game was abandoned before it finished, so your bet was voided and refunded. |
-| `void` | 🔄 Bet Refunded - Bet Voided | Your bet was voided, so your stake has been refunded. |
+| `tie` or absent | 🔄 Tie game | Your bet on <team> ended in a tie: it won't count for or against you. Your <stake> was returned. |
+| `postponed` | 🔄 Bet cancelled | Your bet on <team> was cancelled: it won't count for or against you. Your <stake> was returned. The game was postponed. |
+| `cancelled` | 🔄 Bet cancelled | As above, ending "The game was cancelled." |
+| `abandoned` | 🔄 Bet cancelled | As above, ending "The game was abandoned." |
+| `void` or unknown | 🔄 Bet cancelled | As above, with no reason line. |
+
+In `/mybets` history, `MyBetsFormatterService` shows a refunded bet as "Cancelled: refunded `$x`", with " · game postponed", " · game cancelled" or " · game abandoned" when the reason is known. An explicit `tie` reads "Tie: refunded `$x`". A bet with no recorded reason reads "Refunded `$x`": refunds made before Khronos stored a reason include postponed games, so Pluto doesn't guess.
 
 The refund DM is a Components V2 message built by `refundResultPayload` in `src/lib/discord/builders/notifications.ts`. Below the title and reason it shows the team selected, the refunded amount and the bet id. Won and lost DMs are still classic embeds built by `betResultEmbed`.
 
