@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.28.1](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.28.0...v4.28.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **bets:** say refunded bets were cancelled, not voided ([#894](https://github.com/fearandesire/Pluto-Betting-Bot/issues/894)) ([24ea9aa](https://github.com/fearandesire/Pluto-Betting-Bot/commit/24ea9aacf6aed97027a2df0b81eb965363f6f22b))
+* **khronos:** bump @pluto-khronos/* to 3.31.0 ([9dcc8e1](https://github.com/fearandesire/Pluto-Betting-Bot/commit/9dcc8e1527bd30491a09a20178519206b69805c2))
+* **props:** track the settlement revision per prop on a board message ([#893](https://github.com/fearandesire/Pluto-Betting-Bot/issues/893)) ([0007f96](https://github.com/fearandesire/Pluto-Betting-Bot/commit/0007f96f65c999f60fd8f41f4bec0d1408d118f1))
+
 ## [4.28.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.27.0...v4.28.0) (2026-12-17)
 
 
