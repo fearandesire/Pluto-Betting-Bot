@@ -1,5 +1,20 @@
 # Changelog
 
+## [4.28.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.27.0...v4.28.0) (2026-12-17)
+
+
+### Features
+
+* **props:** add /props repost and POST /props/messages/verify ([#888](https://github.com/fearandesire/Pluto-Betting-Bot/issues/888)) ([a22a5e0](https://github.com/fearandesire/Pluto-Betting-Bot/commit/a22a5e0ce3f6e356a070a2261359ae52618d6a49))
+* **props:** lock board buttons at start, show @ time, bold teams ([#889](https://github.com/fearandesire/Pluto-Betting-Bot/issues/889)) ([5704db3](https://github.com/fearandesire/Pluto-Betting-Bot/commit/5704db3884241517572af2483ac9c3566dbd5486))
+* **startup:** refuse a dev bot that is not local and workshop-only ([#887](https://github.com/fearandesire/Pluto-Betting-Bot/issues/887)) ([81a04fc](https://github.com/fearandesire/Pluto-Betting-Bot/commit/81a04fc137fd849a7f07d4da1c122e9cb6020d1d))
+
+
+### Bug Fixes
+
+* **khronos:** bump @pluto-khronos/* to 3.30.0 ([0f3b497](https://github.com/fearandesire/Pluto-Betting-Bot/commit/0f3b4976d38d127d99a3b6e614506a7d146aa187))
+* **khronos:** bump @pluto-khronos/* to 3.30.1 ([2fb41ef](https://github.com/fearandesire/Pluto-Betting-Bot/commit/2fb41efd095210a64cf3e1cb8ff94a5ecda4c874))
+
 ## [4.27.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.26.1...v4.27.0) (2026-12-17)
 
 
