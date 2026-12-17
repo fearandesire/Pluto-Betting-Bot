@@ -43,6 +43,7 @@ vi.mock('../../../../cache/redis-instance.js', () => ({
 
 import { propBoardPayload } from '../../../../../lib/discord/builders/prop-board.js'
 import { expectV2Payload } from '../../../../../lib/discord/v2/__tests__/v2-assert.js'
+import { isPropRowSettled } from '../../../../../lib/discord/v2/prop-settlement.js'
 import { deliveryEnvelopeSchema } from '../delivery-contract.js'
 import {
 	type DeliveryDispatcher,
@@ -1072,8 +1073,8 @@ describe('NotificationService.processPropSettled', () => {
 			await service.processPropSettled({ ...mahomes, revision: 0 })
 
 			expect(board.edit).toHaveBeenCalledTimes(2)
-			expect(JSON.stringify(board.components)).toContain(
-				'Patrick Mahomes',
+			expect(isPropRowSettled(board.components, 'mahomes-over')).toBe(
+				true,
 			)
 			expect(staleSkips()).toHaveLength(0)
 		})
@@ -1178,6 +1179,30 @@ describe('NotificationService.processPropSettled', () => {
 			await new NotificationService().processPropSettled({
 				...mahomes,
 				revision: 0,
+			})
+
+			expect(board.edit).toHaveBeenCalledOnce()
+			expect(staleSkips()).toHaveLength(0)
+		})
+
+		it('applies a sibling correction when another prop had reached a higher message-level revision before the rollout', async () => {
+			const board = twoPropBoard()
+			useBoard(board)
+			const values = useStatefulRedis()
+			const service = new NotificationService()
+			await service.processPropSettled({ ...mahomes, revision: 0 })
+			board.edit.mockClear()
+			values.clear()
+			values.set(
+				'props:settlement-revision:guild-1:channel-1:message-1',
+				'2',
+			)
+
+			await service.processPropSettled({
+				...mahomes,
+				correction: true,
+				supersedes_result: 'lost',
+				revision: 1,
 			})
 
 			expect(board.edit).toHaveBeenCalledOnce()

@@ -432,7 +432,9 @@ export default class NotificationService {
 			(await this.readAppliedRevision(
 				reference,
 				rowId,
-				!v2Board || isPropRowSettled(components, data.outcome_uuid),
+				!v2Board ||
+					(data.correction !== true &&
+						isPropRowSettled(components, data.outcome_uuid)),
 			)) > revision
 		) {
 			// A newer correction already owns this prop and its notice. A retry
@@ -442,6 +444,7 @@ export default class NotificationService {
 				event: 'prop.settlement.stale_revision_skipped',
 				message: 'Skipped a settlement superseded on this message',
 				outcome_uuid: data.outcome_uuid,
+				row_id: rowId,
 				revision,
 				channel_id: reference.channel_id,
 				message_id: reference.message_id,
@@ -561,8 +564,9 @@ export default class NotificationService {
 	 * A board message holds several props, so the revision is tracked per prop:
 	 * a correction on one prop never hides a first grade of its sibling. A key
 	 * written before revisions were per prop covers the whole message, and only
-	 * counts for this prop when it already shows a result (or the message holds
-	 * a single prop), which keeps an unsettled sibling from being skipped.
+	 * guards a retry of a first grade whose row already shows a result (or a
+	 * single-prop message). It never rejects a correction: the key does not say
+	 * which prop wrote it, so it cannot prove a correction is stale.
 	 */
 	private async readAppliedRevision(
 		reference: PropSettledNotification['messages'][number],
