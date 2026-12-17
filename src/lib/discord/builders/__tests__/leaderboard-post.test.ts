@@ -72,20 +72,23 @@ describe('leaderboardAutoPostPayload', () => {
 			leaderboardAutoPostPayload([entry(1)], JANUARY),
 		)
 		expect(title).toBe(
-			'### 🏆 Accuracy Challenge\nJanuary 2027 final standings',
+			'### 🏆 Accuracy Challenge\nFinal standings, January 2027',
 		)
 		expect(rule).toContain('Picks count in the month their game kicked off')
 	})
 
-	it('says when picks were still ungraded at the deadline', () => {
+	it('drops "final" and names the ungraded picks at the deadline', () => {
 		const lines = contents(
 			leaderboardAutoPostPayload([entry(1)], {
 				...WILD_CARD_WEEK,
 				pending: 3,
 			}),
 		)
+		expect(lines[0]).toBe(
+			'### 🏆 Accuracy Challenge\nStandings, week of Jan 11 – Jan 17',
+		)
 		expect(lines).toContain(
-			"-# 3 picks were still waiting for a result when this posted. They'll count once graded, but aren't on this post.",
+			'-# This post leaves out 3 picks still waiting for a result.',
 		)
 	})
 

@@ -195,8 +195,23 @@ describe('LeaderboardAutoPostService', () => {
 				service.runWeeklyRecap(new Date(close + PUBLISH_DEADLINE_MS)),
 			).resolves.toEqual(POSTED)
 			expect(sentText(send)).toContain(
-				"1 pick was still waiting for a result when this posted. They'll count once graded, but aren't on this post.",
+				'This post leaves out 1 pick still waiting for a result.',
 			)
+		})
+
+		it('never takes over a live claim from an overlapping run on restart', async () => {
+			const { service, send, values } = harness()
+			values.set('leaderboard:posted:week:guild-1:2027-01-17', {
+				status: 'processing',
+			})
+
+			await expect(
+				service.runWeeklyRecap(
+					new Date('2027-01-18T08:00:00.000Z'),
+					true,
+				),
+			).resolves.toEqual(SKIPPED)
+			expect(send).not.toHaveBeenCalled()
 		})
 
 		it('keeps the dedup key the Sunday-evening schedule wrote', async () => {
@@ -233,7 +248,7 @@ describe('LeaderboardAutoPostService', () => {
 		await expect(run(service, '2027-02-01T07:00:00.000Z')).resolves.toEqual(
 			POSTED,
 		)
-		expect(sentText(send)).toContain('January 2027 final standings')
+		expect(sentText(send)).toContain('Final standings, January 2027')
 		expect(sentText(send)).toContain('Picks count in the month')
 		expect(values.get('leaderboard:posted:month:guild-1:2027-01')).toBe(
 			true,
@@ -374,6 +389,29 @@ describe('leaderboard readiness schedule', () => {
 	it('polls January every 30 minutes from Feb 1 through the deadline', () => {
 		expect(
 			polls(MONTHLY_LEADERBOARD_CRON, JANUARY.end, 48).every(Boolean),
+		).toBe(true)
+	})
+
+	it.each([
+		// April 2027 closes Thursday Apr 1 at 04:00 UTC (EDT).
+		['April 2027', '2027-05-01T04:00:00.000Z'],
+		// March 2027 ends across the spring DST change.
+		['March 2027', '2027-04-01T04:00:00.000Z'],
+		// October 2027 closes Monday Nov 1, the week the clocks fall back.
+		['October 2027', '2027-11-01T04:00:00.000Z'],
+	])('polls %s from its EDT close through the deadline', (_, close) => {
+		expect(polls(MONTHLY_LEADERBOARD_CRON, close, 48).every(Boolean)).toBe(
+			true,
+		)
+	})
+
+	it('polls the week after clocks fall back from its EST close', () => {
+		expect(
+			polls(
+				WEEKLY_LEADERBOARD_CRON,
+				'2027-11-08T05:00:00.000Z',
+				48,
+			).every(Boolean),
 		).toBe(true)
 	})
 

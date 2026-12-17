@@ -15,9 +15,20 @@ export interface LeaderboardPostWindow {
 	pending: number
 }
 
-function windowLabel({ period, start, end }: LeaderboardPostWindow): string {
+function windowLabel({
+	period,
+	start,
+	end,
+	pending,
+}: LeaderboardPostWindow): string {
+	const kind = pending === 0 ? 'Final standings' : 'Standings'
 	if (period === 'month') {
-		return `${new Intl.DateTimeFormat('en-US', { timeZone: ZONE, month: 'long', year: 'numeric' }).format(start)} final standings`
+		const month = new Intl.DateTimeFormat('en-US', {
+			timeZone: ZONE,
+			month: 'long',
+			year: 'numeric',
+		}).format(start)
+		return `${kind}, ${month}`
 	}
 	const day = new Intl.DateTimeFormat('en-US', {
 		timeZone: ZONE,
@@ -25,17 +36,14 @@ function windowLabel({ period, start, end }: LeaderboardPostWindow): string {
 		day: 'numeric',
 	})
 	const lastDay = new Date(end.getTime() - 1)
-	return `Final standings, week of ${day.format(start)} – ${day.format(lastDay)}`
+	return `${kind}, week of ${day.format(start)} – ${day.format(lastDay)}`
 }
 
 function countingNotes({ period, pending }: LeaderboardPostWindow): string[] {
 	const rule = `Picks count in the ${period} their game kicked off (Eastern time), so games graded after midnight are included.`
 	if (pending === 0) return [rule]
-	const picks = pending === 1 ? '1 pick was' : `${pending} picks were`
-	return [
-		rule,
-		`${picks} still waiting for a result when this posted. They'll count once graded, but aren't on this post.`,
-	]
+	const picks = pending === 1 ? '1 pick' : `${pending} picks`
+	return [rule, `This post leaves out ${picks} still waiting for a result.`]
 }
 
 /**

@@ -99,7 +99,7 @@ export class LeaderboardAutoPostService {
 
 	async runWeeklyRecap(
 		now = new Date(),
-		allowProcessingReclaim = false,
+		_allowProcessingReclaim = false,
 	): Promise<RecapRunResult> {
 		const result: RecapRunResult = { posted: 0, skipped: 0, failed: 0 }
 		const { period } = this.options
@@ -135,7 +135,7 @@ export class LeaderboardAutoPostService {
 		}
 
 		for (const target of targets) {
-			await this.runTarget(target, now, allowProcessingReclaim, result)
+			await this.runTarget(target, now, result)
 		}
 		return result
 	}
@@ -143,7 +143,6 @@ export class LeaderboardAutoPostService {
 	private async runTarget(
 		target: LeaderboardPostTarget,
 		now: Date,
-		allowProcessingReclaim: boolean,
 		result: RecapRunResult,
 	): Promise<void> {
 		const { period } = this.options
@@ -178,7 +177,7 @@ export class LeaderboardAutoPostService {
 			const window_end = windowEnd.toISOString()
 			if (sinceClose < 0 || sinceClose > PUBLISH_WINDOW_MS) {
 				result.skipped++
-				await logger.info({
+				await logger.debug({
 					message: 'leaderboard_post_skipped',
 					metadata: {
 						reason: 'outside_publish_window',
@@ -193,7 +192,7 @@ export class LeaderboardAutoPostService {
 			const key = `leaderboard:posted:${period}:${target.guildId}:${windowKey(windowEnd, period)}`
 			if ((await this.cache.get(key)) === true) {
 				result.skipped++
-				await logger.info({
+				await logger.debug({
 					message: 'leaderboard_post_skipped',
 					metadata: {
 						reason: 'dedup',
@@ -234,11 +233,10 @@ export class LeaderboardAutoPostService {
 				return
 			}
 
-			const claimed = await claimDelivery(
-				this.cache,
-				key,
-				allowProcessingReclaim,
-			)
+			// Never reclaim another run's live claim: a restart overlapping a
+			// send would post twice, and a crashed claim expires before the next
+			// half-hourly poll anyway.
+			const claimed = await claimDelivery(this.cache, key, false)
 			if (!claimed) {
 				result.skipped++
 				await logger.info({
