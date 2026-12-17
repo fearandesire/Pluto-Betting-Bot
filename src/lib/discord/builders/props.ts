@@ -255,11 +255,28 @@ function isCancelled(data: PropSettledNotification): boolean {
 	return data.result === 'push' || data.result === 'void'
 }
 
+/**
+ * The cancelled line for a settled prop. When Khronos says the player did not
+ * play, it names them; any other cancellation, or a payload from an older
+ * Khronos, keeps the generic note.
+ */
+function cancelledNote(data: PropSettledNotification): string {
+	const player = data.description.trim()
+	if (
+		data.result === 'void' &&
+		data.prop_void_reason === 'player_did_not_play' &&
+		player
+	) {
+		return `Cancelled: ${player} didn't play. It won't count for or against you`
+	}
+	return CANCELLED_NOTE
+}
+
 function tallyHeadline(
 	data: PropSettledNotification,
 	tallyNoun: string | undefined,
 ): string {
-	if (isCancelled(data)) return CANCELLED_NOTE
+	if (isCancelled(data)) return cancelledNote(data)
 	const { correct, total } = data.tallies
 	const percentage = total === 0 ? 0 : Math.round((correct / total) * 100)
 	return `${percentage}% of ${total} ${tallyNounFor(total, tallyNoun)} got it right`
@@ -269,7 +286,7 @@ function formatPropTallies(
 	data: PropSettledNotification,
 	tallyNoun: string | undefined,
 ): string {
-	if (isCancelled(data)) return `${CANCELLED_NOTE}.`
+	if (isCancelled(data)) return `${cancelledNote(data)}.`
 	const { correct, incorrect } = data.tallies
 	return `${tallyHeadline(data, tallyNoun)} (${correct} correct, ${incorrect} incorrect).`
 }

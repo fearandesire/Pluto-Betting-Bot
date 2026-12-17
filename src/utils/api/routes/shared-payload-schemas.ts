@@ -166,6 +166,15 @@ const propCorrectionDetailsShape = {
 	supersedes_winning_side_display: z.string().optional(),
 }
 
+/**
+ * Why a cancelled prop was cancelled. Kept beside the shared schema so a
+ * package that predates the field does not strip it, and read as a plain
+ * string so a reason Pluto has no copy for falls back to the generic text.
+ */
+const propVoidReasonShape = {
+	prop_void_reason: z.string().optional(),
+}
+
 const fallbackPropSettledNotificationSchema = z.object({
 	outcome_uuid: z.string().uuid(),
 	result: z.enum(['won', 'lost', 'push', 'void']),
@@ -192,6 +201,7 @@ const fallbackPropSettledNotificationSchema = z.object({
 	supersedes_result: z.enum(['won', 'lost', 'push', 'void']).optional(),
 	revision: z.number().int().positive().optional(),
 	...propCorrectionDetailsShape,
+	...propVoidReasonShape,
 })
 
 const fallbackParlayLegNotificationSchema = z.object({
@@ -363,7 +373,7 @@ export const propSettledNotificationSchema = isUsableSchema(
 )
 	? z.intersection(
 			sharedPayloadExports.propSettledNotificationSchema,
-			z.object(propCorrectionDetailsShape),
+			z.object({ ...propCorrectionDetailsShape, ...propVoidReasonShape }),
 		)
 	: fallbackPropSettledNotificationSchema
 
