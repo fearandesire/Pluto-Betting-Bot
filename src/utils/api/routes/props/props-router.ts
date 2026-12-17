@@ -6,6 +6,7 @@ import {
 } from '../notifications/delivery-contract.js'
 import { getNotificationDeliveryQueue } from '../notifications/delivery-queue.js'
 import { dailyPropsPayloadSchema } from '../shared-payload-schemas.js'
+import { verifyMessages, verifyMessagesSchema } from './props-message-verify.js'
 
 const PropsRouter = new Router()
 
@@ -125,6 +126,38 @@ PropsRouter.post('/props/daily', async (ctx) => {
 			success: false,
 			error: 'Prop-post delivery queue unavailable.',
 		}
+	}
+})
+
+/**
+ * Khronos asks which posted props messages still exist before it reposts a
+ * board. Answers `present`, `missing` or `unknown` per message; it never
+ * fails the whole request because one message could not be checked.
+ */
+PropsRouter.post('/props/messages/verify', async (ctx) => {
+	const parsed = verifyMessagesSchema.safeParse(ctx.request.body ?? {})
+	if (!parsed.success) {
+		logger.warn({
+			method: 'PropsRouter',
+			event: 'push_payload_rejected',
+			schema: 'verifyMessages',
+			issues: parsed.error.issues,
+		})
+		ctx.status = 422
+		ctx.body = {
+			success: false,
+			error: 'Invalid message verification request. Failed Zod validation.',
+			issues: parsed.error.issues,
+		}
+		return
+	}
+
+	ctx.status = 200
+	ctx.body = {
+		results: await verifyMessages(
+			parsed.data.guild_id,
+			parsed.data.messages,
+		),
 	}
 })
 

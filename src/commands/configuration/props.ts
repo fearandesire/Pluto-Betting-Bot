@@ -22,6 +22,8 @@ import {
 	propsEnabledPayload,
 	propsErrorPayload,
 	propsMissingPermissionsPayload,
+	propsRepostFailurePayload,
+	propsRepostResultPayload,
 	propsSettingsInvalidPayload,
 	propsSettingsPartialPayload,
 	propsSettingsSavedPayload,
@@ -43,6 +45,10 @@ import PropSettingsWrapper, {
 	type PropStrategy,
 	TALLY_NOUN_PATTERN,
 } from '../../utils/api/Khronos/props/prop-settings-wrapper.js'
+import PropsRepostWrapper, {
+	PropsRepostError,
+	type PropsRepostResult,
+} from '../../utils/api/Khronos/props/props-repost-wrapper.js'
 
 /**
  * Prop delivery (`GuildWrapper.sendToChannel`) only accepts guild text
@@ -217,6 +223,9 @@ function withGuildWriteLock<T>(
 	return result
 }
 
+/** Guilds with a repost running, so a second run cannot start while the first is still posting. */
+const repostsInFlight = new Set<string>()
+
 function strategyFailureCopy(error: unknown): string {
 	const reason = error instanceof PropSettingsError ? error.reason : null
 	if (reason === 'rejected') {
@@ -253,6 +262,7 @@ function settingsFailureCopy(error: PropSettingsError): string {
 		{ name: 'status', chatInputRun: 'handleStatus' },
 		{ name: 'strategy', chatInputRun: 'handleStrategy' },
 		{ name: 'settings', chatInputRun: 'handleSettings' },
+		{ name: 'repost', chatInputRun: 'handleRepost' },
 	],
 })
 export class UserCommand extends Subcommand {
@@ -354,6 +364,21 @@ export class UserCommand extends Subcommand {
 									.setName('channel')
 									.setDescription(
 										'The channel to post daily props in',
+									)
+									.addChannelTypes(...PROPS_CHANNEL_TYPES),
+							),
+					)
+					.addSubcommand((subcommand) =>
+						subcommand
+							.setName('repost')
+							.setDescription(
+								"Post today's props board again, such as after it was deleted",
+							)
+							.addChannelOption((option) =>
+								option
+									.setName('channel')
+									.setDescription(
+										'Repost here this time. Your saved props channel is not changed',
 									)
 									.addChannelTypes(...PROPS_CHANNEL_TYPES),
 							),
@@ -571,6 +596,79 @@ export class UserCommand extends Subcommand {
 			)
 		}
 		return interaction.editReply(propsSettingsSavedPayload(saved))
+	}
+
+	public async handleRepost(
+		interaction: Subcommand.ChatInputCommandInteraction,
+	) {
+		await interaction.deferReply({ flags: MessageFlags.Ephemeral })
+		if (!interaction.inCachedGuild()) {
+			return interaction.editReply(
+				propsErrorPayload('Pluto must be a member of this server.'),
+			)
+		}
+		const guildId = interaction.guildId
+		const channel = interaction.options.getChannel('channel', false, [
+			...PROPS_CHANNEL_TYPES,
+		])
+		if (channel) {
+			let missing: string[]
+			try {
+				const me =
+					interaction.guild.members.me ??
+					(await interaction.guild.members.fetchMe())
+				missing = missingBotPermissions(channel.permissionsFor(me))
+			} catch (error) {
+				return this.replyWithError(
+					interaction,
+					error,
+					'Pluto could not check its permissions in that channel. Nothing was posted, so please try again.',
+				)
+			}
+			if (missing.length > 0) {
+				return interaction.editReply(
+					propsMissingPermissionsPayload(
+						channel.id,
+						missing,
+						'/props repost',
+					),
+				)
+			}
+		}
+
+		if (repostsInFlight.has(guildId)) {
+			return interaction.editReply(
+				propsErrorPayload(
+					'A repost is already running for this server. Wait for it to finish, then run /props repost again if props are still missing.',
+				),
+			)
+		}
+		repostsInFlight.add(guildId)
+		let result: PropsRepostResult
+		try {
+			result = await new PropsRepostWrapper().repost(guildId, channel?.id)
+		} catch (error) {
+			this.container.logger.error(error)
+			const reason =
+				error instanceof PropsRepostError ? error.reason : 'unavailable'
+			return interaction.editReply(propsRepostFailurePayload(reason))
+		} finally {
+			repostsInFlight.delete(guildId)
+		}
+		return interaction.editReply(
+			propsRepostResultPayload(
+				{
+					channelId: result.channel_id,
+					posted: result.posted,
+					alreadyPresent: result.already_present,
+					skipped: result.skipped,
+					pending: result.pending,
+					failed: result.failed,
+					verified: result.verified,
+				},
+				{ channelOverridden: Boolean(channel) },
+			),
+		)
 	}
 
 	public async handleStrategy(

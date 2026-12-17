@@ -349,3 +349,111 @@ export function propsErrorPayload(summary: string, detail?: string) {
 		],
 	})
 }
+
+/** What Khronos reports for one `/props repost`. Counts are props, an Over and Under pair each. */
+export interface PropsRepostSummary {
+	channelId: string
+	posted: number
+	alreadyPresent: number
+	skipped: number
+	pending: number
+	failed: number
+	/** False when Pluto could not confirm which posts still exist. */
+	verified: boolean
+}
+
+/** Why a repost could not run or finish, matching the reasons `PropsRepostError` carries. */
+export type PropsRepostFailureReason =
+	| 'rejected'
+	| 'forbidden'
+	| 'not_found'
+	| 'props_disabled'
+	| 'no_channel'
+	| 'no_board'
+	| 'missing_sport'
+	| 'unavailable'
+	| 'unconfirmed'
+
+const props = (count: number) => `${count} ${count === 1 ? 'prop' : 'props'}`
+
+function repostHeading(summary: PropsRepostSummary): string {
+	if (summary.posted > 0) return 'Props reposted'
+	if (summary.failed > 0) return 'Props not reposted'
+	if (summary.pending > 0) return 'Props waiting to be confirmed'
+	if (summary.alreadyPresent > 0) return 'Props already posted'
+	return 'Nothing to repost'
+}
+
+export function propsRepostResultPayload(
+	summary: PropsRepostSummary,
+	options: { channelOverridden?: boolean } = {},
+) {
+	const needsAttention =
+		summary.failed > 0 || summary.pending > 0 || !summary.verified
+	const notes: string[] = []
+	if (summary.pending > 0) {
+		notes.push(
+			`${props(summary.pending)} waiting to be confirmed. Pluto has sent them but has not seen them post yet. Check the channel in a few minutes, and run /props repost again if any are missing.`,
+		)
+	}
+	if (summary.failed > 0) {
+		notes.push(
+			`${props(summary.failed)} could not be posted. Check that Pluto can post in ${channelMention(summary.channelId)}, then run /props repost again.`,
+		)
+	}
+	if (!summary.verified) {
+		notes.push(
+			'Pluto could not check which props were already in the channel. Look through it for repeats or gaps before you run /props repost again.',
+		)
+	}
+	return v2Payload({
+		accent: accent(
+			needsAttention
+				? 'warning'
+				: summary.posted > 0
+					? 'success'
+					: 'info',
+		),
+		blocks: [
+			text(`### ${repostHeading(summary)}`),
+			text(
+				`**Channel:** ${channelMention(summary.channelId)}
+**Posted:** ${props(summary.posted)}
+**Already in the channel:** ${props(summary.alreadyPresent)}
+**Skipped (game started or market closed):** ${props(summary.skipped)}`,
+			),
+			...(notes.length > 0 ? [text(notes.join('\n'))] : []),
+			divider(),
+			footer(
+				options.channelOverridden
+					? 'Your saved props channel was not changed. See it with /props status.'
+					: 'See your props settings with /props status.',
+			),
+		],
+	})
+}
+
+const REPOST_FAILURE_COPY: Record<PropsRepostFailureReason, string> = {
+	props_disabled:
+		'Props are turned off for this server, so nothing was posted. Run /props enable, then try again.',
+	no_channel:
+		'This server has no props channel, so nothing was posted. Run /props enable with a channel, or pick one in the channel option of /props repost.',
+	no_board:
+		'No Accuracy Challenge board was posted for this server in the last 24 hours, so there is nothing to repost. The daily post goes out at its next scheduled time (see /props status).',
+	missing_sport:
+		'This server has no sport set for its props, so Pluto cannot tell which board to repost. Nothing was posted. Ask the Accuracy Challenge staff to set the sport for this server.',
+	not_found:
+		'This server is not set up for the Accuracy Challenge yet, so nothing was posted. Run /props enable first.',
+	forbidden:
+		'This bot is not allowing this repost right now. Nothing was posted. Try again in a few minutes, and ask the Accuracy Challenge staff if it keeps happening.',
+	rejected:
+		'This bot could not accept that repost request. Nothing was posted. Try again without the channel option, or pick a different channel.',
+	unconfirmed:
+		'Pluto did not hear back in time, so some props may have been posted. Check the channel before you run /props repost again.',
+	unavailable:
+		'Pluto could not repost the props. Check the channel before you run /props repost again.',
+}
+
+export function propsRepostFailurePayload(reason: PropsRepostFailureReason) {
+	return propsErrorPayload(REPOST_FAILURE_COPY[reason])
+}
