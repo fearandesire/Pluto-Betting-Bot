@@ -1274,7 +1274,9 @@ describe('/props', () => {
 			await command.handleRepost(interaction as never)
 
 			expectSingleV2Reply(interaction)
-			expect(replyText(interaction)).toContain('Try again in a minute')
+			expect(replyText(interaction)).toContain(
+				'Check the channel before you run',
+			)
 		})
 
 		it('refuses a second repost for the same server while one is running', async () => {

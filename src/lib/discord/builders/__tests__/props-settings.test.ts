@@ -130,7 +130,16 @@ describe('propsRepostFailurePayload', () => {
 			const text = textOf(payload)
 			expect(text).toContain('### Something went wrong')
 			expect(text.toLowerCase()).toContain(phrase.toLowerCase())
-			expect(text).not.toMatch(/void|gauntlet|pick 'em/i)
+			expect(text).not.toMatch(
+				/void|gauntlet|pick 'em|khronos|pluto's server/i,
+			)
+			expect(text).not.toMatch(/already there|are skipped/i)
 		},
 	)
+
+	it('explains the 24 hour board window and points to /props status', () => {
+		const text = textOf(propsRepostFailurePayload('no_board'))
+		expect(text).toContain('in the last 24 hours')
+		expect(text).toContain('/props status')
+	})
 })
