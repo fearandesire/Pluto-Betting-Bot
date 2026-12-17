@@ -1,6 +1,6 @@
 {
 	"name": "pluto-betting",
-	"version": "4.26.0",
+	"version": "4.26.1",
 	"description": "Sports Betting Application for Discord",
 	"type": "module",
 	"license": "MIT",
@@ -86,8 +86,8 @@
 		"@opentelemetry/sdk-node": "^0.217.0",
 		"@opentelemetry/sdk-trace-base": "^2.7.1",
 		"@opentelemetry/semantic-conventions": "^1.45.0",
-		"@pluto-khronos/api-client": "3.28.0",
-		"@pluto-khronos/types": "3.28.0",
+		"@pluto-khronos/api-client": "3.29.0",
+		"@pluto-khronos/types": "3.29.0",
 		"@sapphire/decorators": "^6.1.1",
 		"@sapphire/discord-utilities": "^5.0.0",
 		"@sapphire/discord.js-utilities": "^8.0.0",

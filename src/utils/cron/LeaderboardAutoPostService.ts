@@ -30,46 +30,48 @@ export interface LeaderboardAutoPostOptions {
 	enabled?: boolean
 }
 
-function easternParts(now: Date): { date: string; day: string } {
-	const parts = new Intl.DateTimeFormat('en-CA', {
+/**
+ * How long after a window closes the post waits for its last games to be
+ * graded. Goracle's settle-when-stable rule grades a prop only after the game
+ * has been final for its minimum wait and the stats agree across reads, and
+ * hands it to review at its max wait (NFL: 2h, 1h, 24h). 48 hours covers a
+ * Sunday-night game that runs to the max wait with room for a slow sweep;
+ * after it the board posts with whatever is still ungraded called out.
+ */
+export const PUBLISH_DEADLINE_MS = 48 * 60 * 60 * 1000
+/** A run never posts a window that closed longer ago than this. */
+export const PUBLISH_WINDOW_MS = 72 * 60 * 60 * 1000
+
+// Readiness polls, in UTC. An Eastern week closes Monday 04:00 or 05:00 UTC and
+// a month on the 1st at the same hour. Every 30 minutes from Monday (or the
+// 1st) through the publish deadline, the service asks Khronos whether the
+// closed window still has ungraded picks and posts once it has none. Runs
+// before the close see an older window and skip it.
+export const WEEKLY_LEADERBOARD_CRON = '*/30 * * * 1,2,3'
+export const MONTHLY_LEADERBOARD_CRON = '*/30 * 1-3 * *'
+
+/**
+ * Dedup key suffix for a closed window: the Eastern date of its last day for a
+ * week, its month for a month. These match the keys the earlier Sunday-evening
+ * schedule wrote, so the switch cannot post the same window twice.
+ */
+function windowKey(windowEnd: Date, period: 'week' | 'month'): string {
+	const lastDay = new Intl.DateTimeFormat('en-CA', {
 		timeZone: 'America/New_York',
 		year: 'numeric',
 		month: '2-digit',
 		day: '2-digit',
-	}).formatToParts(now)
-	const value = (type: string) =>
-		parts.find((part) => part.type === type)?.value ?? ''
-	return {
-		date: `${value('year')}-${value('month')}-${value('day')}`,
-		day: value('day'),
-	}
-}
-
-/** True on the last Eastern calendar day, so a monthly post covers the month. */
-function isLastEasternDay(now: Date): boolean {
-	const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000)
-	return easternParts(tomorrow).day === '01'
-}
-
-function easternDate(now: Date): string {
-	return new Intl.DateTimeFormat('en-CA', {
-		timeZone: 'America/New_York',
-		year: 'numeric',
-		month: '2-digit',
-		day: '2-digit',
-	}).format(now)
-}
-
-/** Stable key for the Eastern window the post belongs to. */
-function windowKey(now: Date, period: 'week' | 'month'): string {
-	const date = easternDate(now)
-	return period === 'week' ? date : date.slice(0, 7)
+	}).format(new Date(windowEnd.getTime() - 1))
+	return period === 'week' ? lastDay : lastDay.slice(0, 7)
 }
 
 /**
- * Posts the props prediction leaderboard for the current Eastern week or
- * calendar month. Guilds and channels come from `guild_recap_settings`; the
- * service never invents a destination, and a missing channel is skipped.
+ * Posts the final Accuracy Challenge standings for the Eastern week or month
+ * that just closed. Each run asks Khronos for the closed window; it posts once
+ * Khronos reports no ungraded picks on that window's games, or at
+ * PUBLISH_DEADLINE_MS after the close. Runs repeat on a schedule until then.
+ * Guilds and channels come from `guild_recap_settings`; the service never
+ * invents a destination, and a missing channel is skipped.
  */
 export class LeaderboardAutoPostService {
 	private readonly options: Required<
@@ -97,7 +99,7 @@ export class LeaderboardAutoPostService {
 
 	async runWeeklyRecap(
 		now = new Date(),
-		allowProcessingReclaim = false,
+		_allowProcessingReclaim = false,
 	): Promise<RecapRunResult> {
 		const result: RecapRunResult = { posted: 0, skipped: 0, failed: 0 }
 		const { period } = this.options
@@ -105,14 +107,6 @@ export class LeaderboardAutoPostService {
 			await logger.info({
 				message: 'leaderboard_post_skipped',
 				metadata: { reason: 'disabled', period },
-			})
-			return result
-		}
-
-		if (period === 'month' && !isLastEasternDay(now)) {
-			await logger.info({
-				message: 'leaderboard_post_skipped',
-				metadata: { reason: 'not_month_end', period },
 			})
 			return result
 		}
@@ -141,7 +135,7 @@ export class LeaderboardAutoPostService {
 		}
 
 		for (const target of targets) {
-			await this.runTarget(target, now, allowProcessingReclaim, result)
+			await this.runTarget(target, now, result)
 		}
 		return result
 	}
@@ -149,17 +143,82 @@ export class LeaderboardAutoPostService {
 	private async runTarget(
 		target: LeaderboardPostTarget,
 		now: Date,
-		allowProcessingReclaim: boolean,
 		result: RecapRunResult,
 	): Promise<void> {
 		const { period } = this.options
-		const key = `leaderboard:posted:${period}:${target.guildId}:${windowKey(now, period)}`
 		try {
 			const leaderboard = await this.leaderboardApi.getLeaderboard({
 				guildId: target.guildId,
 				period,
 				type: 'props',
+				window: 'previous',
 			})
+			const pending = leaderboard.pending_predictions
+			const windowStart = leaderboard.window_start
+				? new Date(leaderboard.window_start)
+				: null
+			const windowEnd = leaderboard.window_end
+				? new Date(leaderboard.window_end)
+				: null
+			if (pending === undefined || !windowStart || !windowEnd) {
+				result.failed++
+				await logger.warn({
+					message: 'leaderboard_post_skipped',
+					metadata: {
+						reason: 'window_unsupported',
+						guild_id: target.guildId,
+						period,
+					},
+				})
+				return
+			}
+
+			const sinceClose = now.getTime() - windowEnd.getTime()
+			const window_end = windowEnd.toISOString()
+			if (sinceClose < 0 || sinceClose > PUBLISH_WINDOW_MS) {
+				result.skipped++
+				await logger.debug({
+					message: 'leaderboard_post_skipped',
+					metadata: {
+						reason: 'outside_publish_window',
+						guild_id: target.guildId,
+						period,
+						window_end,
+					},
+				})
+				return
+			}
+
+			const key = `leaderboard:posted:${period}:${target.guildId}:${windowKey(windowEnd, period)}`
+			if ((await this.cache.get(key)) === true) {
+				result.skipped++
+				await logger.debug({
+					message: 'leaderboard_post_skipped',
+					metadata: {
+						reason: 'dedup',
+						guild_id: target.guildId,
+						period,
+						key,
+					},
+				})
+				return
+			}
+
+			if (pending > 0 && sinceClose < PUBLISH_DEADLINE_MS) {
+				result.skipped++
+				await logger.info({
+					message: 'leaderboard_post_skipped',
+					metadata: {
+						reason: 'awaiting_grades',
+						guild_id: target.guildId,
+						period,
+						pending_predictions: pending,
+						window_end,
+					},
+				})
+				return
+			}
+
 			if (leaderboard.entries.length === 0) {
 				result.skipped++
 				await logger.info({
@@ -168,16 +227,16 @@ export class LeaderboardAutoPostService {
 						reason: 'no_predictions',
 						guild_id: target.guildId,
 						period,
+						window_end,
 					},
 				})
 				return
 			}
 
-			const claimed = await claimDelivery(
-				this.cache,
-				key,
-				allowProcessingReclaim,
-			)
+			// Never reclaim another run's live claim: a restart overlapping a
+			// send would post twice, and a crashed claim expires before the next
+			// half-hourly poll anyway.
+			const claimed = await claimDelivery(this.cache, key, false)
 			if (!claimed) {
 				result.skipped++
 				await logger.info({
@@ -201,7 +260,12 @@ export class LeaderboardAutoPostService {
 					EVENT,
 				)
 				await channel.send(
-					leaderboardAutoPostPayload(leaderboard.entries, period),
+					leaderboardAutoPostPayload(leaderboard.entries, {
+						period,
+						start: windowStart,
+						end: windowEnd,
+						pending,
+					}),
 				)
 			} catch (error) {
 				await releaseDeliveryClaim(this.cache, key, EVENT)
@@ -222,6 +286,8 @@ export class LeaderboardAutoPostService {
 					guild_id: target.guildId,
 					channel_id: channel.id,
 					period,
+					window_end,
+					pending_predictions: pending,
 				},
 			})
 		} catch (error) {

@@ -29,7 +29,7 @@ const fixtures: ClusterFixtures = {
 	surfaces: [
 		{
 			id: 'L1',
-			name: 'Weekly props leaderboard auto-post',
+			name: 'Weekly Accuracy Challenge final standings auto-post',
 			after: () =>
 				withoutFiles(
 					leaderboardAutoPostPayload(
@@ -39,13 +39,18 @@ const fixtures: ClusterFixtures = {
 							entry(3, 9, 3, 3, 3),
 							entry(4, 7, 5, 0, null),
 						],
-						'week',
+						{
+							period: 'week',
+							start: new Date('2027-01-11T05:00:00.000Z'),
+							end: new Date('2027-01-18T05:00:00.000Z'),
+							pending: 0,
+						},
 					),
 				),
 		},
 		{
 			id: 'L2',
-			name: 'Monthly props leaderboard auto-post (ten rows)',
+			name: 'Monthly Accuracy Challenge final standings auto-post (ten rows, posted at the deadline)',
 			after: () =>
 				withoutFiles(
 					leaderboardAutoPostPayload(
@@ -58,7 +63,12 @@ const fixtures: ClusterFixtures = {
 								i === 0 ? 10 : null,
 							),
 						),
-						'month',
+						{
+							period: 'month',
+							start: new Date('2027-01-01T05:00:00.000Z'),
+							end: new Date('2027-02-01T05:00:00.000Z'),
+							pending: 2,
+						},
 					),
 				),
 		},
