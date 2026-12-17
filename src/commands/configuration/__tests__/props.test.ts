@@ -5,6 +5,7 @@ const mockGetGuild = vi.fn()
 const mockGetSettings = vi.fn()
 const mockSetStrategy = vi.fn()
 const mockUpdateRules = vi.fn()
+const mockRepost = vi.fn()
 
 // Mock only the Khronos HTTP edge; the wrapper's own setting mapping runs for real.
 vi.mock('@pluto-khronos/api-client', async (importOriginal) => {
@@ -48,6 +49,25 @@ vi.mock(
 	},
 )
 
+vi.mock(
+	'../../../utils/api/Khronos/props/props-repost-wrapper.js',
+	async (importOriginal) => {
+		const actual =
+			await importOriginal<
+				typeof import('../../../utils/api/Khronos/props/props-repost-wrapper.js')
+			>()
+		return {
+			...actual,
+			default: vi.fn().mockImplementation(function () {
+				return { repost: mockRepost }
+			}),
+		}
+	},
+)
+
+const { PropsRepostError } = await import(
+	'../../../utils/api/Khronos/props/props-repost-wrapper.js'
+)
 const { PropSettingsError } = await import(
 	'../../../utils/api/Khronos/props/prop-settings-wrapper.js'
 )
@@ -258,6 +278,7 @@ describe('/props', () => {
 			'status',
 			'strategy',
 			'settings',
+			'repost',
 		])
 		const enable = json.options?.[0] as {
 			options: Array<{
@@ -305,6 +326,17 @@ describe('/props', () => {
 			min_value: 1,
 			max_value: 10,
 		})
+		const repost = json.options?.[5] as {
+			options: Array<{
+				name: string
+				required?: boolean
+				channel_types: number[]
+			}>
+		}
+		expect(repost.options).toMatchObject([
+			{ name: 'channel', channel_types: [0] },
+		])
+		expect(repost.options[0]!.required).toBeFalsy()
 		const status = json.options?.[2] as {
 			options: Array<{ name: string; required?: boolean }>
 		}
@@ -1072,6 +1104,192 @@ describe('/props', () => {
 
 			expect(mockSetStrategy).not.toHaveBeenCalled()
 			expect(replyText(interaction)).toContain('only works in a server')
+		})
+	})
+
+	describe('repost', () => {
+		const repostResult = {
+			guild_id: GUILD_ID,
+			channel_id: CHANNEL_ID,
+			source: 'ledger' as const,
+			posted: 3,
+			already_present: 2,
+			skipped: 1,
+			pending: 0,
+			failed: 0,
+			verified: true,
+		}
+
+		beforeEach(() => {
+			mockRepost.mockResolvedValue(repostResult)
+		})
+
+		it('reposts the saved channel and lists posted, already there and skipped', async () => {
+			const interaction = makeInteraction({ settings: {} })
+
+			await command.handleRepost(interaction as never)
+
+			expect(mockRepost).toHaveBeenCalledWith(GUILD_ID, undefined)
+			expectSingleV2Reply(interaction)
+			const text = replyText(interaction)
+			expect(text).toContain('Props reposted')
+			expect(text).toContain(`<#${CHANNEL_ID}>`)
+			expect(text).toContain('**Posted:** 3 props')
+			expect(text).toContain('**Already in the channel:** 2 props')
+			expect(text).toContain(
+				'**Skipped (game started or market closed):** 1 prop',
+			)
+			expect(text).not.toContain('could not')
+		})
+
+		it('says everything is already posted when nothing needed posting', async () => {
+			mockRepost.mockResolvedValue({
+				...repostResult,
+				posted: 0,
+				already_present: 5,
+				skipped: 0,
+			})
+			const interaction = makeInteraction({ settings: {} })
+
+			await command.handleRepost(interaction as never)
+
+			const text = replyText(interaction)
+			expect(text).toContain('Props already posted')
+			expect(text).toContain('**Posted:** 0 props')
+			expect(text).toContain('**Already in the channel:** 5 props')
+		})
+
+		it('notes pending, failed and an unverified check', async () => {
+			mockRepost.mockResolvedValue({
+				...repostResult,
+				pending: 2,
+				failed: 1,
+				verified: false,
+			})
+			const interaction = makeInteraction({ settings: {} })
+
+			await command.handleRepost(interaction as never)
+
+			const text = replyText(interaction)
+			expect(text).toContain('2 props still waiting to post')
+			expect(text).toContain('1 prop could not be posted')
+			expect(text).toContain('could not check which props were already')
+		})
+
+		it('passes the channel option as a one-off override and never saves it', async () => {
+			mockRepost.mockResolvedValue({
+				...repostResult,
+				channel_id: OTHER_CHANNEL_ID,
+			})
+			const interaction = makeInteraction({
+				channelId: OTHER_CHANNEL_ID,
+				settings: { channel: true },
+			})
+
+			await command.handleRepost(interaction as never)
+
+			expect(mockRepost).toHaveBeenCalledWith(GUILD_ID, OTHER_CHANNEL_ID)
+			expect(mockSetGuildConfig).not.toHaveBeenCalled()
+			expect(mockUpdateRules).not.toHaveBeenCalled()
+			expect(replyText(interaction)).toContain(
+				'Your saved props channel was not changed',
+			)
+		})
+
+		it('refuses an override channel Pluto cannot post in and calls nothing', async () => {
+			const interaction = makeInteraction({
+				permissions: [PermissionFlagsBits.ViewChannel],
+				settings: { channel: true },
+			})
+
+			await command.handleRepost(interaction as never)
+
+			expect(mockRepost).not.toHaveBeenCalled()
+			const text = replyText(interaction)
+			expect(text).toContain('Send Messages')
+			expect(text).toContain('/props repost')
+		})
+
+		it('tells the admin to run /props enable when props are off (409)', async () => {
+			mockRepost.mockRejectedValue(
+				new PropsRepostError('props_disabled', 409),
+			)
+			const interaction = makeInteraction({ settings: {} })
+
+			await command.handleRepost(interaction as never)
+
+			expectSingleV2Reply(interaction)
+			expect(replyText(interaction)).toContain('Run /props enable')
+		})
+
+		it('says there is no props channel and how to fix it (409)', async () => {
+			mockRepost.mockRejectedValue(
+				new PropsRepostError('no_channel', 409),
+			)
+			const interaction = makeInteraction({ settings: {} })
+
+			await command.handleRepost(interaction as never)
+
+			const text = replyText(interaction)
+			expect(text).toContain('no props channel')
+			expect(text).toContain('/props enable')
+			expect(text).toContain('channel option')
+		})
+
+		it('says Pluto is not allowed to repost on a 403', async () => {
+			mockRepost.mockRejectedValue(new PropsRepostError('forbidden', 403))
+			const interaction = makeInteraction({ settings: {} })
+
+			await command.handleRepost(interaction as never)
+
+			expect(replyText(interaction)).toContain('not allowed to repost')
+		})
+
+		it('does not claim nothing was posted when the repost times out', async () => {
+			mockRepost.mockRejectedValue(new PropsRepostError('unconfirmed'))
+			const interaction = makeInteraction({ settings: {} })
+
+			await command.handleRepost(interaction as never)
+
+			const text = replyText(interaction)
+			expect(text).toContain('some props may have been posted')
+			expect(text).toContain('/props repost again')
+			expect(text).not.toContain('Nothing was posted')
+		})
+
+		it('ends in a reply when the call fails in an unexpected way', async () => {
+			mockRepost.mockRejectedValue(new Error('boom'))
+			const interaction = makeInteraction({ settings: {} })
+
+			await command.handleRepost(interaction as never)
+
+			expectSingleV2Reply(interaction)
+			expect(replyText(interaction)).toContain('Try again in a minute')
+		})
+
+		it('refuses a second repost for the same server while one is running', async () => {
+			const gate = deferred()
+			mockRepost.mockImplementationOnce(async () => {
+				await gate.promise
+				return repostResult
+			})
+			const first = makeInteraction({ settings: {} })
+			const second = makeInteraction({ settings: {} })
+
+			const running = command.handleRepost(first as never)
+			await flushMicrotasks()
+			await command.handleRepost(second as never)
+
+			expect(mockRepost).toHaveBeenCalledTimes(1)
+			expect(replyText(second)).toContain('already running')
+			gate.resolve()
+			await running
+			expect(replyText(first)).toContain('Props reposted')
+
+			await command.handleRepost(
+				makeInteraction({ settings: {} }) as never,
+			)
+			expect(mockRepost).toHaveBeenCalledTimes(2)
 		})
 	})
 
