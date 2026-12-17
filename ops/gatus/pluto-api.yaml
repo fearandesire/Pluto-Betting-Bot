@@ -1,6 +1,6 @@
 endpoints:
   - name: pluto-api
-    group: Sports Network
+    group: Sports Network/APIs
     url: "http://${ATLAS_TS}:2090/health"
     interval: 60s
     conditions:
