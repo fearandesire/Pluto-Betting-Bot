@@ -28,44 +28,36 @@ function formatAmericanOdds(odds: number): string {
 
 // ------------------------------------------------------------ E1 bet result DM
 
-const REFUND_COPY: Record<BetRefundReason, { title: string; reason: string }> =
-	{
-		tie: {
-			title: 'Tie Game',
-			reason: 'The match ended in a tie. Your bet has been refunded.',
-		},
-		postponed: {
-			title: 'Game Postponed',
-			reason: 'The game was postponed and not played in time, so your bet was voided and refunded.',
-		},
-		cancelled: {
-			title: 'Game Cancelled',
-			reason: 'The game was cancelled, so your bet was voided and refunded.',
-		},
-		abandoned: {
-			title: 'Game Abandoned',
-			reason: 'The game was abandoned before it finished, so your bet was voided and refunded.',
-		},
-		void: {
-			title: 'Bet Voided',
-			reason: 'Your bet was voided, so your stake has been refunded.',
-		},
-	}
+const REFUND_REASON_LINE: Partial<Record<BetRefundReason, string>> = {
+	postponed: 'The game was postponed.',
+	cancelled: 'The game was cancelled.',
+	abandoned: 'The game was abandoned.',
+}
 
-/** Refund DM for a tie or a voided game (surface E1b), in Components V2. */
+/** Refund DM for a tie or a cancelled game (surface E1b), in Components V2. */
 export function refundResultPayload(
 	betData: DisplayBetNotificationPush,
 ): V2MessagePayload {
 	const { betId, displayResult } = betData
-	const refund = REFUND_COPY[displayResult.refundReason ?? 'tie']
+	const refundReason = displayResult.refundReason ?? 'tie'
+	const isTie = refundReason === 'tie'
+	const outcome = isTie ? 'ended in a tie' : 'was cancelled'
+	const reasonLine = REFUND_REASON_LINE[refundReason]
 	const betIdLabel =
 		betId === undefined ? 'Bet ID unavailable' : `Bet ID: ${betId}`
 
 	return v2Payload({
 		accent: accent('Orange'),
 		blocks: [
-			text(`## 🔄 Bet Refunded - ${refund.title}`),
-			text(refund.reason),
+			text(`## 🔄 ${isTie ? 'Tie game' : 'Bet cancelled'}`),
+			text(
+				[
+					`Your bet on ${displayResult.team} ${outcome}: it won't count for or against you. Your ${displayResult.displayBetAmount} was returned.`,
+					reasonLine,
+				]
+					.filter(Boolean)
+					.join('\n'),
+			),
 			divider(),
 			text(
 				`**🎯 Team Selected** ${displayResult.team}\n**💵 Refunded Amount** ${displayResult.displayBetAmount}`,
@@ -232,7 +224,7 @@ export function parlayResultEmbeds(
 				})
 				.addFields({
 					name: 'ℹ️ Reason',
-					value: 'All eligible legs pushed or were voided. Your stake has been refunded.',
+					value: "Every eligible leg was cancelled or ended in a tie, so the parlay won't count for or against you. Your stake has been refunded.",
 					inline: false,
 				})
 			break

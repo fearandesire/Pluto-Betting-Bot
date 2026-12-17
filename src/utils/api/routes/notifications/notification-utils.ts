@@ -6,12 +6,25 @@ import {
 } from '../shared-payload-schemas.js'
 import {
 	BET_REFUND_REASONS,
+	type BetRefundReason,
 	type NotifyBetUsers,
 } from './notifications.interface.js'
 
 // The published 3.20.0 contract strips refund_reason, so read it on its own.
+// A reason this build does not know still means Khronos refunded the bet for
+// a non-tie reason, so it reads as a plain cancellation, never as a tie.
 const refundReasonSchema = z.object({
-	refund_reason: z.enum(BET_REFUND_REASONS).optional().catch(undefined),
+	refund_reason: z
+		.string()
+		.optional()
+		.catch(undefined)
+		.transform((reason): BetRefundReason | undefined =>
+			reason === undefined
+				? undefined
+				: (BET_REFUND_REASONS as readonly string[]).includes(reason)
+					? (reason as BetRefundReason)
+					: 'void',
+		),
 })
 
 export function validateNotifyBetUsers(

@@ -10,11 +10,11 @@
 			"components": [
 				{
 					"type": 10,
-					"content": "## 🔄 Bet Refunded - Game Postponed"
+					"content": "## 🔄 Bet cancelled"
 				},
 				{
 					"type": 10,
-					"content": "The game was postponed and not played in time, so your bet was voided and refunded."
+					"content": "Your bet on Kansas City Chiefs was cancelled: it won't count for or against you. Your $100.00 was returned.\nThe game was postponed."
 				},
 				{
 					"type": 14,

@@ -18,17 +18,19 @@ import {
 	buildMyBetsNavCustomId,
 	mybetsNavPageId,
 } from '../../../../lib/interfaces/interaction-handlers/interaction-handlers.interface.js'
-import {
-	BET_REFUND_REASONS,
-	type BetRefundReason,
-} from '../../routes/notifications/notifications.interface.js'
 import type { UserParlay } from '../parlays/ParlayApiWrapper.js'
 import type { BetsByDate, HistoryPage } from './mybets-pagination.service.js'
 
 // The published 3.20.x betslip contract has no refund_reason, so read it alone.
 const REFUND_REASON = z.object({
-	refund_reason: z.enum(BET_REFUND_REASONS).nullish(),
+	refund_reason: z.string().nullish(),
 })
+
+const REFUND_REASON_SUFFIX: Record<string, string> = {
+	postponed: ' · game postponed',
+	cancelled: ' · game cancelled',
+	abandoned: ' · game abandoned',
+}
 
 export interface MyBetsDisplayData {
 	userId: string
@@ -83,30 +85,28 @@ export class MyBetsFormatterService {
 	}
 
 	/**
-	 * The result line for a refunded bet. A tied game is still a push; a voided
-	 * one names why. Null for every other result, so a stray reason on a won or
-	 * lost bet cannot rewrite it.
+	 * The result line for a refunded bet. Only an explicit tie reads as a tie:
+	 * bets refunded before Khronos recorded a reason include postponed and
+	 * cancelled games, so a missing reason stays neutral. Null for every other
+	 * result, so a stray reason on a won or lost bet cannot rewrite it.
 	 */
 	private refundedResultText(
 		bet: PlacedBetslip,
 		amount: string,
-	): string | null {
+	): { emoji: string; text: string } | null {
 		if (bet.betresult !== PlacedBetslipBetresultEnum.Push) return null
 		const parsed = REFUND_REASON.safeParse(bet)
-		const reason: BetRefundReason | null = parsed.success
-			? (parsed.data.refund_reason ?? null)
-			: null
-		switch (reason) {
-			case 'postponed':
-				return `Game postponed, bet voided (refunded \`${amount}\`)`
-			case 'cancelled':
-				return `Game cancelled, bet voided (refunded \`${amount}\`)`
-			case 'abandoned':
-				return `Game abandoned, bet voided (refunded \`${amount}\`)`
-			case 'void':
-				return `Bet voided (refunded \`${amount}\`)`
-			default:
-				return null
+		const reason = parsed.success ? parsed.data.refund_reason : undefined
+		if (reason == null) {
+			return { emoji: '🔄', text: `Refunded \`${amount}\`` }
+		}
+		if (reason === 'tie') {
+			return { emoji: '🔄', text: `Tie: refunded \`${amount}\`` }
+		}
+		const suffix = REFUND_REASON_SUFFIX[reason] ?? ''
+		return {
+			emoji: '➖',
+			text: `Cancelled: refunded \`${amount}\`${suffix}`,
 		}
 	}
 
@@ -155,7 +155,10 @@ export class MyBetsFormatterService {
 			parlay.actual_payout === null
 				? 'N/A'
 				: `$${Number(parlay.actual_payout).toFixed(2)}`
-		const status = parlay.status.replace('_', ' ')
+		const status =
+			parlay.status === 'push_refunded'
+				? 'refunded'
+				: parlay.status.replace('_', ' ')
 		return `**${parlay.status === 'won' ? '✅' : parlay.status === 'lost' ? '❌' : '➖'} ${parlay.leg_count}-leg Parlay — ${status}**\nStake: \`$${Number(parlay.stake).toFixed(2)}\` • Actual payout: \`${payout}\`\n${this.formatParlayLegs(parlay)}`
 	}
 
@@ -184,8 +187,7 @@ export class MyBetsFormatterService {
 		const team = this.formatTeamName(bet.team ?? 'Unknown', guild)
 		const amount = this.formatMoney(bet.amount)
 		const refunded = this.refundedResultText(bet, amount)
-		const emoji =
-			refunded !== null ? '➖' : this.getBetResultEmoji(bet.betresult)
+		const emoji = refunded?.emoji ?? this.getBetResultEmoji(bet.betresult)
 		const payout = this.formatMoney(bet.payout)
 		const profit = this.formatMoney(bet.profit)
 		const date = this.formatDate(bet.dateofbet)
@@ -199,7 +201,7 @@ export class MyBetsFormatterService {
 				resultText = `Lost \`${amount}\``
 				break
 			case PlacedBetslipBetresultEnum.Push:
-				resultText = refunded ?? `Push (refunded \`${amount}\`)`
+				resultText = refunded?.text ?? ''
 				break
 			default:
 				resultText = 'Pending'
