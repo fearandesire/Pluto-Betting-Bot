@@ -20,11 +20,12 @@ interface DevGuardEnv {
 	KH_API_URL: string
 	R_HOST: string
 	API_URL: string
+	BETTING_OPS_WEBHOOK_URL?: string
 }
 
 /** The application ID a bot token belongs to, read from its first segment. */
 export function applicationIdFromToken(token: string): string | null {
-	const [head] = token.split('.')
+	const [head] = token.replace(/^(bot|bearer)\s+/i, '').split('.')
 	if (!head) return null
 	const id = Buffer.from(head, 'base64').toString('utf8')
 	return /^\d{17,20}$/.test(id) ? id : null
@@ -74,6 +75,12 @@ export function devIdentityViolations(
 	}
 	if (!isLocalHost(env.R_HOST)) {
 		violations.push('R_HOST is not a local address')
+	}
+	if (env.BETTING_OPS_WEBHOOK_URL) {
+		const host = hostOf(env.BETTING_OPS_WEBHOOK_URL)
+		if (!host || !isLocalHost(host)) {
+			violations.push('BETTING_OPS_WEBHOOK_URL is not a local address')
+		}
 	}
 	return violations
 }

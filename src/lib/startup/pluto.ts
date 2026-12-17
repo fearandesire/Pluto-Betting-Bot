@@ -89,7 +89,8 @@ export async function initializeSystemStartupServices(
 
 /**
  * A development bot runs only inside the development guild. Finding it in any
- * other guild, at login or later, stops the process before it serves there.
+ * other guild, when the gateway reports ready or on a later guild join, stops
+ * the process before it handles that guild's interactions.
  */
 function guardDevGuilds(
 	client: StartupClient,
