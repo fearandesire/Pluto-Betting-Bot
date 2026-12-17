@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.27.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.26.1...v4.27.0) (2026-12-17)
+
+
+### Features
+
+* **props:** name the player on a did-not-play cancellation ([#878](https://github.com/fearandesire/Pluto-Betting-Bot/issues/878)) ([15d2cea](https://github.com/fearandesire/Pluto-Betting-Bot/commit/15d2cea18cb214a019b7096bcf1be54087ff6ed7))
+
+
+### Bug Fixes
+
+* **khronos:** bump @pluto-khronos/* to 3.29.0 ([826436b](https://github.com/fearandesire/Pluto-Betting-Bot/commit/826436be2d9b835ecc93201fd71a4169ddc300c9))
+
 ## [4.26.1](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.26.0...v4.26.1) (2026-12-17)
 
 
