@@ -34,6 +34,8 @@ To start the bot itself, you need your own Discord application. With `USE_MOCK_D
 
 Leave the other placeholders as they are, because they pass startup validation. Commands that call the backend API fail without a compatible server. Startup validation in `src/lib/startup/env.ts` refuses `USE_MOCK_DATA` and `PLUTO_SYSTEM_MODE` when `NODE_ENV=production`.
 
+The maintainers' own development bots are listed by digest in `src/lib/startup/dev-identity-guard.ts`. A listed bot refuses to start unless `KH_API_URL`, `API_URL` and `R_HOST` are local (loopback or a reserved `.invalid` name) and `NODE_ENV` is not `production`, and it stops if it finds itself in any guild but the development guild. Your own test bot is not listed, so the guard never applies to it.
+
 Never use production tokens, guilds or channels for local runs, and never post test messages in a public server.
 
 ## Code layout
