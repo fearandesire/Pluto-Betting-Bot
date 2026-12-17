@@ -12,6 +12,7 @@ import type {
 	DisplayResultWon,
 } from '../../../utils/api/routes/notifications/notifications.interface.js'
 import type { ParlayResultNotification } from '../../../utils/api/routes/shared-payload-schemas.js'
+import { combineAmericanOdds } from '../../../utils/betting/american-odds.js'
 import embedColors from '../../colorsConfig.js'
 import {
 	accent,
@@ -157,12 +158,16 @@ export function parlayResultEmbeds(
 
 	const baseEmbed = new EmbedBuilder()
 		.setTimestamp()
-		.setFooter({ text: `Pluto | Parlay ID: ${data.parlay_id}` })
+		.setFooter({ text: 'Pluto' })
 		.addFields({
 			name: '📈 Combined Odds',
 			value: combinedOdds,
 			inline: true,
 		})
+	const wonLegs = data.legs.filter((leg) => leg.result === 'won')
+	const skippedLegs = data.legs.filter(
+		(leg) => leg.result === 'push' || leg.result === 'void',
+	).length
 
 	switch (data.kind) {
 		case 'won': {
@@ -188,6 +193,22 @@ export function parlayResultEmbeds(
 						inline: true,
 					},
 				)
+			if (skippedLegs > 0 && wonLegs.length > 0) {
+				const paidOdds = formatAmericanOdds(
+					combineAmericanOdds(wonLegs.map((leg) => leg.odds_american))
+						.american,
+				)
+				baseEmbed.spliceFields(0, 1, {
+					name: '📈 Odds Paid',
+					value: paidOdds,
+					inline: true,
+				})
+				baseEmbed.addFields({
+					name: 'ℹ️ Note',
+					value: `${skippedLegs} ${skippedLegs === 1 ? 'leg was' : 'legs were'} cancelled or tied, so ${skippedLegs === 1 ? "it doesn't" : "they don't"} count for or against you. You were paid at ${paidOdds}, the odds of the legs that won.`,
+					inline: false,
+				})
+			}
 			if (
 				data.old_balance !== undefined &&
 				data.new_balance !== undefined
@@ -240,7 +261,7 @@ export function parlayResultEmbeds(
 						.setTitle('🧾 Parlay Legs (continued)')
 						.setTimestamp()
 						.setFooter({
-							text: `Pluto | Parlay ID: ${data.parlay_id}`,
+							text: 'Pluto',
 						})
 		embed.addFields(...fields)
 		return embed
@@ -353,7 +374,7 @@ export function bigWinParlayEmbed(input: BigWinParlayInput): EmbedBuilder {
 				inline: false,
 			},
 		)
-		.setFooter({ text: `Parlay ID: ${input.parlayId}` })
+		.setFooter({ text: 'Pluto' })
 		.setTimestamp()
 }
 

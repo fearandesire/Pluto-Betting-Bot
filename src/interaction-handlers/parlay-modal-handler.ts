@@ -4,6 +4,10 @@ import {
 } from '@sapphire/framework'
 import { MessageFlags, type ModalSubmitInteraction } from 'discord.js'
 import {
+	isParlayAvailableTo,
+	PARLAY_UNAVAILABLE_MESSAGE,
+} from '../lib/startup/parlay-gate.js'
+import {
 	getParlayErrorMessage,
 	logParlayBuilderError,
 	type ParlayBuilderIdentity,
@@ -44,6 +48,12 @@ export class ParlayModalHandler extends InteractionHandler {
 			| ({ kind: ParlayModalKind } & ParlayBuilderIdentity)
 			| { kind: 'legacy' },
 	) {
+		if (!(await isParlayAvailableTo(interaction.user.id))) {
+			return interaction.reply({
+				content: PARLAY_UNAVAILABLE_MESSAGE,
+				flags: MessageFlags.Ephemeral,
+			})
+		}
 		if (payload.kind === 'legacy') {
 			return interaction.reply({
 				content: STALE_PARLAY_BUILDER_MESSAGE,

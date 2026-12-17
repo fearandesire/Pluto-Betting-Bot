@@ -36,6 +36,8 @@ const baseEnv: ParsedStartupEnv = {
 	PROFILE_ENABLED: false,
 	PROFILE_VIEWS_ENABLED: false,
 	STATS_PROPS_ENABLED: false,
+	PARLAY_ENABLED: false,
+	PARLAY_BETA_USER_IDS: '',
 	RECAP_GUILD_IDS: '',
 	RECAP_NBA_ENABLED: false,
 	PERIOD_WINNERS_ENABLED: false,

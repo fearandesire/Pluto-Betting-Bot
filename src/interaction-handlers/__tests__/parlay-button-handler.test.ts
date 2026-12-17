@@ -24,6 +24,12 @@ const { builderService, matchCache, parlayAnnouncement, parlayApi } =
 		matchCache: { getMatches: vi.fn(), getMatch: vi.fn() },
 	}))
 
+const gate = vi.hoisted(() => ({ allowed: vi.fn() }))
+vi.mock('../../lib/startup/parlay-gate.js', () => ({
+	isParlayAvailableTo: gate.allowed,
+	PARLAY_UNAVAILABLE_MESSAGE: "Parlays aren't available yet.",
+}))
+
 vi.mock('../../utils/logging/WinstonLogger.js', () => ({
 	logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }))
@@ -93,8 +99,28 @@ const { STALE_PARLAY_BUILDER_MESSAGE } = await import(
 const { ParlayButtonHandler } = await import('../parlay-button-handler.js')
 
 describe('ParlayButtonHandler', () => {
+	it('turns away a member outside the beta', async () => {
+		gate.allowed.mockResolvedValue(false)
+		const interaction = {
+			customId: 'parlay.btn.x',
+			user: { id: 'u' },
+			reply: vi.fn(),
+		}
+		const handler = new ParlayButtonHandler({} as never, {} as never)
+		const result = await handler.parse({
+			...interaction,
+			customId: 'parlay_btn_old',
+		} as never)
+		expect(result).toEqual({ kind: 'none' })
+		expect(interaction.reply).toHaveBeenCalledWith({
+			content: "Parlays aren't available yet.",
+			flags: 64,
+		})
+	})
+
 	beforeEach(() => {
 		vi.clearAllMocks()
+		gate.allowed.mockResolvedValue(true)
 		const session = {
 			sessionId: 'sessionA0001',
 			revision: 2,
@@ -172,6 +198,7 @@ describe('ParlayButtonHandler', () => {
 	it('expires legacy buttons instead of binding them to the active builder', async () => {
 		const interaction = {
 			customId: 'parlay_btn_remove:0',
+			user: { id: 'user-1' },
 			reply: vi.fn(),
 		}
 		const handler = new ParlayButtonHandler({} as never, {} as never)
