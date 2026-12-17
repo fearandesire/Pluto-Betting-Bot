@@ -90,7 +90,7 @@ Pluto powers the betting experience for some of Discord's largest sports communi
 | [**NBA Chat**](https://discord.gg/nba) | Premier destination for NBA discussion |
 | [**Fantasy Football Chat**](https://discord.gg/fantasyfootball) | The largest fantasy football community on Discord |
 
-> **Note**
+> [!NOTE]
 > The hosted version of Pluto is a private bot. It only runs in these servers.
 
 ## Architecture
