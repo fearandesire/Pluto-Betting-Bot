@@ -223,6 +223,70 @@ describe('notification builders (classic, pre-migration)', () => {
 		)
 	})
 
+	it('shows the odds actually paid when a won parlay had cancelled or tied legs (E2)', () => {
+		const [embed] = parlayResultEmbeds({
+			kind: 'won',
+			parlay_id: 'p-3',
+			user_id: 'u',
+			stake: 10,
+			combined_odds_american: 300,
+			actual_payout: 20,
+			legs: [
+				leg('Chiefs ML', 100, 'won'),
+				leg('Lions ML', 105, 'push'),
+				leg('Bills ML', -120, 'void'),
+			],
+		})
+		const json = embed.toJSON()
+		expect(json.footer?.text).toBe('Pluto')
+		const fields = json.fields ?? []
+		expect(fields[0]).toEqual({
+			name: '📈 Odds Paid',
+			value: '+100',
+			inline: true,
+		})
+		const note = fields.find((f) => f.name === 'ℹ️ Note')?.value ?? ''
+		expect(note).toContain('2 legs were cancelled or tied')
+		expect(note).not.toMatch(/void|push/i)
+	})
+
+	it('prefers the amount actually paid, and the big-win card shows counted legs', () => {
+		const [embed] = parlayResultEmbeds({
+			kind: 'won',
+			parlay_id: 'p-4',
+			user_id: 'u',
+			stake: 10,
+			combined_odds_american: 900,
+			actual_payout: 30,
+			legs: [
+				leg('A', 100, 'won'),
+				leg('B', 100, 'won'),
+				leg('C', 100, 'void'),
+			],
+		})
+		expect(embed.toJSON().fields?.[0]).toEqual({
+			name: '📈 Odds Paid',
+			value: '+200',
+			inline: true,
+		})
+		const big = bigWinParlayEmbed({
+			parlayId: 'p-4',
+			guildId: 'g',
+			userId: 'u',
+			payout: 30,
+			stake: 10,
+			combinedOddsAmerican: 900,
+			legs: 3,
+			skippedLegs: 1,
+			paidOddsAmerican: 200,
+		}).toJSON()
+		expect(big.fields?.[0].value).toBe('2 counted, 1 cancelled or tied')
+		expect(big.fields?.[1]).toMatchObject({
+			name: '📈 Odds Paid',
+			value: '+200',
+		})
+	})
+
 	it('pins the won parlay DM and splits long parlays (E2)', () => {
 		const base: ParlayResultNotification = {
 			kind: 'won',
@@ -241,7 +305,7 @@ describe('notification builders (classic, pre-migration)', () => {
 			title: '🎉 Parlay Won! 🎉',
 			color: 0x57f287,
 			timestamp: NOW,
-			footer: { text: 'Pluto | Parlay ID: p-1', icon_url: undefined },
+			footer: { text: 'Pluto', icon_url: undefined },
 			fields: [
 				{ name: '📈 Combined Odds', value: '+1245', inline: true },
 				{ name: '💰 Stake', value: '$50.00', inline: true },
@@ -289,7 +353,7 @@ describe('notification builders (classic, pre-migration)', () => {
 				{ name: '📈 Combined Odds', value: '+1245', inline: true },
 				{ name: '🏆 Payout', value: '$672.50', inline: false },
 			],
-			footer: { text: 'Parlay ID: p-1', icon_url: undefined },
+			footer: { text: 'Pluto', icon_url: undefined },
 			timestamp: NOW,
 		})
 

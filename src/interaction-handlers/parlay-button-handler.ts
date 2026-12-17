@@ -12,6 +12,10 @@ import {
 	TextInputStyle,
 } from 'discord.js'
 import {
+	isParlayAvailableTo,
+	PARLAY_UNAVAILABLE_MESSAGE,
+} from '../lib/startup/parlay-gate.js'
+import {
 	buildParlayModalId,
 	getParlayErrorMessage,
 	logParlayBuilderError,
@@ -46,6 +50,16 @@ export class ParlayButtonHandler extends InteractionHandler {
 
 	public override async parse(interaction: ButtonInteraction) {
 		const control = parseParlayButtonId(interaction.customId)
+		if (
+			(control || interaction.customId.startsWith('parlay_btn_')) &&
+			!(await isParlayAvailableTo(interaction.user.id))
+		) {
+			await interaction.reply({
+				content: PARLAY_UNAVAILABLE_MESSAGE,
+				flags: MessageFlags.Ephemeral,
+			})
+			return this.none()
+		}
 		if (!control) {
 			if (interaction.customId.startsWith('parlay_btn_')) {
 				await interaction.reply({
@@ -416,7 +430,7 @@ export class ParlayButtonHandler extends InteractionHandler {
 		}
 		return interaction.editReply(
 			this.builderService.renderMessage(
-				`## ✅ Parlay placed\n**${placed.leg_count} legs** • **$${Number(placed.stake).toFixed(2)}** at **${placed.combined_odds_american > 0 ? '+' : ''}${placed.combined_odds_american}**\nPotential payout: **$${Number(placed.potential_payout).toFixed(2)}**\nParlay ID: \`${placed.id}\``,
+				`## ✅ Parlay placed\n**${placed.leg_count} legs** • **$${Number(placed.stake).toFixed(2)}** at **${placed.combined_odds_american > 0 ? '+' : ''}${placed.combined_odds_american}**\nPotential payout: **$${Number(placed.potential_payout).toFixed(2)}**`,
 				0x57f287,
 			),
 		)

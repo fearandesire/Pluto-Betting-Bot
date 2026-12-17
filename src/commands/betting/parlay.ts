@@ -1,6 +1,10 @@
 import { ApplyOptions } from '@sapphire/decorators'
 import { Command } from '@sapphire/framework'
 import { InteractionContextType, MessageFlags } from 'discord.js'
+import {
+	isParlayAvailableTo,
+	PARLAY_UNAVAILABLE_MESSAGE,
+} from '../../lib/startup/parlay-gate.js'
 import { ParlayBuilderService } from '../../services/ParlayBuilderService.js'
 import { ErrorEmbeds } from '../../utils/common/errors/global.js'
 
@@ -27,6 +31,11 @@ export class UserCommand extends Command {
 		interaction: Command.ChatInputCommandInteraction,
 	) {
 		await interaction.deferReply({ flags: MessageFlags.Ephemeral })
+		if (!(await isParlayAvailableTo(interaction.user.id))) {
+			return interaction.editReply({
+				content: PARLAY_UNAVAILABLE_MESSAGE,
+			})
+		}
 		try {
 			const service = this.getService()
 			const session = await service.start(

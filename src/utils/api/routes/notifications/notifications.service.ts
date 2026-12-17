@@ -9,6 +9,7 @@ import {
 } from 'discord.js'
 import {
 	betResultEmbed,
+	effectiveParlayPayout,
 	parlayResultEmbeds,
 	refundResultPayload,
 } from '../../../../lib/discord/builders/notifications.js'
@@ -842,6 +843,7 @@ export default class NotificationService {
 		const payout = data.actual_payout ?? data.payout
 		if (payout === undefined) return
 
+		const skipped = effectiveParlayPayout(data)
 		const input: BigWinParlayInput = {
 			parlayId: data.parlay_id,
 			guildId: data.guild_id,
@@ -850,6 +852,8 @@ export default class NotificationService {
 			stake: data.stake,
 			combinedOddsAmerican: data.combined_odds_american,
 			legs: data.legs.length,
+			skippedLegs: skipped.skippedLegs,
+			paidOddsAmerican: skipped.paidOddsAmerican,
 		}
 		const service = await this.getBigWinAnnouncementService()
 		await service.announceParlayWin(input)

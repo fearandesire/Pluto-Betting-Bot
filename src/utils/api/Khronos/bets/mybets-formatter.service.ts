@@ -157,7 +157,7 @@ export class MyBetsFormatterService {
 				: `$${Number(parlay.actual_payout).toFixed(2)}`
 		const status =
 			parlay.status === 'push_refunded'
-				? 'refunded'
+				? "cancelled: it won't count for or against you"
 				: parlay.status.replace('_', ' ')
 		return `**${parlay.status === 'won' ? '✅' : parlay.status === 'lost' ? '❌' : '➖'} ${parlay.leg_count}-leg Parlay — ${status}**\nStake: \`$${Number(parlay.stake).toFixed(2)}\` • Actual payout: \`${payout}\`\n${this.formatParlayLegs(parlay)}`
 	}

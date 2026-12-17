@@ -63,6 +63,9 @@ Read directly from `process.env`:
 | `PROFILE_ENABLED` (**flag**) | off | Registers `/profile` and `/achievements` and lists them in help. | Neither command is registered. | The Khronos achievements API. `.env.example` says to leave it off until that API is deployed. |
 | `PROFILE_VIEWS_ENABLED` (**flag**) | off | `/profile` shows the Components V2 Headline and Trophy Shelf views instead of the profile image. | `/profile` shows the image card. | `PROFILE_ENABLED`. |
 | `STATS_PROPS_ENABLED` (**flag**) | off | Registers `/stats props`, a user's prop prediction hit rate with an optional sport filter. | The subcommand is not registered, and a stale registration answers "Prop stats are not available yet." | Khronos `GET /stats/props/:userId`. `.env.example` says to leave it off until that endpoint is deployed. |
+| `PARLAY_ENABLED` (**flag**) | off | `/parlay` and its buttons and modals work for every member. | Only the bot owner (`APP_OWNER_ID`), users in `PARLAY_BETA_USER_IDS` and users on the stored `/parlay-beta` list can use them. Everyone else sees "Parlays aren't available yet." The command stays registered so those users can reach it. | Khronos parlay endpoints. |
+| `PARLAY_BETA_USER_IDS` | empty | Comma-separated Discord user IDs (whitespace ignored) who can use `/parlay` while `PARLAY_ENABLED` is off. A seed: changing it needs a restart. | Empty means no seeded users. | `PARLAY_ENABLED`. `/mybets` keeps showing and cancelling existing parlays for everyone, because it is read-and-cancel only. |
+
 | `BIG_WIN_ANNOUNCEMENTS_ENABLED` | on | Wins with a payout at or above `ANNOUNCE_PAYOUT_THRESHOLD` are announced in the guild's betting channel, at most `ANNOUNCE_MAX_PER_HOUR` per guild in a one-hour window that starts at the first announcement and is shared by replicas using the same Redis. | No announcements. Only `false` turns it off. | Redis. |
 | `RECAP_ENABLED` | on | Starts the weekly recap scheduler. It does not affect period winners or leaderboard posts. | No scheduled weekly recap. Only `false` turns it off. | Khronos recap API. See [Recaps and leaderboard posts](features/recaps-and-leaderboards.md). |
 | `RECAP_NBA_ENABLED` (**flag**) | off | Adds NBA to period-winner posts and to the weekly recap when it falls back to environment targets. A Khronos recap settings row's own NBA setting overrides it for that guild. | NFL only on those paths. | `RECAP_ENABLED` or `PERIOD_WINNERS_ENABLED`. |
@@ -70,6 +73,14 @@ Read directly from `process.env`:
 | `PLUTO_OTEL_ENABLED` | off | See Observability. | No tracing. | An OTLP endpoint. |
 | `USE_MOCK_DATA` (**flag**, use `true`) | off | Local development mode: in-memory cache, no Redis-backed startup services unless system mode is also on, no recap or period-winner schedulers, and `PATREON_API_URL` becomes optional. | Normal operation. | `MOCK_GUILD_BETTING_CHAN_ID` and `DEV_GUILD_GAMES_CATEGORY_ID`. Refused when `NODE_ENV=production`. |
 | `PLUTO_SYSTEM_MODE` and `PLUTO_SYSTEM_ALLOW` (**flags**) | off | Hermetic system-test boot: `TOKEN` becomes optional, Pluto skips the Discord gateway login, and deliveries go to a fake Discord dispatcher. Redis-backed startup services still run, even with `USE_MOCK_DATA` on. | Normal boot. | Both must be on together, and `NODE_ENV` must not be `production`. |
+
+### `/parlay-beta` (owner only)
+
+The bot owner manages the beta list from Discord with `/parlay-beta add user:<member>`, `/parlay-beta remove user:<member>` and `/parlay-beta list`. Replies are private. The list is a Redis set, so it survives restarts and needs no deploy. `remove` does not revoke access that comes from `PARLAY_BETA_USER_IDS`; it says so when that applies.
+
+### Parlay result messages
+
+A won parlay that had cancelled or tied legs shows "Odds Paid" (the odds actually paid), and a note naming how many legs didn't count for or against the member. The big-win announcement shows the same. Result messages and the "Parlay placed" reply no longer carry the raw parlay ID. In `/mybets` history a fully cancelled parlay reads "cancelled: it won't count for or against you".
 
 ## Feature settings
 

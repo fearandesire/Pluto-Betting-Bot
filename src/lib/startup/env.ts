@@ -69,6 +69,8 @@ const envSchema = z
 		PERIOD_WINNERS_WEEKLY_CRON: z.string().default('30 9 * * 1'),
 		PERIOD_WINNERS_MONTHLY_CRON: z.string().default('30 9 1 * *'),
 		STATS_PROPS_ENABLED: z.boolean().default(false),
+		PARLAY_ENABLED: z.boolean().default(false),
+		PARLAY_BETA_USER_IDS: z.string().default(''),
 		PLUTO_SYSTEM_MODE: z.boolean().default(false),
 		PLUTO_SYSTEM_ALLOW: z.boolean().default(false),
 		// Optional. Unset disables betting ops alerts. The value is never logged.
@@ -203,6 +205,8 @@ export function parseStartupEnv(
 		PERIOD_WINNERS_WEEKLY_CRON: source.PERIOD_WINNERS_WEEKLY_CRON,
 		PERIOD_WINNERS_MONTHLY_CRON: source.PERIOD_WINNERS_MONTHLY_CRON,
 		STATS_PROPS_ENABLED: envFlag(source.STATS_PROPS_ENABLED),
+		PARLAY_ENABLED: envFlag(source.PARLAY_ENABLED),
+		PARLAY_BETA_USER_IDS: source.PARLAY_BETA_USER_IDS || '',
 		BETTING_OPS_WEBHOOK_URL: source.BETTING_OPS_WEBHOOK_URL,
 		PLUTO_SYSTEM_MODE: envFlag(source.PLUTO_SYSTEM_MODE),
 		PLUTO_SYSTEM_ALLOW: envFlag(source.PLUTO_SYSTEM_ALLOW),
@@ -261,6 +265,7 @@ if (shouldLogDebug) {
 		PERIOD_WINNERS_WEEKLY_CRON: env.PERIOD_WINNERS_WEEKLY_CRON,
 		PERIOD_WINNERS_MONTHLY_CRON: env.PERIOD_WINNERS_MONTHLY_CRON,
 		STATS_PROPS_ENABLED: env.STATS_PROPS_ENABLED,
+		PARLAY_ENABLED: env.PARLAY_ENABLED,
 		// Redacted sensitive fields
 		TOKEN: '[REDACTED]',
 		KH_API_TOKEN: '[REDACTED]',

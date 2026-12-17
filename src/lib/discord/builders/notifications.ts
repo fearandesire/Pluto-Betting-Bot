@@ -12,6 +12,10 @@ import type {
 	DisplayResultWon,
 } from '../../../utils/api/routes/notifications/notifications.interface.js'
 import type { ParlayResultNotification } from '../../../utils/api/routes/shared-payload-schemas.js'
+import {
+	combineAmericanOdds,
+	decimalToAmerican,
+} from '../../../utils/betting/american-odds.js'
 import embedColors from '../../colorsConfig.js'
 import {
 	accent,
@@ -21,6 +25,48 @@ import {
 	type V2MessagePayload,
 	v2Payload,
 } from '../v2/kit.js'
+
+/**
+ * Legs that were cancelled or tied don't count, so a won parlay is paid at
+ * the odds of the legs that did. Prefers the amount actually paid, then the
+ * won legs' odds, and returns undefined when neither can be worked out.
+ */
+export function effectiveParlayPayout(data: ParlayResultNotification): {
+	skippedLegs: number
+	countedLegs: number
+	paidOddsAmerican?: number
+} {
+	const skippedLegs = data.legs.filter(
+		(leg) => leg.result === 'push' || leg.result === 'void',
+	).length
+	const countedLegs = data.legs.length - skippedLegs
+	if (data.kind !== 'won' || skippedLegs === 0) {
+		return { skippedLegs, countedLegs }
+	}
+	const paid = data.actual_payout ?? data.payout
+	try {
+		if (paid !== undefined && data.stake > 0 && paid > data.stake) {
+			return {
+				skippedLegs,
+				countedLegs,
+				paidOddsAmerican: decimalToAmerican(paid / data.stake),
+			}
+		}
+		const won = data.legs.filter((leg) => leg.result === 'won')
+		if (won.length > 0) {
+			return {
+				skippedLegs,
+				countedLegs,
+				paidOddsAmerican: combineAmericanOdds(
+					won.map((leg) => leg.odds_american),
+				).american,
+			}
+		}
+	} catch {
+		// Fall through to the combined odds.
+	}
+	return { skippedLegs, countedLegs }
+}
 
 function formatAmericanOdds(odds: number): string {
 	return odds > 0 ? `+${odds}` : `${odds}`
@@ -157,12 +203,13 @@ export function parlayResultEmbeds(
 
 	const baseEmbed = new EmbedBuilder()
 		.setTimestamp()
-		.setFooter({ text: `Pluto | Parlay ID: ${data.parlay_id}` })
+		.setFooter({ text: 'Pluto' })
 		.addFields({
 			name: '📈 Combined Odds',
 			value: combinedOdds,
 			inline: true,
 		})
+	const skipped = effectiveParlayPayout(data)
 
 	switch (data.kind) {
 		case 'won': {
@@ -188,6 +235,19 @@ export function parlayResultEmbeds(
 						inline: true,
 					},
 				)
+			if (skipped.paidOddsAmerican !== undefined) {
+				const paidOdds = formatAmericanOdds(skipped.paidOddsAmerican)
+				baseEmbed.spliceFields(0, 1, {
+					name: '📈 Odds Paid',
+					value: paidOdds,
+					inline: true,
+				})
+				baseEmbed.addFields({
+					name: 'ℹ️ Note',
+					value: `${skipped.skippedLegs} ${skipped.skippedLegs === 1 ? 'leg was' : 'legs were'} cancelled or tied, so ${skipped.skippedLegs === 1 ? "it doesn't" : "they don't"} count for or against you. You were paid at ${paidOdds}.`,
+					inline: false,
+				})
+			}
 			if (
 				data.old_balance !== undefined &&
 				data.new_balance !== undefined
@@ -240,7 +300,7 @@ export function parlayResultEmbeds(
 						.setTitle('🧾 Parlay Legs (continued)')
 						.setTimestamp()
 						.setFooter({
-							text: `Pluto | Parlay ID: ${data.parlay_id}`,
+							text: 'Pluto',
 						})
 		embed.addFields(...fields)
 		return embed
@@ -339,21 +399,29 @@ export function bigWinParlayEmbed(input: BigWinParlayInput): EmbedBuilder {
 		.addFields(
 			{
 				name: '🧾 Legs',
-				value: String(input.legs),
+				value: input.skippedLegs
+					? `${input.legs - input.skippedLegs} counted, ${input.skippedLegs} cancelled or tied`
+					: String(input.legs),
 				inline: true,
 			},
-			{
-				name: '📈 Combined Odds',
-				value: formatAmericanOdds(input.combinedOddsAmerican),
-				inline: true,
-			},
+			input.paidOddsAmerican !== undefined
+				? {
+						name: '📈 Odds Paid',
+						value: formatAmericanOdds(input.paidOddsAmerican),
+						inline: true,
+					}
+				: {
+						name: '📈 Combined Odds',
+						value: formatAmericanOdds(input.combinedOddsAmerican),
+						inline: true,
+					},
 			{
 				name: '🏆 Payout',
 				value: MoneyFormatter.toUSD(input.payout),
 				inline: false,
 			},
 		)
-		.setFooter({ text: `Parlay ID: ${input.parlayId}` })
+		.setFooter({ text: 'Pluto' })
 		.setTimestamp()
 }
 

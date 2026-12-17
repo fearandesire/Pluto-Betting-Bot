@@ -10,6 +10,12 @@ const { builderService, matchCache } = vi.hoisted(() => ({
 	matchCache: { getMatch: vi.fn() },
 }))
 
+const gate = vi.hoisted(() => ({ allowed: vi.fn() }))
+vi.mock('../../lib/startup/parlay-gate.js', () => ({
+	isParlayAvailableTo: gate.allowed,
+	PARLAY_UNAVAILABLE_MESSAGE: "Parlays aren't available yet.",
+}))
+
 vi.mock('../../utils/logging/WinstonLogger.js', () => ({
 	logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }))
@@ -64,7 +70,26 @@ const { STALE_PARLAY_BUILDER_MESSAGE } = await import(
 )
 
 describe('ParlayModalHandler', () => {
-	beforeEach(() => vi.clearAllMocks())
+	beforeEach(() => {
+		vi.clearAllMocks()
+		gate.allowed.mockResolvedValue(true)
+	})
+
+	it('turns away a member outside the beta', async () => {
+		gate.allowed.mockResolvedValue(false)
+		const interaction = { user: { id: 'u' }, guildId: 'g', reply: vi.fn() }
+		const handler = new ParlayModalHandler({} as never, {} as never)
+		await handler.run(interaction as never, {
+			kind: 'stake',
+			sessionId: 'sessionA0001',
+			revision: 1,
+		})
+		expect(interaction.reply).toHaveBeenCalledWith({
+			content: "Parlays aren't available yet.",
+			flags: 64,
+		})
+		expect(builderService.setStake).not.toHaveBeenCalled()
+	})
 
 	it('parses the builder identity from a versioned modal', () => {
 		const handler = new ParlayModalHandler({} as never, {} as never)

@@ -99,7 +99,9 @@ describe('MyBetsFormatterService parlays', () => {
 			parlay({ status: 'push_refunded', actual_payout: 10 }),
 		)
 
-		expect(line).toContain('3-leg Parlay — refunded**')
+		expect(line).toContain(
+			"3-leg Parlay — cancelled: it won't count for or against you**",
+		)
 		expect(line).not.toMatch(/push/i)
 	})
 
