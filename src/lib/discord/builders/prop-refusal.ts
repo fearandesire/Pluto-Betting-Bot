@@ -1,3 +1,6 @@
+export const PROP_CLOSED_COPY =
+	"This prop is closed: the game has started, so picks are locked. Your pick wasn't placed."
+
 export const PROPS_PAUSED_COPY =
 	'Props are paused for a moment. Your pick was not placed, so try again shortly.'
 

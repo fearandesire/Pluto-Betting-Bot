@@ -15,6 +15,7 @@ import type { BoardGameMarkets } from '../api/routes/shared-payload-schemas.js'
 import redisCache from '../cache/redis-instance.js'
 import TeamInfo, { type GetTeamInfoResponse } from '../common/TeamInfo.js'
 import { logger } from '../logging/WinstonLogger.js'
+import { schedulePropBoardLock } from './PropBoardLocker.js'
 import { savePropBrowse } from './PropBrowseCache.js'
 
 /**
@@ -190,6 +191,15 @@ export class PropPostingHandler {
 						)
 
 				const postedChannelId = channelId ?? message.channelId
+				await schedulePropBoardLock(
+					{
+						guildId,
+						channelId: postedChannelId,
+						messageId: message.id,
+						outcomeUuid: prop.over.outcome_uuid,
+					},
+					prop.commence_time,
+				)
 				const references = [
 					prop.over.outcome_uuid,
 					prop.under.outcome_uuid,
@@ -297,6 +307,15 @@ export class PropPostingHandler {
 			},
 			guildId,
 		)
+		await schedulePropBoardLock(
+			{
+				guildId,
+				channelId,
+				messageId: message.id,
+				outcomeUuid: first.over.outcome_uuid,
+			},
+			first.commence_time,
+		)
 		return [
 			...props.flatMap((prop) => [
 				prop.over.outcome_uuid,
@@ -336,6 +355,15 @@ export class PropPostingHandler {
 				enforceNonce: true,
 			},
 			guildId,
+		)
+		await schedulePropBoardLock(
+			{
+				guildId,
+				channelId,
+				messageId: message.id,
+				outcomeUuid: prop.over.outcome_uuid,
+			},
+			prop.commence_time,
 		)
 		return [prop.over.outcome_uuid, prop.under.outcome_uuid].map(
 			(outcome_uuid) => ({

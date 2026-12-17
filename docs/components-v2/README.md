@@ -51,12 +51,15 @@ The parlay builder predates the kit. It builds its container by hand and does no
 
 ### Prop boards
 
-A board is one game's props in one message: a compact heading with the matchup and tip time, then each pair's text and its own Over/Under row. A prop row shows the player, an injury tag (`Q` or `O`) when the payload carries one, the line and the stat, with no prices; game lines keep theirs. When the payload carries an ESPN athlete id, the row is a section with the player's headshot as its thumbnail, otherwise plain text. Winner buttons carry the team's nickname and its custom emoji, or 🏆 when the emoji is missing or malformed. The settled row's tally uses the server's `tally_noun`, falling back to "players". Rows are interleaved with their text, so `v2Payload()` took a `V2Item[]` that accepts an `ActionRowBuilder` between blocks. The board and its settlement edit are new surfaces C1b and C2b:
+A board is one game's props in one message: a compact heading with the matchup (team names in bold) and the start as `@ <time>`, then each pair's text and its own Over/Under row. A prop row shows the player, an injury tag (`Q` or `O`) when the payload carries one, the line and the stat, with no prices; game lines keep theirs. When the payload carries an ESPN athlete id, the row is a section with the player's headshot as its thumbnail, otherwise plain text. Winner buttons carry the team's nickname and its custom emoji, or 🏆 when the emoji is missing or malformed. The settled row's tally uses the server's `tally_noun`, falling back to "players". Rows are interleaved with their text, so `v2Payload()` took a `V2Item[]` that accepts an `ActionRowBuilder` between blocks. The board and its settlement edit are new surfaces C1b and C2b:
 
 | Surface | Builder | Edit |
 | --- | --- | --- |
 | C1b, prop board | `propBoardPayload()` in `src/lib/discord/builders/prop-board.ts` | never edited as a whole |
 | C2b, settled row | `settleV2BoardComponents()` in `src/lib/discord/v2/prop-settlement.ts` | rewrites only the graded pair's text and disables only its row |
+| C1c, locked board | `lockPropBoardComponents()` in `src/lib/discord/v2/prop-lock.ts` | disables every pick button and swaps the footer to "Picks are closed" once the game has started |
+
+When a board is posted, `schedulePropBoardLock()` records its message and the game's start in Redis. `PropBoardLocker` (`src/utils/props/PropBoardLocker.ts`) sweeps that schedule every 30 seconds from `src/utils/cron/index.ts`, re-reads the game's start from Khronos, and edits the posted message in place. A moved game postpones its lock; a deleted message or missing permission drops the board without a retry; other Discord failures retry each minute for six hours. A pick tapped after the start never reaches the API: the handler checks the recorded start and answers privately that the prop is closed. The Browse more button stays live.
 
 When the payload carries `boards`, the delivery queue posts one board per entry and guild, records a receipt for every pair on the shared message, and caches the whole post's list for the board's **Browse more** button. Without `boards`, Pluto keeps posting one pair per message. Every settlement edit holds a per-message Redis lock, because two graded pairs on one board fetch the same message and the second write would otherwise erase the first row's result.
 

@@ -70,7 +70,7 @@ describe('propBoardPayload', () => {
 			10, 10, 1, 10, 1, 10,
 		])
 		expect(container.components[0].content).toMatch(
-			/^## 🎯 Accuracy Challenge\n🏈 BUF vs\. KC · Tip <t:\d+:f>$/,
+			/^## 🎯 Accuracy Challenge\n🏈 \*\*BUF\*\* vs\. \*\*KC\*\* · @ <t:\d+:t>$/,
 		)
 		expect(container.components[1].content).toBe(
 			'**Patrick Mahomes**\nO/U `274.5` Passing Yards',
@@ -176,7 +176,7 @@ describe('propBoardPayload', () => {
 		expect(container.components.filter((c) => c.type === 1)).toHaveLength(4)
 	})
 
-	it('drops the tip time instead of showing an invalid timestamp', () => {
+	it('drops the start time instead of showing an invalid timestamp', () => {
 		const payload = propBoardPayload({
 			props: [{ ...prop, commence_time: 'not-a-date' }],
 			sport: 'nfl',
@@ -186,7 +186,7 @@ describe('propBoardPayload', () => {
 			components: Array<{ content?: string }>
 		}>
 		expect(container.components[0].content).toBe(
-			'## 🎯 Accuracy Challenge\n🏈 BUF vs. KC',
+			'## 🎯 Accuracy Challenge\n🏈 **BUF** vs. **KC**',
 		)
 	})
 })
@@ -244,7 +244,7 @@ describe('board header emojis and game lines', () => {
 			},
 		})
 		expect(nodes(withEmojis)[0].content).toMatch(
-			/\n🏈 <:bills:1> BUF vs\. <:chiefs:2> KC · Tip /,
+			/\n🏈 <:bills:1> \*\*BUF\*\* vs\. <:chiefs:2> \*\*KC\*\* · @ <t:\d+:t>$/,
 		)
 		const oneEmoji = propBoardPayload({
 			props: [prop],
@@ -252,7 +252,7 @@ describe('board header emojis and game lines', () => {
 			teams: { ...teams, homeEmoji: '<:chiefs:2>' },
 		})
 		expect(nodes(oneEmoji)[0].content).toMatch(
-			/\n🏈 BUF vs\. <:chiefs:2> KC · Tip /,
+			/\n🏈 \*\*BUF\*\* vs\. <:chiefs:2> \*\*KC\*\* · @ <t:\d+:t>$/,
 		)
 	})
 

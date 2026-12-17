@@ -47,6 +47,17 @@ export interface RedisCacheClient extends AtomicCacheOperations {
 	hgetall(key: string): Promise<Record<string, string>>
 	sadd(key: string, ...members: string[]): Promise<number>
 	smembers(key: string): Promise<string[]>
+	zadd(key: string, score: number, member: string): Promise<number>
+	zrem(key: string, ...members: string[]): Promise<number>
+	/** Members scored at or below `max`, lowest score first, at most `limit`. */
+	zrangebyscore(
+		key: string,
+		min: number | '-inf',
+		max: number,
+		limitToken: 'LIMIT',
+		offset: number,
+		limit: number,
+	): Promise<string[]>
 	pipeline(): ChainableCommander
 	on(event: 'error', listener: (error: Error) => void): RedisCacheClient
 	quit(): Promise<string>
@@ -133,6 +144,7 @@ export class InMemoryRedis implements RedisCacheClient {
 	private readonly values = new Map<string, string>()
 	private readonly hashes = new Map<string, Map<string, string>>()
 	private readonly sets = new Map<string, Set<string>>()
+	private readonly zsets = new Map<string, Map<string, number>>()
 	private readonly expiresAt = new Map<string, number>()
 
 	constructor(private readonly now: Clock = Date.now) {}
@@ -172,6 +184,7 @@ export class InMemoryRedis implements RedisCacheClient {
 		const previousExpiry = this.expiresAt.get(key)
 		this.hashes.delete(key)
 		this.sets.delete(key)
+		this.zsets.delete(key)
 		this.values.set(key, value)
 		if (ttlMs !== undefined) {
 			this.expiresAt.set(key, this.now() + ttlMs)
@@ -280,6 +293,44 @@ export class InMemoryRedis implements RedisCacheClient {
 		return [...(this.sets.get(key) ?? [])]
 	}
 
+	async zadd(key: string, score: number, member: string) {
+		this.purgeExpired(key)
+		const zset = this.zsets.get(key) ?? new Map<string, number>()
+		const isNew = zset.has(member) ? 0 : 1
+		zset.set(member, score)
+		this.zsets.set(key, zset)
+		return isNew
+	}
+
+	async zrem(key: string, ...members: string[]) {
+		this.purgeExpired(key)
+		const zset = this.zsets.get(key)
+		if (!zset) return 0
+		let removed = 0
+		for (const member of members) {
+			if (zset.delete(member)) removed++
+		}
+		if (zset.size === 0) this.zsets.delete(key)
+		return removed
+	}
+
+	async zrangebyscore(
+		key: string,
+		min: number | '-inf',
+		max: number,
+		_limitToken: 'LIMIT',
+		offset: number,
+		limit: number,
+	) {
+		this.purgeExpired(key)
+		const floor = min === '-inf' ? Number.NEGATIVE_INFINITY : min
+		return [...(this.zsets.get(key) ?? [])]
+			.filter(([, score]) => score >= floor && score <= max)
+			.sort(([, left], [, right]) => left - right)
+			.slice(offset, offset + limit)
+			.map(([member]) => member)
+	}
+
 	async compareAndRemove(
 		key: string,
 		expectedValue: string,
@@ -369,7 +420,10 @@ export class InMemoryRedis implements RedisCacheClient {
 	private hasKey(key: string): boolean {
 		this.purgeExpired(key)
 		return (
-			this.values.has(key) || this.hashes.has(key) || this.sets.has(key)
+			this.values.has(key) ||
+			this.hashes.has(key) ||
+			this.sets.has(key) ||
+			this.zsets.has(key)
 		)
 	}
 
@@ -380,12 +434,21 @@ export class InMemoryRedis implements RedisCacheClient {
 		}
 	}
 
+	private hasKeyNoPurge(key: string): boolean {
+		return (
+			this.values.has(key) ||
+			this.hashes.has(key) ||
+			this.sets.has(key) ||
+			this.zsets.has(key)
+		)
+	}
+
 	private removeKey(key: string): boolean {
-		const existed =
-			this.values.has(key) || this.hashes.has(key) || this.sets.has(key)
+		const existed = this.hasKeyNoPurge(key)
 		this.values.delete(key)
 		this.hashes.delete(key)
 		this.sets.delete(key)
+		this.zsets.delete(key)
 		this.expiresAt.delete(key)
 		return existed
 	}
