@@ -24,6 +24,19 @@ const entry = (
 	...overrides,
 })
 
+const WILD_CARD_WEEK = {
+	period: 'week' as const,
+	start: new Date('2027-01-11T05:00:00.000Z'),
+	end: new Date('2027-01-18T05:00:00.000Z'),
+	pending: 0,
+}
+const JANUARY = {
+	period: 'month' as const,
+	start: new Date('2027-01-01T05:00:00.000Z'),
+	end: new Date('2027-02-01T05:00:00.000Z'),
+	pending: 0,
+}
+
 const contents = (payload: ReturnType<typeof leaderboardAutoPostPayload>) => {
 	const [container] = toJsonComponents(payload) as Array<{
 		components: Array<{ content?: string }>
@@ -32,28 +45,48 @@ const contents = (payload: ReturnType<typeof leaderboardAutoPostPayload>) => {
 }
 
 describe('leaderboardAutoPostPayload', () => {
-	it('renders a titled, ranked V2 message with mentions off', () => {
+	it('renders the closed week as final standings with mentions off', () => {
 		const payload = leaderboardAutoPostPayload(
 			[entry(1), entry(2, { correct_predictions: 5 })],
-			'week',
+			WILD_CARD_WEEK,
 		)
 
-		// container + title + rows + footer
+		// container + title + rows + counting rule + footer
 		expectV2Payload(payload, {
 			flags: MessageFlags.IsComponentsV2,
-			components: 4,
+			components: 5,
 		})
 		expect(payload.allowedMentions).toEqual({ parse: [] })
-		const [title, rows] = contents(payload)
-		expect(title).toBe('### 🏆 Weekly props leaderboard')
+		const [title, rows, rule] = contents(payload)
+		expect(title).toBe(
+			'### 🏆 Accuracy Challenge\nFinal standings, week of Jan 11 – Jan 17',
+		)
 		expect(rows.split('\n')[0]).toContain('1. <@100000000000000001>')
+		expect(rule).toBe(
+			'-# Picks count in the week their game kicked off (Eastern time), so games graded after midnight are included.',
+		)
 	})
 
-	it('labels the monthly board', () => {
-		const [title] = contents(
-			leaderboardAutoPostPayload([entry(1)], 'month'),
+	it('labels the closed month', () => {
+		const [title, , rule] = contents(
+			leaderboardAutoPostPayload([entry(1)], JANUARY),
 		)
-		expect(title).toBe('### 🏆 Monthly props leaderboard')
+		expect(title).toBe(
+			'### 🏆 Accuracy Challenge\nJanuary 2027 final standings',
+		)
+		expect(rule).toContain('Picks count in the month their game kicked off')
+	})
+
+	it('says when picks were still ungraded at the deadline', () => {
+		const lines = contents(
+			leaderboardAutoPostPayload([entry(1)], {
+				...WILD_CARD_WEEK,
+				pending: 3,
+			}),
+		)
+		expect(lines).toContain(
+			"-# 3 picks were still waiting for a result when this posted. They'll count once graded, but aren't on this post.",
+		)
 	})
 
 	it('caps a worst-case board at ten rows inside Discord limits', () => {
@@ -65,11 +98,14 @@ describe('leaderboardAutoPostPayload', () => {
 				badge_tier: 10,
 			}),
 		)
-		const payload = leaderboardAutoPostPayload(entries, 'month')
+		const payload = leaderboardAutoPostPayload(entries, {
+			...JANUARY,
+			pending: 99_999,
+		})
 
 		expectV2Payload(payload, {
 			flags: MessageFlags.IsComponentsV2,
-			components: 4,
+			components: 6,
 		})
 		expect(() => assertV2Budget(payload)).not.toThrow()
 		expect(sumTextDisplayChars(toJsonComponents(payload))).toBeLessThan(

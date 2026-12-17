@@ -134,6 +134,49 @@ describe('LeaderboardWrapper', () => {
 		)
 	})
 
+	it('asks for the closed window and keeps its readiness fields', async () => {
+		fetchApi.mockResolvedValueOnce({
+			ok: true,
+			status: 200,
+			json: async () => ({
+				entries: [],
+				total_users: 0,
+				pending_predictions: 2,
+				window_start: '2027-01-11T05:00:00.000Z',
+				window_end: '2027-01-18T05:00:00.000Z',
+			}),
+		})
+
+		await expect(
+			new LeaderboardWrapper().getLeaderboard({
+				guildId: 'guild-1',
+				period: 'week',
+				type: 'props',
+				window: 'previous',
+			}),
+		).resolves.toEqual({
+			entries: [],
+			total_users: 0,
+			pending_predictions: 2,
+			window_start: '2027-01-11T05:00:00.000Z',
+			window_end: '2027-01-18T05:00:00.000Z',
+		})
+		expect(fetchApi).toHaveBeenCalledWith(
+			'https://khronos.test/api/khronos/v1/leaderboard?guild_id=guild-1&period=week&type=props&window=previous',
+			expect.objectContaining({ method: 'GET' }),
+		)
+	})
+
+	it('rejects a malformed pending count', () => {
+		expect(() =>
+			parseLeaderboardWithStreaks({
+				entries: [],
+				total_users: 0,
+				pending_predictions: -1,
+			}),
+		).toThrow('pending_predictions')
+	})
+
 	it('surfaces non-success responses instead of returning an empty leaderboard', async () => {
 		fetchApi.mockResolvedValueOnce({ ok: false, status: 503 })
 

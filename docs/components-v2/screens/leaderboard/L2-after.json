@@ -10,7 +10,7 @@
 			"components": [
 				{
 					"type": 10,
-					"content": "### 🏆 Monthly props leaderboard"
+					"content": "### 🏆 Accuracy Challenge\nJanuary 2027 final standings"
 				},
 				{
 					"type": 10,
@@ -18,7 +18,15 @@
 				},
 				{
 					"type": 10,
-					"content": "-# Top 10 · Khronos prediction leaderboard · Pluto"
+					"content": "-# Picks count in the month their game kicked off (Eastern time), so games graded after midnight are included."
+				},
+				{
+					"type": 10,
+					"content": "-# 2 picks were still waiting for a result when this posted. They'll count once graded, but aren't on this post."
+				},
+				{
+					"type": 10,
+					"content": "-# Top 10 · Accuracy Challenge · Pluto"
 				}
 			]
 		}
