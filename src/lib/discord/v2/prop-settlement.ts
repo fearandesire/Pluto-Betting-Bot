@@ -85,6 +85,25 @@ function disableRow(nodes: ComponentJson[], outcomeUuid: string): boolean {
 	return false
 }
 
+/** True when the prop's row already shows a result line. */
+export function isPropRowSettled(
+	components: readonly ComponentJson[],
+	outcomeUuid: string,
+): boolean {
+	for (let index = 0; index < components.length; index++) {
+		const node = components[index]
+		if (isSettledRow(node, outcomeUuid)) {
+			return (precedingTextDisplay(components, index)?.content ?? '')
+				.split('\n')
+				.some((line) => line.startsWith(RESULT_PREFIX))
+		}
+		if (node.components && isPropRowSettled(node.components, outcomeUuid)) {
+			return true
+		}
+	}
+	return false
+}
+
 /**
  * Components V2 board update: rewrite only the settled pair's text block and
  * disable only its row. The heading, the other pairs and their buttons stay
