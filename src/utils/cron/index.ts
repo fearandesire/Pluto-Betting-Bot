@@ -9,7 +9,12 @@ import PropSettingsWrapper from '../api/Khronos/props/prop-settings-wrapper.js'
 import RecapWrapper from '../api/Khronos/recap/recap-wrapper.js'
 import { Cache } from '../cache/cache-manager.js'
 import { logger } from '../logging/WinstonLogger.js'
-import { LeaderboardAutoPostService } from './LeaderboardAutoPostService.js'
+import {
+	LeaderboardAutoPostService,
+	MONTHLY_LEADERBOARD_CRON,
+	PUBLISH_DEADLINE_MS,
+	WEEKLY_LEADERBOARD_CRON,
+} from './LeaderboardAutoPostService.js'
 import { PeriodWinnersCronService } from './PeriodWinnersCronService.js'
 import { RecapCronScheduler } from './RecapCronScheduler.js'
 import { RecapCronService } from './RecapCronService.js'
@@ -168,15 +173,9 @@ export async function initializePeriodWinnersCron(): Promise<
 	}
 }
 
-// Sunday evening still inside the current Eastern week.
-const WEEKLY_LEADERBOARD_CRON = '0 23 * * 0'
-// Fires on the last possible days; the service posts only on the real last
-// Eastern day so the board covers the whole month.
-const MONTHLY_LEADERBOARD_CRON = '0 23 28-31 * *'
-
 /**
- * Auto-posts the props prediction leaderboard for the current Eastern week and
- * month. Both toggles and the channel come from Khronos `guild_recap_settings`,
+ * Auto-posts the final Accuracy Challenge standings for the Eastern week and
+ * month that just closed. Both toggles and the channel come from Khronos `guild_recap_settings`,
  * read on every run so enabling, disabling or moving a post applies without a
  * restart. There is no environment-driven fallback because these posts are new.
  */
@@ -201,7 +200,12 @@ export async function initializeLeaderboardAutoPostCrons(): Promise<
 					period,
 				},
 			)
-			const scheduler = new RecapCronScheduler(service, expression)
+			const scheduler = new RecapCronScheduler(
+				service,
+				expression,
+				undefined,
+				`LEADERBOARD_${period.toUpperCase()}_CRON`,
+			)
 			scheduler.start()
 			return scheduler
 		}
@@ -220,6 +224,12 @@ export async function initializeLeaderboardAutoPostCrons(): Promise<
 		]
 		await logger.info({
 			message: 'Leaderboard autopost schedulers initialized',
+			metadata: {
+				weekly_cron: WEEKLY_LEADERBOARD_CRON,
+				monthly_cron: MONTHLY_LEADERBOARD_CRON,
+				trigger: 'closed_window_readiness',
+				publish_deadline_hours: PUBLISH_DEADLINE_MS / 3_600_000,
+			},
 		})
 		return schedulers
 	} catch (error) {

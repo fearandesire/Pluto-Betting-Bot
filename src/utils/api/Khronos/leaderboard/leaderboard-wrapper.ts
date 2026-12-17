@@ -17,10 +17,18 @@ export interface LeaderboardEntryWithStreaks {
 export interface LeaderboardResponseWithStreaks {
 	entries: LeaderboardEntryWithStreaks[]
 	total_users: number
+	/** Ungraded picks on games in the window. Absent from older Khronos builds. */
+	pending_predictions?: number
+	/** ISO bounds of a week or month window. Absent for `all` and older builds. */
+	window_start?: string
+	window_end?: string
 }
 
 export const LEADERBOARD_PERIODS = ['week', 'month', 'all'] as const
 export type LeaderboardPeriod = (typeof LEADERBOARD_PERIODS)[number]
+
+/** `previous` asks for the week or month that just closed. */
+export type LeaderboardWindowChoice = 'current' | 'previous'
 
 export const LEADERBOARD_TYPES = ['props', 'games', 'all'] as const
 export type LeaderboardType = (typeof LEADERBOARD_TYPES)[number]
@@ -29,6 +37,20 @@ export interface LeaderboardQuery {
 	guildId: string
 	period?: LeaderboardPeriod
 	type?: LeaderboardType
+	window?: LeaderboardWindowChoice
+}
+
+const readOptionalString = (
+	value: Record<string, unknown>,
+	snakeCase: string,
+	camelCase: string,
+) => {
+	const field = readField(value, snakeCase, camelCase)
+	if (field === undefined || field === null) return undefined
+	if (typeof field !== 'string' || Number.isNaN(Date.parse(field))) {
+		throw new Error(`Khronos returned an invalid leaderboard ${snakeCase}`)
+	}
+	return field
 }
 
 const readField = (
@@ -89,7 +111,33 @@ export function parseLeaderboardWithStreaks(
 		throw new Error('Khronos returned an invalid leaderboard total_users')
 	}
 
+	const pending = readField(
+		response,
+		'pending_predictions',
+		'pendingPredictions',
+	)
+	if (
+		pending !== undefined &&
+		pending !== null &&
+		(typeof pending !== 'number' ||
+			!Number.isInteger(pending) ||
+			pending < 0)
+	) {
+		throw new Error(
+			'Khronos returned an invalid leaderboard pending_predictions',
+		)
+	}
+	const windowStart = readOptionalString(
+		response,
+		'window_start',
+		'windowStart',
+	)
+	const windowEnd = readOptionalString(response, 'window_end', 'windowEnd')
+
 	return {
+		...(typeof pending === 'number' && { pending_predictions: pending }),
+		...(windowStart && { window_start: windowStart }),
+		...(windowEnd && { window_end: windowEnd }),
 		total_users: totalUsers,
 		entries: response.entries.map((entry) => {
 			if (!entry || typeof entry !== 'object') {
@@ -169,6 +217,7 @@ export default class LeaderboardWrapper {
 		const query = new URLSearchParams({ guild_id: params.guildId })
 		if (params.period) query.set('period', params.period)
 		if (params.type) query.set('type', params.type)
+		if (params.window) query.set('window', params.window)
 		const fetchApi = this.khConfig.fetchApi ?? fetch
 		const response = await fetchApi(
 			`${this.khConfig.basePath.replace(/\/$/, '')}${path}?${query.toString()}`,
