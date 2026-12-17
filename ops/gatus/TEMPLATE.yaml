@@ -1,11 +1,12 @@
 # Alerts of type custom use the house Discord format. Keep descriptions on one line with no double quotes.
 # Copy to ops/gatus/<service>.yaml in your repo.
 # group + name must be unique across all repos. Group by service when it has 2+ endpoints, else by role.
+# group must be one of: APIs, Bots, Data, Dexter, Edge, Nocturne, Ops, Thoth, Sports Network (list: allowed-groups.txt in fenix-workspace). sync.sh rejects any other group.
 # Lanes: critical = discord + ntfy, reminder 1h.
 #        normal   = discord only, reminder 0s (off).
 endpoints:
   - name: <service>-<check>            # e.g. khronos-api
-    group: <Service>                      # service name (Dexter) or role group (APIs, Bots, Data, Edge, Ops); never the host
+    group: <Service>                      # service name (Dexter) or role group; never the host
     url: "http://${ATLAS_TS}:<port><path>"   # or tcp://${ATLAS_TS}:<port>
     interval: 60s
     conditions:
