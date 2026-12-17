@@ -48,6 +48,14 @@ describe('prop cancelled because the player did not play (ISS-719)', () => {
 		])
 	})
 
+	it('drops a reason Pluto has no copy for before validation', () => {
+		const parsed = propSettledNotificationSchema.parse({
+			...base,
+			prop_void_reason: 'weather',
+		})
+		expect(parsed).not.toHaveProperty('prop_void_reason')
+	})
+
 	it.each([
 		['an older payload with no reason', {}],
 		['a reason Pluto has no copy for', { prop_void_reason: 'weather' }],

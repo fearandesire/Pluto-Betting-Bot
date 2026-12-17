@@ -326,9 +326,9 @@ export function predictionHistoryTemplate(
 function formatPredictionStatus(prediction: AllUserPredictionsDto): string {
 	switch (prediction.status) {
 		case GetAllPredictionsFilteredStatusEnum.Push:
-			return 'Push ➖'
+			return 'Cancelled ➖'
 		case GetAllPredictionsFilteredStatusEnum.Void:
-			return 'Void 🚫'
+			return 'Cancelled 🚫'
 		case GetAllPredictionsFilteredStatusEnum.Completed:
 			if (prediction.is_correct === true) return 'Correct ✅'
 			if (prediction.is_correct === false) return 'Incorrect ❌'
@@ -457,7 +457,7 @@ export function predictionStatsEmbed(args: {
 			},
 		)
 		.setFooter({
-			text: "Use /predictions leaderboard to compare your streak • voids/pushes don't break streaks.",
+			text: "Use /predictions leaderboard to compare your streak • cancelled picks don't break streaks.",
 		})
 		.setTimestamp()
 }

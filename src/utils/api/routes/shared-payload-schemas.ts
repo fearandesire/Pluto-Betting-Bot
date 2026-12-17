@@ -368,14 +368,39 @@ export const dailyPropsPayloadSchema = keepsBoardFields(
 	? sharedPayloadExports.dailyPropsPayloadSchema
 	: fallbackDailyPropsPayloadSchema.superRefine(refineBoards)
 
-export const propSettledNotificationSchema = isUsableSchema(
-	sharedPayloadExports.propSettledNotificationSchema,
+const KNOWN_PROP_VOID_REASONS: readonly string[] = ['player_did_not_play']
+
+/**
+ * Drops a cancellation reason Pluto has no copy for before validation, so a
+ * newer backend reason never fails a shared schema that lists only known ones.
+ */
+function withoutUnknownPropVoidReason(input: unknown): unknown {
+	if (typeof input !== 'object' || input === null) return input
+	const reason = (input as { prop_void_reason?: unknown }).prop_void_reason
+	if (
+		reason === undefined ||
+		KNOWN_PROP_VOID_REASONS.includes(reason as string)
+	)
+		return input
+	const { prop_void_reason: _dropped, ...rest } = input as Record<
+		string,
+		unknown
+	>
+	return rest
+}
+
+export const propSettledNotificationSchema = z.preprocess(
+	withoutUnknownPropVoidReason,
+	isUsableSchema(sharedPayloadExports.propSettledNotificationSchema)
+		? z.intersection(
+				sharedPayloadExports.propSettledNotificationSchema,
+				z.object({
+					...propCorrectionDetailsShape,
+					...propVoidReasonShape,
+				}),
+			)
+		: fallbackPropSettledNotificationSchema,
 )
-	? z.intersection(
-			sharedPayloadExports.propSettledNotificationSchema,
-			z.object({ ...propCorrectionDetailsShape, ...propVoidReasonShape }),
-		)
-	: fallbackPropSettledNotificationSchema
 
 export const parlayResultNotificationSchema = isUsableSchema(
 	sharedPayloadExports.parlayResultNotificationSchema,

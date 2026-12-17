@@ -127,8 +127,8 @@ describe('props builders (classic, pre-migration)', () => {
 	})
 
 	it.each([
-		[GetAllPredictionsFilteredStatusEnum.Push, 'Push ➖'],
-		[GetAllPredictionsFilteredStatusEnum.Void, 'Void 🚫'],
+		[GetAllPredictionsFilteredStatusEnum.Push, 'Cancelled ➖'],
+		[GetAllPredictionsFilteredStatusEnum.Void, 'Cancelled 🚫'],
 	])(
 		'renders a %s prediction as %s in history, never Pending',
 		(status, label) => {
@@ -261,7 +261,7 @@ describe('props builders (classic, pre-migration)', () => {
 			description:
 				'Server stats for Pluto Tester\n\nCurrent Streak: **4** · Best: **9**',
 			footer: {
-				text: "Use /predictions leaderboard to compare your streak • voids/pushes don't break streaks.",
+				text: "Use /predictions leaderboard to compare your streak • cancelled picks don't break streaks.",
 			},
 			timestamp: NOW,
 		})
