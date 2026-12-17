@@ -42,11 +42,11 @@ const bet = (overrides: Record<string, unknown> = {}) =>
 
 describe('mybets history line for a refunded bet', () => {
 	it.each([
-		['cancelled', 'Game cancelled, bet voided (refunded `$100.00`)'],
-		['postponed', 'Game postponed, bet voided (refunded `$100.00`)'],
-		['abandoned', 'Game abandoned, bet voided (refunded `$100.00`)'],
-		['void', 'Bet voided (refunded `$100.00`)'],
-	])('names a game voided because %s', (refund_reason, expected) => {
+		['postponed', 'Cancelled: refunded `$100.00` · game postponed'],
+		['cancelled', 'Cancelled: refunded `$100.00` · game cancelled'],
+		['abandoned', 'Cancelled: refunded `$100.00` · game abandoned'],
+		['void', 'Cancelled: refunded `$100.00`'],
+	])('says a %s refund was cancelled', (refund_reason, expected) => {
 		expect(formatter.formatHistoryBetLine(bet({ refund_reason }))).toBe(
 			`**➖ Lakers**\nWager: \`$100.00\` • ${expected}\n*<t:1795132800:d>*`,
 		)
@@ -56,21 +56,26 @@ describe('mybets history line for a refunded bet', () => {
 		['a tie', { refund_reason: 'tie' }],
 		['no recorded reason', {}],
 		['an explicit null', { refund_reason: null }],
-		['a reason this build does not know', { refund_reason: 'suspended' }],
-	])('keeps the push copy for %s', (_name, overrides) => {
-		expect(formatter.formatHistoryBetLine(bet(overrides))).toContain(
-			'Wager: `$100.00` • Push (refunded `$100.00`)',
+	])('reads %s as a tie', (_name, overrides) => {
+		expect(formatter.formatHistoryBetLine(bet(overrides))).toBe(
+			'**🔄 Lakers**\nWager: `$100.00` • Tie: refunded `$100.00`\n*<t:1795132800:d>*',
 		)
 	})
 
-	it('keeps the push emoji for a tie and uses the voided one for a void', () => {
+	it('calls a reason this build does not know cancelled, with no reason suffix', () => {
 		expect(
-			formatter.formatHistoryBetLine(bet({ refund_reason: 'tie' })),
-		).toContain('**🔄 Lakers**')
-		expect(
-			formatter.formatHistoryBetLine(bet({ refund_reason: 'cancelled' })),
-		).toContain('**➖ Lakers**')
+			formatter.formatHistoryBetLine(bet({ refund_reason: 'suspended' })),
+		).toContain('Wager: `$100.00` • Cancelled: refunded `$100.00`\n')
 	})
+
+	it.each([null, 'tie', 'postponed', 'cancelled', 'abandoned', 'void'])(
+		'never shows a bare void, voided or push for %s',
+		(refund_reason) => {
+			expect(
+				formatter.formatHistoryBetLine(bet({ refund_reason })),
+			).not.toMatch(/void|push/i)
+		},
+	)
 
 	it('never rewrites a graded bet that carries a reason', () => {
 		expect(

@@ -1,5 +1,6 @@
 import { MessageFlags } from 'discord.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BetRefundReason } from '../../../../utils/api/routes/notifications/notifications.interface.js'
 import type { ParlayResultNotification } from '../../../../utils/api/routes/shared-payload-schemas.js'
 import {
 	betResultEmbed,
@@ -112,63 +113,75 @@ describe('notification builders (classic, pre-migration)', () => {
 		})
 	})
 
+	const cancelledBody =
+		"Your bet on Buffalo Bills was cancelled: it won't count for or against you. Your $50.00 was returned."
+	const refundPayload = (refundReason?: BetRefundReason) =>
+		refundResultPayload({
+			userId: 'u',
+			betId: 7,
+			result: {
+				outcome: 'push',
+				team: 'Buffalo Bills',
+				betAmount: 50,
+				refundReason,
+			},
+			displayResult: {
+				outcome: 'push',
+				team: 'Buffalo Bills',
+				betAmount: 50,
+				refundReason,
+				displayBetAmount: '$50.00',
+			},
+		})
+
 	it.each([
-		[
-			'postponed',
-			'🔄 Bet Refunded - Game Postponed',
-			'The game was postponed and not played in time, so your bet was voided and refunded.',
-		],
-		[
-			'cancelled',
-			'🔄 Bet Refunded - Game Cancelled',
-			'The game was cancelled, so your bet was voided and refunded.',
-		],
-		[
-			'abandoned',
-			'🔄 Bet Refunded - Game Abandoned',
-			'The game was abandoned before it finished, so your bet was voided and refunded.',
-		],
-		[
-			'void',
-			'🔄 Bet Refunded - Bet Voided',
-			'Your bet was voided, so your stake has been refunded.',
-		],
-		[
-			'tie',
-			'🔄 Bet Refunded - Tie Game',
-			'The match ended in a tie. Your bet has been refunded.',
-		],
+		['postponed', `${cancelledBody}\nThe game was postponed.`],
+		['cancelled', `${cancelledBody}\nThe game was cancelled.`],
+		['abandoned', `${cancelledBody}\nThe game was abandoned.`],
+		['void', cancelledBody],
 	] as const)(
-		'names a %s refund instead of calling it a tie (E1b)',
-		(refundReason, title, reason) => {
-			const payload = refundResultPayload({
-				userId: 'u',
-				betId: 7,
-				result: {
-					outcome: 'push',
-					team: 'Buffalo Bills',
-					betAmount: 50,
-					refundReason,
-				},
-				displayResult: {
-					outcome: 'push',
-					team: 'Buffalo Bills',
-					betAmount: 50,
-					refundReason,
-					displayBetAmount: '$50.00',
-				},
-			})
+		'tells a member a %s refund was cancelled (E1b)',
+		(reason, body) => {
+			const payload = refundPayload(reason)
 			expect(payload.flags & MessageFlags.IsComponentsV2).toBeTruthy()
 			expect(textOf(payload)).toEqual([
-				`## ${title}`,
-				reason,
+				'## 🔄 Bet cancelled',
+				body,
 				'**🎯 Team Selected** Buffalo Bills\n**💵 Refunded Amount** $50.00',
 				'-# Pluto | Bet ID: 7',
 			])
 		},
 	)
 
-	it('treats a refund with no reason as a tie, as older Khronos builds only sent ties (E1b)', () => {
+	it.each([['tie' as const], [undefined]])(
+		'tells a member a refund with reason %s was a tie, as older Khronos builds only sent ties (E1b)',
+		(reason) => {
+			expect(textOf(refundPayload(reason))).toEqual([
+				'## 🔄 Tie game',
+				"Your bet on Buffalo Bills ended in a tie: it won't count for or against you. Your $50.00 was returned.",
+				'**🎯 Team Selected** Buffalo Bills\n**💵 Refunded Amount** $50.00',
+				'-# Pluto | Bet ID: 7',
+			])
+		},
+	)
+
+	it.each([
+		[undefined],
+		['tie'],
+		['postponed'],
+		['cancelled'],
+		['abandoned'],
+		['void'],
+	] as const)(
+		'never shows a bare void, voided or push for %s (E1b)',
+		(reason) => {
+			expect(textOf(refundPayload(reason)).join('\n')).not.toMatch(
+				/void|push/i,
+			)
+		},
+	)
+
+	it('labels a refund with no bet id as unavailable (E1b)', () => {
 		const texts = textOf(
 			refundResultPayload({
 				userId: 'u',
@@ -185,8 +198,29 @@ describe('notification builders (classic, pre-migration)', () => {
 				},
 			}),
 		)
-		expect(texts[0]).toBe('## 🔄 Bet Refunded - Tie Game')
 		expect(texts[3]).toBe('-# Pluto | Bet ID unavailable')
+	})
+
+	it('explains a refunded parlay without void or push wording (E2)', () => {
+		const [embed] = parlayResultEmbeds({
+			kind: 'push_refunded',
+			parlay_id: 'p-2',
+			user_id: 'u',
+			stake: 10,
+			combined_odds_american: 300,
+			actual_payout: 10,
+			refund_amount: 10,
+			legs: [
+				leg('Chiefs ML', -135, 'void'),
+				leg('Lions ML', 105, 'push'),
+			],
+		})
+		const reason = embed
+			.toJSON()
+			.fields?.find((field) => field.name === 'ℹ️ Reason')
+		expect(reason?.value).toBe(
+			"Every eligible leg was cancelled or ended in a tie, so the parlay won't count for or against you. Your stake has been refunded.",
+		)
 	})
 
 	it('pins the won parlay DM and splits long parlays (E2)', () => {

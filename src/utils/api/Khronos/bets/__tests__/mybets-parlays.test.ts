@@ -94,6 +94,15 @@ describe('MyBetsFormatterService parlays', () => {
 		expect(line).toContain('➖')
 	})
 
+	it('labels a refunded parlay without the word push', () => {
+		const line = formatter.formatHistoryParlayLine(
+			parlay({ status: 'push_refunded', actual_payout: 10 }),
+		)
+
+		expect(line).toContain('3-leg Parlay — refunded**')
+		expect(line).not.toMatch(/push/i)
+	})
+
 	it('only exposes pending parlays before the earliest leg starts', () => {
 		const pending = parlay({
 			legs: parlay().legs.map((leg) => ({
