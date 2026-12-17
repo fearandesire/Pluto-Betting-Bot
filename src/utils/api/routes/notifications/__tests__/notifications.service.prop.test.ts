@@ -43,6 +43,7 @@ vi.mock('../../../../cache/redis-instance.js', () => ({
 
 import { propBoardPayload } from '../../../../../lib/discord/builders/prop-board.js'
 import { expectV2Payload } from '../../../../../lib/discord/v2/__tests__/v2-assert.js'
+import { isPropRowSettled } from '../../../../../lib/discord/v2/prop-settlement.js'
 import { deliveryEnvelopeSchema } from '../delivery-contract.js'
 import {
 	type DeliveryDispatcher,
@@ -965,5 +966,271 @@ describe('NotificationService.processPropSettled', () => {
 				revision: 1,
 			}),
 		)
+	})
+
+	describe('on a board message that holds several props', () => {
+		const allen = {
+			...payload,
+			outcome_uuid: 'allen-over',
+			description: 'Josh Allen',
+		}
+		const mahomes = {
+			...payload,
+			outcome_uuid: 'mahomes-over',
+			description: 'Patrick Mahomes',
+		}
+
+		function twoPropBoard() {
+			const prop = (name: string, over: string, under: string) => ({
+				commence_time: '2026-10-04T20:25:00Z',
+				market_key: 'player_pass_yds',
+				description: name,
+				point: 250.5,
+				over: { outcome_uuid: over, outcome_name: 'Over', price: -115 },
+				under: {
+					outcome_uuid: under,
+					outcome_name: 'Under',
+					price: 105,
+				},
+			})
+			const board = {
+				id: 'message-1',
+				guildId: 'guild-1',
+				channelId: 'channel-1',
+				embeds: [],
+				components: propBoardPayload({
+					props: [
+						prop('Josh Allen', 'allen-over', 'allen-under'),
+						prop(
+							'Patrick Mahomes',
+							'mahomes-over',
+							'mahomes-under',
+						),
+					] as never,
+					sport: 'nfl',
+					teams: {
+						homeAbbrev: ['KC'],
+						awayAbbrev: ['BUF'],
+						homeColor: 0xe31837,
+					},
+				}).components as unknown[],
+				flags: { has: () => true },
+				edit: vi.fn(),
+			} as any
+			board.edit.mockImplementation(
+				async (options: { components: unknown[] }) => {
+					board.components = options.components
+					return board
+				},
+			)
+			return board
+		}
+
+		function useBoard(board: unknown) {
+			mocks.fetchChannel.mockResolvedValue({
+				guildId: 'guild-1',
+				isTextBased: () => true,
+				send: vi.fn().mockResolvedValue({ id: 'correction-1' }),
+				messages: { fetch: vi.fn().mockResolvedValue(board) },
+			})
+		}
+
+		function useStatefulRedis(seed: Record<string, string> = {}) {
+			const values = new Map(Object.entries(seed))
+			mocks.redisGet.mockImplementation(
+				async (key: string) => values.get(key) ?? null,
+			)
+			mocks.redisSet.mockImplementation(
+				async (key: string, value: string, ...args: unknown[]) => {
+					if (key.startsWith('props:settlement-lock:')) return 'OK'
+					if (args.includes('NX') && values.has(key)) return null
+					values.set(key, value)
+					return 'OK'
+				},
+			)
+			return values
+		}
+
+		function staleSkips() {
+			return mocks.logger.info.mock.calls.filter(
+				([entry]) =>
+					entry?.event === 'prop.settlement.stale_revision_skipped',
+			)
+		}
+
+		it('grades a sibling prop for the first time after another prop was corrected', async () => {
+			const board = twoPropBoard()
+			useBoard(board)
+			useStatefulRedis()
+			const service = new NotificationService()
+
+			await service.processPropSettled({
+				...allen,
+				correction: true,
+				supersedes_result: 'lost',
+				revision: 1,
+			})
+			await service.processPropSettled({ ...mahomes, revision: 0 })
+
+			expect(board.edit).toHaveBeenCalledTimes(2)
+			expect(isPropRowSettled(board.components, 'mahomes-over')).toBe(
+				true,
+			)
+			expect(staleSkips()).toHaveLength(0)
+		})
+
+		it('cancels a sibling prop after another prop was corrected', async () => {
+			const board = twoPropBoard()
+			useBoard(board)
+			useStatefulRedis()
+			const service = new NotificationService()
+
+			await service.processPropSettled({
+				...allen,
+				correction: true,
+				supersedes_result: 'lost',
+				revision: 1,
+			})
+			await service.processPropSettled({
+				...mahomes,
+				result: 'void',
+				winning_side_display: undefined,
+				actual_value: null,
+				revision: 0,
+			})
+
+			expect(board.edit).toHaveBeenCalledTimes(2)
+			expect(staleSkips()).toHaveLength(0)
+		})
+
+		it('still skips an older revision of the prop that was corrected', async () => {
+			const board = twoPropBoard()
+			useBoard(board)
+			useStatefulRedis()
+			const service = new NotificationService()
+
+			await service.processPropSettled({
+				...allen,
+				correction: true,
+				supersedes_result: 'lost',
+				revision: 1,
+			})
+			await service.processPropSettled({ ...allen, revision: 0 })
+
+			expect(board.edit).toHaveBeenCalledOnce()
+			expect(staleSkips()).toHaveLength(1)
+		})
+
+		it('skips a stale retry for the other side of a prop whose winner flipped', async () => {
+			const board = twoPropBoard()
+			useBoard(board)
+			useStatefulRedis()
+			const service = new NotificationService()
+
+			await service.processPropSettled({ ...allen, revision: 0 })
+			await service.processPropSettled({
+				...allen,
+				outcome_uuid: 'allen-under',
+				result: 'won',
+				winning_side_display: 'Under',
+				correction: true,
+				supersedes_result: 'lost',
+				revision: 1,
+			})
+			board.edit.mockClear()
+			await service.processPropSettled({ ...allen, revision: 0 })
+
+			expect(board.edit).not.toHaveBeenCalled()
+			expect(staleSkips()).toHaveLength(1)
+		})
+
+		it('skips a stale retry for the other side of a flipped prop that was corrected before the rollout', async () => {
+			const board = twoPropBoard()
+			useBoard(board)
+			const values = useStatefulRedis()
+			const service = new NotificationService()
+			await service.processPropSettled({
+				...allen,
+				outcome_uuid: 'allen-under',
+				correction: true,
+				supersedes_result: 'lost',
+				revision: 1,
+			})
+			board.edit.mockClear()
+			values.clear()
+			values.set(
+				'props:settlement-revision:guild-1:channel-1:message-1',
+				'1',
+			)
+
+			await service.processPropSettled({ ...allen, revision: 0 })
+
+			expect(board.edit).not.toHaveBeenCalled()
+			expect(staleSkips()).toHaveLength(1)
+		})
+
+		it('keeps a message-level revision from before the rollout from hiding an ungraded sibling', async () => {
+			const board = twoPropBoard()
+			useBoard(board)
+			useStatefulRedis({
+				'props:settlement-revision:guild-1:channel-1:message-1': '1',
+			})
+
+			await new NotificationService().processPropSettled({
+				...mahomes,
+				revision: 0,
+			})
+
+			expect(board.edit).toHaveBeenCalledOnce()
+			expect(staleSkips()).toHaveLength(0)
+		})
+
+		it('applies a sibling correction when another prop had reached a higher message-level revision before the rollout', async () => {
+			const board = twoPropBoard()
+			useBoard(board)
+			const values = useStatefulRedis()
+			const service = new NotificationService()
+			await service.processPropSettled({ ...mahomes, revision: 0 })
+			board.edit.mockClear()
+			values.clear()
+			values.set(
+				'props:settlement-revision:guild-1:channel-1:message-1',
+				'2',
+			)
+
+			await service.processPropSettled({
+				...mahomes,
+				correction: true,
+				supersedes_result: 'lost',
+				revision: 1,
+			})
+
+			expect(board.edit).toHaveBeenCalledOnce()
+			expect(staleSkips()).toHaveLength(0)
+		})
+
+		it('keeps a message-level revision from before the rollout from re-applying a settled prop', async () => {
+			const board = twoPropBoard()
+			useBoard(board)
+			const values = useStatefulRedis()
+			const service = new NotificationService()
+			await service.processPropSettled({
+				...allen,
+				correction: true,
+				supersedes_result: 'lost',
+				revision: 1,
+			})
+			board.edit.mockClear()
+			values.clear()
+			values.set(
+				'props:settlement-revision:guild-1:channel-1:message-1',
+				'1',
+			)
+
+			await service.processPropSettled({ ...allen, revision: 0 })
+
+			expect(board.edit).not.toHaveBeenCalled()
+			expect(staleSkips()).toHaveLength(1)
+		})
 	})
 })

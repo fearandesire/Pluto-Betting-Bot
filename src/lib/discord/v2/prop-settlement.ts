@@ -86,6 +86,56 @@ function disableRow(nodes: ComponentJson[], outcomeUuid: string): boolean {
 }
 
 /**
+ * Identifies the board row that holds the outcome. A row carries both sides of
+ * a prop, and Khronos reports a row's grade under whichever side won, so a
+ * flipped correction arrives under the other side's id. Keying on the row keeps
+ * both deliveries on one revision. Falls back to the outcome when no row holds it.
+ */
+export function propRowIdentity(
+	components: readonly ComponentJson[],
+	outcomeUuid: string,
+): string {
+	for (const node of components) {
+		if (isSettledRow(node, outcomeUuid)) {
+			const ids = (node.components ?? [])
+				.map((button) => button.custom_id)
+				.filter(
+					(id): id is string =>
+						typeof id === 'string' &&
+						id.startsWith(PROP_BUTTON_PREFIX),
+				)
+				.map((id) => id.slice(PROP_BUTTON_PREFIX.length))
+				.sort()
+			return ids.join('+')
+		}
+		if (node.components) {
+			const nested = propRowIdentity(node.components, outcomeUuid)
+			if (nested !== outcomeUuid) return nested
+		}
+	}
+	return outcomeUuid
+}
+
+/** True when the prop's row already shows a result line. */
+export function isPropRowSettled(
+	components: readonly ComponentJson[],
+	outcomeUuid: string,
+): boolean {
+	for (let index = 0; index < components.length; index++) {
+		const node = components[index]
+		if (isSettledRow(node, outcomeUuid)) {
+			return (precedingTextDisplay(components, index)?.content ?? '')
+				.split('\n')
+				.some((line) => line.startsWith(RESULT_PREFIX))
+		}
+		if (node.components && isPropRowSettled(node.components, outcomeUuid)) {
+			return true
+		}
+	}
+	return false
+}
+
+/**
  * Components V2 board update: rewrite only the settled pair's text block and
  * disable only its row. The heading, the other pairs and their buttons stay
  * byte-for-byte as they were.

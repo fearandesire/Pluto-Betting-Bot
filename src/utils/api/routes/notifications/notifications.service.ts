@@ -21,6 +21,8 @@ import { isV2Message } from '../../../../lib/discord/v2/edit.js'
 import { v2EditFlags } from '../../../../lib/discord/v2/kit.js'
 import {
 	disableSettledPropRow,
+	isPropRowSettled,
+	propRowIdentity,
 	settleV2BoardComponents,
 	toComponentJsonList,
 } from '../../../../lib/discord/v2/prop-settlement.js'
@@ -423,24 +425,35 @@ export default class NotificationService {
 			force: true,
 		})
 		const revision = data.revision ?? 0
-		if ((await this.readAppliedRevision(reference)) > revision) {
-			// A newer correction already owns this message and its notice. A retry
+		const components = toComponentJsonList(message.components)
+		const v2Board = isV2Message(message)
+		const rowId = propRowIdentity(components, data.outcome_uuid)
+		if (
+			(await this.readAppliedRevision(
+				reference,
+				rowId,
+				!v2Board ||
+					(data.correction !== true &&
+						isPropRowSettled(components, data.outcome_uuid)),
+			)) > revision
+		) {
+			// A newer correction already owns this prop and its notice. A retry
 			// of an older revision must not put the superseded grade back.
 			logger.info({
 				method: this.updatePropSettlementMessage.name,
 				event: 'prop.settlement.stale_revision_skipped',
 				message: 'Skipped a settlement superseded on this message',
 				outcome_uuid: data.outcome_uuid,
+				row_id: rowId,
 				revision,
 				channel_id: reference.channel_id,
 				message_id: reference.message_id,
 			})
 			return
 		}
-		const components = toComponentJsonList(message.components)
 		const tallyNoun = await this.guildTallyNoun(reference.guild_id)
 
-		if (isV2Message(message)) {
+		if (v2Board) {
 			const settled = settleV2BoardComponents(components, data, tallyNoun)
 			if (!settled.touched) {
 				throw propSettlementRowMissing(
@@ -452,7 +465,7 @@ export default class NotificationService {
 				components: settled.components as never,
 				flags: v2EditFlags(),
 			})
-			await this.recordAppliedRevision(reference, revision)
+			await this.recordAppliedRevision(reference, rowId, revision)
 			await this.announcePropCorrection(channel, message, data, tallyNoun)
 			return
 		}
@@ -477,7 +490,7 @@ export default class NotificationService {
 			embeds: updatedEmbeds,
 			components: settled.components as never,
 		})
-		await this.recordAppliedRevision(reference, revision)
+		await this.recordAppliedRevision(reference, rowId, revision)
 		await this.announcePropCorrection(channel, message, data, tallyNoun)
 	}
 
@@ -544,19 +557,35 @@ export default class NotificationService {
 	}
 
 	/**
-	 * The highest revision this message carries. A correction that arrives after
-	 * its retry window reopened must not overwrite the newer grade, and its notice
-	 * must not announce a grade the board no longer shows.
+	 * The revision this prop last applied on this message. A correction that
+	 * arrives after its retry window reopened must not overwrite the newer grade,
+	 * and its notice must not announce a grade the board no longer shows.
+	 *
+	 * A board message holds several props, so the revision is tracked per prop:
+	 * a correction on one prop never hides a first grade of its sibling. A key
+	 * written before revisions were per prop covers the whole message, and only
+	 * guards a retry of a first grade whose row already shows a result (or a
+	 * single-prop message). It never rejects a correction: the key does not say
+	 * which prop wrote it, so it cannot prove a correction is stale.
 	 */
 	private async readAppliedRevision(
 		reference: PropSettledNotification['messages'][number],
+		rowId: string,
+		messageKeyApplies: boolean,
 	): Promise<number> {
 		let raw: string | null
 		try {
 			const { default: redisCache } = await import(
 				'../../../cache/redis-instance.js'
 			)
-			raw = await redisCache.get(this.settlementRevisionKey(reference))
+			raw = await redisCache.get(
+				this.settlementRevisionKey(reference, rowId),
+			)
+			if (raw === null && messageKeyApplies) {
+				raw = await redisCache.get(
+					this.settlementRevisionKey(reference),
+				)
+			}
 		} catch (error) {
 			logger.warn({
 				method: this.readAppliedRevision.name,
@@ -573,6 +602,7 @@ export default class NotificationService {
 
 	private async recordAppliedRevision(
 		reference: PropSettledNotification['messages'][number],
+		rowId: string,
 		revision: number,
 	): Promise<void> {
 		try {
@@ -580,7 +610,7 @@ export default class NotificationService {
 				'../../../cache/redis-instance.js'
 			)
 			await redisCache.set(
-				this.settlementRevisionKey(reference),
+				this.settlementRevisionKey(reference, rowId),
 				String(revision),
 				'EX',
 				CORRECTION_NOTICE_MARKER_TTL_SECONDS,
@@ -596,12 +626,14 @@ export default class NotificationService {
 
 	private settlementRevisionKey(
 		reference: PropSettledNotification['messages'][number],
+		rowId?: string,
 	): string {
 		return [
 			'props:settlement-revision',
 			reference.guild_id,
 			reference.channel_id,
 			reference.message_id,
+			...(rowId ? [rowId] : []),
 		].join(':')
 	}
 
