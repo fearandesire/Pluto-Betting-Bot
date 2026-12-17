@@ -12,6 +12,7 @@ import NotificationRouter from '../routes/notifications/notifications.controller
 import PropsRouter from '../routes/props/props-router.js'
 import RecapRouter from '../routes/recap/recap-router.js'
 import ScheduleRouter from '../routes/schedule/schedule.js'
+import UserLookupRouter from '../routes/users/user-lookup-router.js'
 import { setupKoaApp } from './setup/koaSetup.js'
 
 const app = await setupKoaApp()
@@ -23,6 +24,7 @@ app.use(ScheduleRouter.routes()).use(ScheduleRouter.allowedMethods())
 app.use(PropsRouter.routes()).use(PropsRouter.allowedMethods())
 app.use(RecapRouter.routes()).use(RecapRouter.allowedMethods())
 app.use(ModerationRouter.routes()).use(ModerationRouter.allowedMethods())
+app.use(UserLookupRouter.routes()).use(UserLookupRouter.allowedMethods())
 
 app.listen(env.API_PORT)
 

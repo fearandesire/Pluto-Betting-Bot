@@ -20,6 +20,7 @@ This docs tree captures Pluto client architecture notes, operational guides, and
 - [Recaps and leaderboard posts](features/recaps-and-leaderboards.md)
 - [Betting ops alerts](features/betting-ops-alerts.md)
 - [Internal moderation route](internal-moderation-route.md)
+- [Internal user lookup route](internal-user-lookup-route.md)
 - [Components V2 guide](components-v2/README.md)
 
 ## CI/CD
