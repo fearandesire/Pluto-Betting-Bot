@@ -21,6 +21,7 @@ vi.mock('../users/user-lookup-service.js', async () => {
 })
 
 import { createApiKeyAuthMiddleware } from '../../koa/setup/apiKeyAuth.js'
+import { pageNotFound } from '../../requests/middleware.js'
 import UserLookupRouter from '../users/user-lookup-router.js'
 import { LookupGuildNotFoundError } from '../users/user-lookup-service.js'
 
@@ -46,8 +47,10 @@ describe('POST /internal/users/lookup', () => {
 
 	async function request(options: { body?: unknown; apiKey?: string }) {
 		const app = new Koa()
+		// Same order as setupKoaApp: pageNotFound sits before the routers.
 		app.use(createApiKeyAuthMiddleware())
 		app.use(bodyParser())
+		app.use(pageNotFound)
 		app.use(UserLookupRouter.routes())
 		server = createServer(app.callback())
 
@@ -145,6 +148,9 @@ describe('POST /internal/users/lookup', () => {
 		})
 
 		expect(response.status).toBe(404)
+		expect(response.headers.get('content-type')).toContain(
+			'application/json',
+		)
 		expect(await response.json()).toEqual({
 			error: 'guild_not_found',
 			message: 'The bot is not in this guild',
@@ -205,5 +211,9 @@ describe('POST /internal/users/lookup', () => {
 		})
 
 		expect(response.status).toBe(503)
+		expect(logger.warn).toHaveBeenCalledWith(
+			'Discord user lookup response failed validation',
+			expect.objectContaining({ event: 'user.lookup.invalid_response' }),
+		)
 	})
 })

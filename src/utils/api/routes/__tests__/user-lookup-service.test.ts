@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { client, logger } = vi.hoisted(() => ({
+const { client, logger, usersFetch } = vi.hoisted(() => ({
 	client: { ready: true, guilds: new Map<string, unknown>() },
+	usersFetch: vi.fn(),
 	logger: { info: vi.fn(), warn: vi.fn() },
 }))
 
@@ -11,6 +12,7 @@ vi.mock('@sapphire/framework', () => ({
 		client: {
 			isReady: () => client.ready,
 			guilds: { cache: client.guilds },
+			users: { fetch: usersFetch },
 		},
 	},
 }))
@@ -37,9 +39,14 @@ function user(id: string, extra: Partial<LookupUser> = {}): LookupUser {
 	}
 }
 
-function guildWith(memberIds: string[], fetchSpy = vi.fn()): LookupGuild {
+function guildWith(
+	memberIds: string[],
+	fetchSpy = vi.fn(),
+	cache = new Map<string, unknown>(),
+): LookupGuild {
 	return {
 		members: {
+			cache,
 			fetch: async (options) => {
 				fetchSpy(options)
 				const members = new Map(
@@ -47,6 +54,7 @@ function guildWith(memberIds: string[], fetchSpy = vi.fn()): LookupGuild {
 						.filter((id) => memberIds.includes(id))
 						.map((id) => [id, { user: user(id) }]),
 				)
+				for (const [id, member] of members) cache.set(id, member)
 				return members
 			},
 		},
@@ -77,11 +85,71 @@ describe('UserLookupService', () => {
 		expect(fetchMembers).toHaveBeenCalledTimes(1)
 		expect(fetchMembers.mock.calls[0]?.[0]).toMatchObject({
 			user: ids,
+			time: 8_000,
 			withPresences: false,
 		})
 		expect(fetchUser).not.toHaveBeenCalled()
 		expect(response.users.map((entry) => entry.id)).toEqual(ids)
 		expect(response.misses).toEqual([])
+	})
+
+	it('gives the member fetch less time than the whole lookup', async () => {
+		const fetchMembers = vi.fn()
+		const service = new UserLookupService({
+			getGuild: () => guildWith([idAt(1)], fetchMembers),
+			memberFetchTimeoutMs: 1_234,
+		})
+
+		await service.lookup(GUILD_ID, [idAt(1)])
+
+		expect(fetchMembers.mock.calls[0]?.[0]).toMatchObject({ time: 1_234 })
+	})
+
+	it('removes members it fetched from the guild cache and keeps ones already there', async () => {
+		const [already, fetched] = [idAt(1), idAt(2)]
+		const cache = new Map<string, unknown>([
+			[already, { user: user(already) }],
+		])
+		const service = new UserLookupService({
+			getGuild: () => guildWith([already, fetched], vi.fn(), cache),
+		})
+
+		const response = await service.lookup(GUILD_ID, [already, fetched])
+
+		expect(response.users.map((entry) => entry.id)).toEqual([
+			already,
+			fetched,
+		])
+		expect([...cache.keys()]).toEqual([already])
+	})
+
+	it('cleans up the guild cache when the member fetch fails', async () => {
+		const cache = new Map<string, unknown>()
+		const service = new UserLookupService({
+			getGuild: () => ({
+				members: {
+					cache,
+					fetch: async () => {
+						cache.set(idAt(1), {})
+						throw new Error('GuildMembersTimeout')
+					},
+				},
+			}),
+		})
+
+		await expect(
+			service.lookup(GUILD_ID, [idAt(1)]),
+		).rejects.toBeInstanceOf(UserLookupUnavailableError)
+		expect(cache.size).toBe(0)
+	})
+
+	it('forces a fresh Discord fetch for users outside the guild', async () => {
+		client.guilds.set(GUILD_ID, guildWith([]))
+		usersFetch.mockResolvedValueOnce(user(idAt(1)))
+
+		await new UserLookupService().lookup(GUILD_ID, [idAt(1)])
+
+		expect(usersFetch).toHaveBeenCalledWith(idAt(1), { force: true })
 	})
 
 	it('returns a member with only the contract fields', async () => {
@@ -220,12 +288,22 @@ describe('UserLookupService', () => {
 		await expect(
 			service.lookup(GUILD_ID, [idAt(1)]),
 		).rejects.toBeInstanceOf(UserLookupUnavailableError)
+		expect(logger.warn).toHaveBeenCalledWith('Discord user lookup failed', {
+			event: 'user.lookup.failed',
+			guildId: GUILD_ID,
+			errorName: 'Error',
+			errorCode: undefined,
+		})
+		expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(idAt(1))
 	})
 
 	it('times out a member fetch that never answers', async () => {
 		const service = new UserLookupService({
 			getGuild: () => ({
-				members: { fetch: () => new Promise(() => {}) },
+				members: {
+					cache: new Map(),
+					fetch: () => new Promise(() => {}),
+				},
 			}),
 			fetchUser: vi.fn(),
 			timeoutMs: 20,

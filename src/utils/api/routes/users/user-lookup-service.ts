@@ -3,6 +3,7 @@ import { logger } from '../../../logging/WinstonLogger.js'
 import type { UserLookupResponse } from '../user-lookup-payload-schemas.js'
 
 const DEFAULT_TIMEOUT_MS = 10_000
+const DEFAULT_MEMBER_FETCH_TIMEOUT_MS = 8_000
 const DEFAULT_USER_FETCH_CONCURRENCY = 5
 const UNKNOWN_USER_ERROR_CODE = 10_013
 
@@ -15,6 +16,7 @@ export interface LookupUser {
 
 export interface LookupGuild {
 	members: {
+		cache: { has(id: string): boolean; delete(id: string): unknown }
 		fetch(options: {
 			user: string[]
 			time: number
@@ -27,6 +29,7 @@ interface UserLookupOptions {
 	getGuild?: (guildId: string) => LookupGuild | undefined
 	fetchUser?: (userId: string) => Promise<LookupUser>
 	timeoutMs?: number
+	memberFetchTimeoutMs?: number
 	userFetchConcurrency?: number
 }
 
@@ -58,6 +61,11 @@ function isUnknownUserError(error: unknown): boolean {
 	)
 }
 
+function errorField(error: unknown, field: 'name' | 'code'): unknown {
+	if (typeof error !== 'object' || error === null) return undefined
+	return (error as Record<string, unknown>)[field]
+}
+
 function getDiscordGuild(guildId: string): LookupGuild | undefined {
 	// The HTTP server starts before the Discord login finishes. Until then no
 	// guild is cached, and answering "not found" would be wrong and get cached.
@@ -66,7 +74,7 @@ function getDiscordGuild(guildId: string): LookupGuild | undefined {
 }
 
 async function fetchDiscordUser(userId: string): Promise<LookupUser> {
-	return await container.client.users.fetch(userId)
+	return await container.client.users.fetch(userId, { force: true })
 }
 
 function withTimeout<T>(
@@ -118,12 +126,15 @@ export class UserLookupService {
 	private readonly getGuild: (guildId: string) => LookupGuild | undefined
 	private readonly fetchUser: (userId: string) => Promise<LookupUser>
 	private readonly timeoutMs: number
+	private readonly memberFetchTimeoutMs: number
 	private readonly userFetchConcurrency: number
 
 	constructor(options: UserLookupOptions = {}) {
 		this.getGuild = options.getGuild ?? getDiscordGuild
 		this.fetchUser = options.fetchUser ?? fetchDiscordUser
 		this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+		this.memberFetchTimeoutMs =
+			options.memberFetchTimeoutMs ?? DEFAULT_MEMBER_FETCH_TIMEOUT_MS
 		this.userFetchConcurrency =
 			options.userFetchConcurrency ?? DEFAULT_USER_FETCH_CONCURRENCY
 	}
@@ -157,6 +168,16 @@ export class UserLookupService {
 				throw error
 			}
 			status = 'unavailable'
+			const cause =
+				error instanceof UserLookupUnavailableError && error.cause
+					? error.cause
+					: error
+			logger.warn('Discord user lookup failed', {
+				event: 'user.lookup.failed',
+				guildId,
+				errorName: errorField(cause, 'name'),
+				errorCode: errorField(cause, 'code'),
+			})
 			if (error instanceof UserLookupUnavailableError) throw error
 			throw new UserLookupUnavailableError(error)
 		} finally {
@@ -178,11 +199,25 @@ export class UserLookupService {
 	): Promise<UserLookupResponse> {
 		// One gateway request for the whole batch. It answers only for current
 		// members, so a user who left is never reported from a stale cache.
-		const members = await guild.members.fetch({
-			user: userIds,
-			time: this.timeoutMs,
-			withPresences: false,
-		})
+		const cachedBefore = new Set(
+			userIds.filter((id) => guild.members.cache.has(id)),
+		)
+		let members: Awaited<ReturnType<LookupGuild['members']['fetch']>>
+		try {
+			// Kept below the overall deadline so discord.js drops its chunk
+			// listener before the lookup gives up.
+			members = await guild.members.fetch({
+				user: userIds,
+				time: this.memberFetchTimeoutMs,
+				withPresences: false,
+			})
+		} finally {
+			// Pluto has no GuildMembers intent, so nothing would ever evict
+			// these members from the cache that other features read.
+			for (const id of userIds) {
+				if (!cachedBefore.has(id)) guild.members.cache.delete(id)
+			}
+		}
 		signal.throwIfAborted()
 
 		const found = new Map<string, { user: LookupUser; inGuild: boolean }>()

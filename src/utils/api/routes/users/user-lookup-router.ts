@@ -1,4 +1,6 @@
 import Router from '@koa/router'
+import { z } from 'zod'
+import { logger } from '../../../logging/WinstonLogger.js'
 import {
 	userLookupRequestSchema,
 	userLookupResponseSchema,
@@ -38,6 +40,15 @@ export function createUserLookupRouter(
 					message: 'The bot is not in this guild',
 				}
 				return
+			}
+			if (error instanceof z.ZodError) {
+				logger.warn('Discord user lookup response failed validation', {
+					event: 'user.lookup.invalid_response',
+					issues: error.issues.map((issue) => ({
+						code: issue.code,
+						path: issue.path.join('.'),
+					})),
+				})
 			}
 			ctx.status = 503
 			ctx.body = { error: 'user_lookup_unavailable' }
