@@ -199,10 +199,37 @@ describe('PropBoardLocker', () => {
 		await expect(locker.sweep()).resolves.toMatchObject({ locked: 1 })
 	})
 
-	it('locks when Khronos no longer returns the game', async () => {
+	it('locks when Khronos says the game is gone', async () => {
 		currentStart.mockResolvedValue(null)
 		now = START
 		await expect(locker.sweep()).resolves.toMatchObject({ locked: 1 })
+	})
+
+	it('keeps retrying while Khronos cannot be read, then locks anyway', async () => {
+		currentStart.mockRejectedValue(new Error('khronos down'))
+		now = START
+		await expect(locker.sweep()).resolves.toMatchObject({ retrying: 1 })
+		expect(edit).not.toHaveBeenCalled()
+
+		now = START + 5 * 60_000
+		await expect(locker.sweep()).resolves.toMatchObject({ retrying: 1 })
+		expect(edit).not.toHaveBeenCalled()
+
+		now = START + 10 * 60_000 + 1_000
+		await expect(locker.sweep()).resolves.toMatchObject({ locked: 1 })
+		expect(edit).toHaveBeenCalledTimes(1)
+	})
+
+	it('postpones the lock when a failed read is followed by a moved start', async () => {
+		const later = START + 3_600_000
+		currentStart
+			.mockRejectedValueOnce(new Error('khronos down'))
+			.mockResolvedValue(later)
+		now = START
+		await locker.sweep()
+		now = START + 61_000
+		await expect(locker.sweep()).resolves.toMatchObject({ postponed: 1 })
+		expect(edit).not.toHaveBeenCalled()
 	})
 
 	it('waits for the Discord client instead of dropping boards', async () => {

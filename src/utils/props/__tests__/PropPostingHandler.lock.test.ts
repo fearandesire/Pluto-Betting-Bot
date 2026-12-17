@@ -18,7 +18,12 @@ vi.mock('../../common/TeamInfo.js', () => ({
 	}),
 }))
 vi.mock('../../cache/redis-instance.js', () => ({
-	default: { get: vi.fn(), set: vi.fn(), setex: vi.fn(), del: vi.fn() },
+	default: {
+		get: vi.fn().mockResolvedValue(null),
+		set: vi.fn().mockResolvedValue('OK'),
+		setex: vi.fn().mockResolvedValue('OK'),
+		del: vi.fn(),
+	},
 }))
 vi.mock('../../logging/WinstonLogger.js', () => ({
 	logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
@@ -88,6 +93,23 @@ describe('PropPostingHandler board lock scheduling', () => {
 			'prop-post:guild-1:channel-1:over-1:under-1',
 		)
 		expect(mocks.schedule).toHaveBeenCalledTimes(1)
+	})
+
+	it('schedules the lock for a pair posted straight to a channel', async () => {
+		await new PropPostingHandler().postPropsToChannel(
+			'guild-1',
+			[prop],
+			'nba',
+			'channel-1',
+		)
+		expect(mocks.schedule).toHaveBeenCalledWith(
+			expect.objectContaining({
+				channelId: 'channel-1',
+				messageId: 'message-1',
+				outcomeUuid: 'over-1',
+			}),
+			'2026-07-11T00:00:00Z',
+		)
 	})
 
 	it('does not schedule a lock when the send fails', async () => {

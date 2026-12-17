@@ -18,6 +18,9 @@ const TRANSIENT_RETRY_MS = 60_000
 const GIVE_UP_AFTER_START_MS = 6 * 60 * 60 * 1000
 /** A moved start must be at least this far ahead to postpone the lock. */
 const START_MOVED_SLACK_MS = 1_000
+const START_READ_TIMEOUT_MS = 10_000
+/** Locks a board anyway once Khronos has been unreadable this long past start. */
+const START_READ_GRACE_MS = 10 * 60 * 1000
 
 /**
  * Discord errors that retrying cannot fix: the channel, the message or the
@@ -36,7 +39,10 @@ export type LockOutcome = 'locked' | 'already_locked' | 'gone' | 'transient'
 export interface PropBoardLockerDeps {
 	store?: PropBoardLockStore
 	client?: () => Client | undefined
-	/** The game's current start in epoch ms, or null when it cannot be read. */
+	/**
+	 * The game's current start in epoch ms, or null when Khronos no longer has
+	 * it. Throws when Khronos cannot be read, so an outage never locks a board.
+	 */
 	currentStart?: (outcomeUuid: string) => Promise<number | null>
 	now?: () => number
 }
@@ -66,7 +72,7 @@ export class PropBoardLocker {
 	constructor(deps: PropBoardLockerDeps = {}) {
 		this.store = deps.store ?? new PropBoardLockStore()
 		this.client = deps.client ?? (() => container.client)
-		this.currentStart = deps.currentStart ?? khronosStart
+		this.currentStart = deps.currentStart ?? readKhronosStart
 		this.now = deps.now ?? Date.now
 	}
 
@@ -120,7 +126,28 @@ export class PropBoardLocker {
 		client: Client,
 		entry: PropBoardLockEntry,
 	): Promise<'locked' | 'postponed' | 'retrying' | 'dropped'> {
-		const startMs = await this.currentStart(entry.outcomeUuid)
+		let startMs: number | null
+		try {
+			startMs = await this.currentStart(entry.outcomeUuid)
+		} catch (error) {
+			const registered = await this.store.startOf(entry)
+			if (
+				registered !== null &&
+				this.now() - registered < START_READ_GRACE_MS
+			) {
+				await this.store.retryAt(entry, this.now() + TRANSIENT_RETRY_MS)
+				logger.warn({
+					event: 'props.board_lock.start_unreadable',
+					guild_id: entry.guildId,
+					channel_id: entry.channelId,
+					message_id: entry.messageId,
+					error:
+						error instanceof Error ? error.message : String(error),
+				})
+				return 'retrying'
+			}
+			startMs = null
+		}
 		if (startMs !== null && startMs > this.now() + START_MOVED_SLACK_MS) {
 			await this.store.register(entry, startMs)
 			logger.info({
@@ -233,16 +260,28 @@ export class PropBoardLocker {
 	}
 }
 
-async function khronosStart(outcomeUuid: string): Promise<number | null> {
+export async function readKhronosStart(
+	outcomeUuid: string,
+): Promise<number | null> {
+	const [{ PropsApi, ResponseError }, { KH_API_CONFIG }] = await Promise.all([
+		import('@pluto-khronos/api-client'),
+		import('../api/Khronos/KhronosInstances.js'),
+	])
 	try {
-		const { default: PropsApiWrapper } = await import(
-			'../api/Khronos/props/props-api-wrapper.js'
+		const prop = await new PropsApi(KH_API_CONFIG).getProp(
+			{ outcomeUuid },
+			{ signal: AbortSignal.timeout(START_READ_TIMEOUT_MS) },
 		)
-		const prop = await new PropsApiWrapper().getPropByUuid(outcomeUuid)
 		const startMs = Date.parse(prop.event_context.commence_time)
 		return Number.isFinite(startMs) ? startMs : null
-	} catch {
-		return null
+	} catch (error) {
+		if (
+			error instanceof ResponseError &&
+			(error.response.status === 404 || error.response.status === 410)
+		) {
+			return null
+		}
+		throw error
 	}
 }
 

@@ -37,12 +37,12 @@ export class PropBoardLockStore {
 	constructor(private readonly redis: LockRedis = redisCache) {}
 
 	async register(entry: PropBoardLockEntry, startMs: number): Promise<void> {
-		await this.redis.zadd(PROP_BOARD_DUE_KEY, startMs, encodeEntry(entry))
 		await this.redis.setex(
 			startKey(entry),
 			START_TTL_SECONDS,
 			String(startMs),
 		)
+		await this.redis.zadd(PROP_BOARD_DUE_KEY, startMs, encodeEntry(entry))
 	}
 
 	/** The start time recorded when the board was posted, or null if unknown. */

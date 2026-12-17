@@ -42,6 +42,10 @@ vi.mock('../../cache/redis-instance.js', () => ({
 
 vi.mock('../../logging/WinstonLogger.js', () => ({ logger: mocks.logger }))
 
+vi.mock('../PropBoardLocker.js', () => ({
+	schedulePropBoardLock: vi.fn(),
+}))
+
 const { PropPostingHandler } = await import('../PropPostingHandler.js')
 
 const prop = {
