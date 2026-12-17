@@ -133,6 +133,23 @@ const boardProps: BoardProp[] = [
 	},
 ]
 
+const didNotPlaySettlement = () => ({
+	outcome_uuid: boardProps[1].over.outcome_uuid,
+	result: 'void' as const,
+	actual_value: null,
+	market_key: boardProps[1].market_key,
+	description: boardProps[1].description,
+	point: boardProps[1].point,
+	tallies: { correct: 0, incorrect: 0, total: 6 },
+	messages: [
+		{
+			guild_id: FIXED.guildId,
+			channel_id: FIXED.channelId,
+			message_id: '400000000000000004',
+		},
+	],
+})
+
 const propBoard = async () =>
 	propBoardPayload({
 		props: boardProps,
@@ -460,6 +477,33 @@ const fixtures: ClusterFixtures = {
 				return {
 					flags: payload.flags,
 					components: settled.components,
+				}
+			},
+		},
+		{
+			id: 'C2d',
+			name: 'Board settlement edit, player did not play',
+			before: async () => {
+				const payload = await propBoard()
+				return {
+					flags: payload.flags,
+					components: settleV2BoardComponents(
+						toComponentJsonList(payload.components),
+						didNotPlaySettlement(),
+					).components,
+				}
+			},
+			after: async () => {
+				const payload = await propBoard()
+				return {
+					flags: payload.flags,
+					components: settleV2BoardComponents(
+						toComponentJsonList(payload.components),
+						{
+							...didNotPlaySettlement(),
+							prop_void_reason: 'player_did_not_play',
+						},
+					).components,
 				}
 			},
 		},

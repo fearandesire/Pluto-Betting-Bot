@@ -166,6 +166,15 @@ const propCorrectionDetailsShape = {
 	supersedes_winning_side_display: z.string().optional(),
 }
 
+/**
+ * Why a cancelled prop was cancelled. Kept beside the shared schema so a
+ * package that predates the field does not strip it, and read as a plain
+ * string so a reason Pluto has no copy for falls back to the generic text.
+ */
+const propVoidReasonShape = {
+	prop_void_reason: z.string().optional(),
+}
+
 const fallbackPropSettledNotificationSchema = z.object({
 	outcome_uuid: z.string().uuid(),
 	result: z.enum(['won', 'lost', 'push', 'void']),
@@ -192,6 +201,7 @@ const fallbackPropSettledNotificationSchema = z.object({
 	supersedes_result: z.enum(['won', 'lost', 'push', 'void']).optional(),
 	revision: z.number().int().positive().optional(),
 	...propCorrectionDetailsShape,
+	...propVoidReasonShape,
 })
 
 const fallbackParlayLegNotificationSchema = z.object({
@@ -358,14 +368,39 @@ export const dailyPropsPayloadSchema = keepsBoardFields(
 	? sharedPayloadExports.dailyPropsPayloadSchema
 	: fallbackDailyPropsPayloadSchema.superRefine(refineBoards)
 
-export const propSettledNotificationSchema = isUsableSchema(
-	sharedPayloadExports.propSettledNotificationSchema,
+const KNOWN_PROP_VOID_REASONS: readonly string[] = ['player_did_not_play']
+
+/**
+ * Drops a cancellation reason Pluto has no copy for before validation, so a
+ * newer backend reason never fails a shared schema that lists only known ones.
+ */
+function withoutUnknownPropVoidReason(input: unknown): unknown {
+	if (typeof input !== 'object' || input === null) return input
+	const reason = (input as { prop_void_reason?: unknown }).prop_void_reason
+	if (
+		reason === undefined ||
+		KNOWN_PROP_VOID_REASONS.includes(reason as string)
+	)
+		return input
+	const { prop_void_reason: _dropped, ...rest } = input as Record<
+		string,
+		unknown
+	>
+	return rest
+}
+
+export const propSettledNotificationSchema = z.preprocess(
+	withoutUnknownPropVoidReason,
+	isUsableSchema(sharedPayloadExports.propSettledNotificationSchema)
+		? z.intersection(
+				sharedPayloadExports.propSettledNotificationSchema,
+				z.object({
+					...propCorrectionDetailsShape,
+					...propVoidReasonShape,
+				}),
+			)
+		: fallbackPropSettledNotificationSchema,
 )
-	? z.intersection(
-			sharedPayloadExports.propSettledNotificationSchema,
-			z.object(propCorrectionDetailsShape),
-		)
-	: fallbackPropSettledNotificationSchema
 
 export const parlayResultNotificationSchema = isUsableSchema(
 	sharedPayloadExports.parlayResultNotificationSchema,

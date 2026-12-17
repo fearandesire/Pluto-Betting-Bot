@@ -1,0 +1,252 @@
+{
+	"author": {
+		"name": "Pluto",
+		"bot": true
+	},
+	"flags": 32768,
+	"components": [
+		{
+			"type": 17,
+			"accent_color": 14882871,
+			"components": [
+				{
+					"type": 10,
+					"content": "## 🎯 Accuracy Challenge\n🏈 BUF vs. KC · Tip <t:1791145500:f>"
+				},
+				{
+					"type": 10,
+					"content": "**Game winner**\nBUF +125 • KC -145"
+				},
+				{
+					"type": 1,
+					"components": [
+						{
+							"type": 2,
+							"emoji": {
+								"name": "🏆",
+								"animated": false
+							},
+							"custom_id": "prop_7d0c7a52-1f0e-4a8e-9c35-2b6f0f1a0011",
+							"label": "Bills",
+							"style": 1
+						},
+						{
+							"type": 2,
+							"emoji": {
+								"name": "🏆",
+								"animated": false
+							},
+							"custom_id": "prop_7d0c7a52-1f0e-4a8e-9c35-2b6f0f1a0012",
+							"label": "Chiefs",
+							"style": 1
+						}
+					]
+				},
+				{
+					"type": 10,
+					"content": "**Game total** • O/U `47.5`\nOver -110 • Under -110"
+				},
+				{
+					"type": 1,
+					"components": [
+						{
+							"type": 2,
+							"emoji": {
+								"name": "⬆️",
+								"animated": false
+							},
+							"custom_id": "prop_7d0c7a52-1f0e-4a8e-9c35-2b6f0f1a0013",
+							"label": "Over",
+							"style": 3
+						},
+						{
+							"type": 2,
+							"emoji": {
+								"name": "⬇️",
+								"animated": false
+							},
+							"custom_id": "prop_7d0c7a52-1f0e-4a8e-9c35-2b6f0f1a0014",
+							"label": "Under",
+							"style": 4
+						}
+					]
+				},
+				{
+					"type": 14,
+					"divider": true,
+					"spacing": 1
+				},
+				{
+					"type": 9,
+					"components": [
+						{
+							"type": 10,
+							"content": "**Patrick Mahomes**\nO/U `274.5` Passing Yards"
+						}
+					],
+					"accessory": {
+						"type": 11,
+						"media": {
+							"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAAACXBIWXMAAAABAAAAAQBPJcTWAAAB9klEQVR4nO3bsW1DMRAEUVVoOHQ5Dhy7ZrUg2SRnjzvAFMDbl33gPz4+vwzsgb+gPAEE6E4AAboTQIDuBBCgOwEE6E4AAboTQIDuBBCgOwEE6E4AAboTQIDuBBCgOwEEeKfvn99Xwt95G8CLu0+USAf48/RTGHIBlkyfzxAKsHz9WINEgE3rZxrEAWxdP9AgC+DA+mkGQQDH1o8ySAE4vH6OQQQAsn6IgQD1AOD6CQYCdAPg6+MGAggQUCkAvnuCgQACZCSAAAIIIIAAAggggAACCCCAAALcDpBjAC4ggAAB9QIkGLDnC1APwBrgtwsgAGeAXx0EcN4AvzcO4KQBfmkowBkD/MZogN0G+HUDAPYZ4HeNAdhhgF80DGAhA37FYIB/MuAvvwTgXQn8ndcC3JcAAnQngADdCSBAdwII0J0AAnQngADdzQDwc/SYxcd5ZAFs2j1ZIgXg2PRpDDwAMn0Og/+IwQwMAD53DsNpAHziNIajAPiygQbnAPBNMw1OAOBTJjNsB8AXDDfYC4Bvl2+wEQBfbYTBLgB8rykGWwDwpQYZCHAdAL7RLIPFAPg64wxWAuC7TDQQ4BYAfJGhBmsA8C3mGggwHwBfYbSBAAIMDwbA709IgFYA/PKcBBCgOwH6APCb0xJAgO4EEKA7AQToToCRAE98ouFhg95aQwAAAABJRU5ErkJggg=="
+						}
+					}
+				},
+				{
+					"type": 1,
+					"components": [
+						{
+							"type": 2,
+							"emoji": {
+								"name": "⬆️",
+								"animated": false
+							},
+							"custom_id": "prop_7d0c7a52-1f0e-4a8e-9c35-2b6f0f1a0001",
+							"label": "Over",
+							"style": 3
+						},
+						{
+							"type": 2,
+							"emoji": {
+								"name": "⬇️",
+								"animated": false
+							},
+							"custom_id": "prop_7d0c7a52-1f0e-4a8e-9c35-2b6f0f1a0002",
+							"label": "Under",
+							"style": 4
+						}
+					]
+				},
+				{
+					"type": 9,
+					"components": [
+						{
+							"type": 10,
+							"content": "**Josh Allen**\nO/U `1.5` Passing Touchdowns\n**Result: Cancelled 🚫**\n-# 📊 Cancelled: it won't count for or against you"
+						}
+					],
+					"accessory": {
+						"type": 11,
+						"media": {
+							"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAAACXBIWXMAAAABAAAAAQBPJcTWAAAB9klEQVR4nO3bsW1DMRAEUVVoOHQ5Dhy7ZrUg2SRnjzvAFMDbl33gPz4+vwzsgb+gPAEE6E4AAboTQIDuBBCgOwEE6E4AAboTQIDuBBCgOwEE6E4AAboTQIDuBBCgOwEEeKfvn99Xwt95G8CLu0+USAf48/RTGHIBlkyfzxAKsHz9WINEgE3rZxrEAWxdP9AgC+DA+mkGQQDH1o8ySAE4vH6OQQQAsn6IgQD1AOD6CQYCdAPg6+MGAggQUCkAvnuCgQACZCSAAAIIIIAAAggggAACCCCAAALcDpBjAC4ggAAB9QIkGLDnC1APwBrgtwsgAGeAXx0EcN4AvzcO4KQBfmkowBkD/MZogN0G+HUDAPYZ4HeNAdhhgF80DGAhA37FYIB/MuAvvwTgXQn8ndcC3JcAAnQngADdCSBAdwII0J0AAnQngADdzQDwc/SYxcd5ZAFs2j1ZIgXg2PRpDDwAMn0Og/+IwQwMAD53DsNpAHziNIajAPiygQbnAPBNMw1OAOBTJjNsB8AXDDfYC4Bvl2+wEQBfbYTBLgB8rykGWwDwpQYZCHAdAL7RLIPFAPg64wxWAuC7TDQQ4BYAfJGhBmsA8C3mGggwHwBfYbSBAAIMDwbA709IgFYA/PKcBBCgOwH6APCb0xJAgO4EEKA7AQToToCRAE98ouFhg95aQwAAAABJRU5ErkJggg=="
+						}
+					}
+				},
+				{
+					"type": 1,
+					"components": [
+						{
+							"type": 2,
+							"emoji": {
+								"name": "⬆️",
+								"animated": false
+							},
+							"custom_id": "prop_7d0c7a52-1f0e-4a8e-9c35-2b6f0f1a0003",
+							"label": "Over",
+							"style": 3,
+							"disabled": true
+						},
+						{
+							"type": 2,
+							"emoji": {
+								"name": "⬇️",
+								"animated": false
+							},
+							"custom_id": "prop_7d0c7a52-1f0e-4a8e-9c35-2b6f0f1a0004",
+							"label": "Under",
+							"style": 4,
+							"disabled": true
+						}
+					]
+				},
+				{
+					"type": 9,
+					"components": [
+						{
+							"type": 10,
+							"content": "**Travis Kelce** `Q`\nO/U `58.5` Reception Yards"
+						}
+					],
+					"accessory": {
+						"type": 11,
+						"media": {
+							"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAAACXBIWXMAAAABAAAAAQBPJcTWAAAB9klEQVR4nO3bsW1DMRAEUVVoOHQ5Dhy7ZrUg2SRnjzvAFMDbl33gPz4+vwzsgb+gPAEE6E4AAboTQIDuBBCgOwEE6E4AAboTQIDuBBCgOwEE6E4AAboTQIDuBBCgOwEEeKfvn99Xwt95G8CLu0+USAf48/RTGHIBlkyfzxAKsHz9WINEgE3rZxrEAWxdP9AgC+DA+mkGQQDH1o8ySAE4vH6OQQQAsn6IgQD1AOD6CQYCdAPg6+MGAggQUCkAvnuCgQACZCSAAAIIIIAAAggggAACCCCAAALcDpBjAC4ggAAB9QIkGLDnC1APwBrgtwsgAGeAXx0EcN4AvzcO4KQBfmkowBkD/MZogN0G+HUDAPYZ4HeNAdhhgF80DGAhA37FYIB/MuAvvwTgXQn8ndcC3JcAAnQngADdCSBAdwII0J0AAnQngADdzQDwc/SYxcd5ZAFs2j1ZIgXg2PRpDDwAMn0Og/+IwQwMAD53DsNpAHziNIajAPiygQbnAPBNMw1OAOBTJjNsB8AXDDfYC4Bvl2+wEQBfbYTBLgB8rykGWwDwpQYZCHAdAL7RLIPFAPg64wxWAuC7TDQQ4BYAfJGhBmsA8C3mGggwHwBfYbSBAAIMDwbA709IgFYA/PKcBBCgOwH6APCb0xJAgO4EEKA7AQToToCRAE98ouFhg95aQwAAAABJRU5ErkJggg=="
+						}
+					}
+				},
+				{
+					"type": 1,
+					"components": [
+						{
+							"type": 2,
+							"emoji": {
+								"name": "⬆️",
+								"animated": false
+							},
+							"custom_id": "prop_7d0c7a52-1f0e-4a8e-9c35-2b6f0f1a0005",
+							"label": "Over",
+							"style": 3
+						},
+						{
+							"type": 2,
+							"emoji": {
+								"name": "⬇️",
+								"animated": false
+							},
+							"custom_id": "prop_7d0c7a52-1f0e-4a8e-9c35-2b6f0f1a0006",
+							"label": "Under",
+							"style": 4
+						}
+					]
+				},
+				{
+					"type": 10,
+					"content": "**Isiah Pacheco**\nO/U `64.5` Rush Yards"
+				},
+				{
+					"type": 1,
+					"components": [
+						{
+							"type": 2,
+							"emoji": {
+								"name": "⬆️",
+								"animated": false
+							},
+							"custom_id": "prop_7d0c7a52-1f0e-4a8e-9c35-2b6f0f1a0007",
+							"label": "Over",
+							"style": 3
+						},
+						{
+							"type": 2,
+							"emoji": {
+								"name": "⬇️",
+								"animated": false
+							},
+							"custom_id": "prop_7d0c7a52-1f0e-4a8e-9c35-2b6f0f1a0008",
+							"label": "Under",
+							"style": 4
+						}
+					]
+				},
+				{
+					"type": 1,
+					"components": [
+						{
+							"type": 2,
+							"emoji": {
+								"name": "📋",
+								"animated": false
+							},
+							"custom_id": "props.browse.v1.0123456789abcdef",
+							"label": "Browse more",
+							"style": 2
+						}
+					]
+				},
+				{
+					"type": 10,
+					"content": "-# Tap a button to pick. Each row grades in place."
+				}
+			]
+		}
+	]
+}
