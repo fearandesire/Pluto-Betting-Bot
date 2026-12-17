@@ -9,6 +9,7 @@ const snowflake = z.string().regex(/^\d{17,20}$/)
 export const VERIFY_MESSAGES_MAX = 50
 
 export const verifyMessagesSchema = z.object({
+	guild_id: snowflake,
 	messages: z
 		.array(
 			z.object({
@@ -44,11 +45,12 @@ function isGone(error: unknown): boolean {
 
 /**
  * Checks each message with Discord. A message Discord reports as unknown, or
- * in an unknown channel, is `missing`. A channel outside the guilds Pluto is
- * in, a missing permission or any other failure is `unknown`, so Khronos never
+ * in an unknown channel, is `missing`. A channel outside the named guild, a
+ * missing permission or any other failure is `unknown`, so Khronos never
  * treats a post as deleted on weak evidence. One bad ref never fails the rest.
  */
 export async function verifyMessages(
+	guildId: string,
 	refs: MessageRef[],
 ): Promise<VerifiedMessage[]> {
 	const channels = new Map<string, Promise<unknown>>()
@@ -70,11 +72,14 @@ export async function verifyMessages(
 					!channel ||
 					!channel.isTextBased() ||
 					channel.isDMBased() ||
-					!container.client.guilds.cache.has(channel.guildId)
+					channel.guildId !== guildId
 				) {
 					return result('unknown')
 				}
-				await channel.messages.fetch(ref.message_id)
+				await channel.messages.fetch({
+					message: ref.message_id,
+					force: true,
+				})
 				return result('present')
 			} catch (error) {
 				if (isGone(error)) return result('missing')

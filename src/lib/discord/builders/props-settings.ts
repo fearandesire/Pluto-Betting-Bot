@@ -369,6 +369,7 @@ export type PropsRepostFailureReason =
 	| 'not_found'
 	| 'props_disabled'
 	| 'no_channel'
+	| 'no_board'
 	| 'missing_sport'
 	| 'unavailable'
 	| 'unconfirmed'
@@ -378,6 +379,7 @@ const props = (count: number) => `${count} ${count === 1 ? 'prop' : 'props'}`
 function repostHeading(summary: PropsRepostSummary): string {
 	if (summary.posted > 0) return 'Props reposted'
 	if (summary.failed > 0) return 'Props not reposted'
+	if (summary.pending > 0) return 'Props waiting to be confirmed'
 	if (summary.alreadyPresent > 0) return 'Props already posted'
 	return 'Nothing to repost'
 }
@@ -391,7 +393,7 @@ export function propsRepostResultPayload(
 	const notes: string[] = []
 	if (summary.pending > 0) {
 		notes.push(
-			`${props(summary.pending)} still waiting to post. Run /props repost again in a few minutes to finish them.`,
+			`${props(summary.pending)} waiting to be confirmed. Pluto has sent them but has not seen them post yet. Check the channel in a few minutes, and run /props repost again if any are missing.`,
 		)
 	}
 	if (summary.failed > 0) {
@@ -436,14 +438,16 @@ const REPOST_FAILURE_COPY: Record<PropsRepostFailureReason, string> = {
 		'Props are turned off for this server, so nothing was posted. Run /props enable, then try again.',
 	no_channel:
 		'This server has no props channel, so nothing was posted. Run /props enable with a channel, or pick one in the channel option of /props repost.',
+	no_board:
+		'No Accuracy Challenge board was posted for this server in the last 24 hours, so there is nothing to repost. The daily post goes out at its next scheduled time (see /props status).',
 	missing_sport:
 		'This server has no sport set for its props, so Pluto cannot tell which board to repost. Nothing was posted. Ask the Accuracy Challenge staff to set the sport for this server.',
 	not_found:
 		'This server is not set up for the Accuracy Challenge yet, so nothing was posted. Run /props enable first.',
 	forbidden:
-		'Pluto is not allowed to repost props right now. Nothing was posted.',
+		"Pluto's server is not allowing this repost right now. Nothing was posted. Try again in a few minutes, and ask the Accuracy Challenge staff if it keeps happening.",
 	rejected:
-		'Khronos refused the repost request. Nothing was posted. Check the channel option and try again.',
+		"Pluto's server could not accept that repost request. Nothing was posted. Try again without the channel option, or pick a different channel.",
 	unconfirmed:
 		'Pluto did not hear back in time, so some props may have been posted. Check the channel, then run /props repost again. Props already there are skipped.',
 	unavailable:

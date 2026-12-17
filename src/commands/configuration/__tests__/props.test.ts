@@ -1111,7 +1111,6 @@ describe('/props', () => {
 		const repostResult = {
 			guild_id: GUILD_ID,
 			channel_id: CHANNEL_ID,
-			source: 'ledger' as const,
 			posted: 3,
 			already_present: 2,
 			skipped: 1,
@@ -1171,7 +1170,7 @@ describe('/props', () => {
 			await command.handleRepost(interaction as never)
 
 			const text = replyText(interaction)
-			expect(text).toContain('2 props still waiting to post')
+			expect(text).toContain('2 props waiting to be confirmed')
 			expect(text).toContain('1 prop could not be posted')
 			expect(text).toContain('could not check which props were already')
 		})
@@ -1236,13 +1235,26 @@ describe('/props', () => {
 			expect(text).toContain('channel option')
 		})
 
+		it('says there is nothing to repost when no board went out in the last day', async () => {
+			mockRepost.mockRejectedValue(new PropsRepostError('no_board', 409))
+			const interaction = makeInteraction({ settings: {} })
+
+			await command.handleRepost(interaction as never)
+
+			const text = replyText(interaction)
+			expect(text).toContain('nothing to repost')
+			expect(text).toContain('/props status')
+		})
+
 		it('says Pluto is not allowed to repost on a 403', async () => {
 			mockRepost.mockRejectedValue(new PropsRepostError('forbidden', 403))
 			const interaction = makeInteraction({ settings: {} })
 
 			await command.handleRepost(interaction as never)
 
-			expect(replyText(interaction)).toContain('not allowed to repost')
+			expect(replyText(interaction)).toContain(
+				"Pluto's server is not allowing",
+			)
 		})
 
 		it('does not claim nothing was posted when the repost times out', async () => {

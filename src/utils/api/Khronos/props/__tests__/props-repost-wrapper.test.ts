@@ -12,7 +12,6 @@ const CHANNEL_ID = '666000000000000001'
 const result = {
 	guild_id: GUILD_ID,
 	channel_id: CHANNEL_ID,
-	source: 'ledger',
 	posted: 3,
 	already_present: 2,
 	skipped: 1,
@@ -118,18 +117,38 @@ describe('PropsRepostWrapper', () => {
 		},
 	)
 
-	it('gives up after 90 seconds and reports unconfirmed', async () => {
+	it('accepts a response that still carries a source field and ignores it', async () => {
+		const fetchApi = vi
+			.fn()
+			.mockResolvedValue(json({ ...result, source: 'ledger' }))
+
+		await expect(wrapperWith(fetchApi).repost(GUILD_ID)).resolves.toEqual(
+			result,
+		)
+	})
+
+	it('aborts the request after 150 seconds and reports unconfirmed', async () => {
 		vi.useFakeTimers()
-		const fetchApi = vi.fn().mockReturnValue(new Promise(() => undefined))
+		let signal: AbortSignal | undefined
+		const fetchApi = vi.fn().mockImplementation(
+			(_url: string, init: RequestInit) =>
+				new Promise((_resolve, reject) => {
+					signal = init.signal as AbortSignal
+					signal.addEventListener('abort', () =>
+						reject(new DOMException('aborted', 'AbortError')),
+					)
+				}),
+		)
 
 		const outcome = wrapperWith(fetchApi).repost(GUILD_ID)
 		const assertion = expect(outcome).rejects.toMatchObject({
 			reason: 'unconfirmed',
 		})
-		await vi.advanceTimersByTimeAsync(89_000)
-		expect(fetchApi).toHaveBeenCalledTimes(1)
+		await vi.advanceTimersByTimeAsync(149_000)
+		expect(signal?.aborted).toBe(false)
 		await vi.advanceTimersByTimeAsync(2_000)
 		await assertion
+		expect(signal?.aborted).toBe(true)
 	})
 
 	it('reports an unreadable 200 body as unconfirmed rather than failed', async () => {

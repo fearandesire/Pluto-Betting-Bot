@@ -60,6 +60,9 @@ describe('propsRepostResultPayload', () => {
 			)[0]
 		expect(heading({})).toBe('### Props reposted')
 		expect(heading({ posted: 0, failed: 2 })).toBe('### Props not reposted')
+		expect(heading({ posted: 0, pending: 2 })).toBe(
+			'### Props waiting to be confirmed',
+		)
 		expect(heading({ posted: 0 })).toBe('### Props already posted')
 		expect(heading({ posted: 0, alreadyPresent: 0 })).toBe(
 			'### Nothing to repost',
@@ -76,7 +79,7 @@ describe('propsRepostResultPayload', () => {
 			}),
 		)
 
-		expect(text).toContain('1 prop still waiting to post')
+		expect(text).toContain('1 prop waiting to be confirmed')
 		expect(text).toContain('2 props could not be posted')
 		expect(text).toContain('could not check which props were already')
 	})
@@ -109,10 +112,11 @@ describe('propsRepostFailurePayload', () => {
 	const reasons: Array<[PropsRepostFailureReason, string]> = [
 		['props_disabled', 'Run /props enable'],
 		['no_channel', 'no props channel'],
+		['no_board', 'nothing to repost'],
 		['missing_sport', 'no sport set'],
 		['not_found', 'not set up for the Accuracy Challenge'],
-		['forbidden', 'not allowed to repost'],
-		['rejected', 'refused the repost'],
+		['forbidden', 'try again in a few minutes'],
+		['rejected', 'without the channel option'],
 		['unconfirmed', 'some props may have been posted'],
 		['unavailable', 'try again'],
 	]

@@ -153,7 +153,12 @@ PropsRouter.post('/props/messages/verify', async (ctx) => {
 	}
 
 	ctx.status = 200
-	ctx.body = { results: await verifyMessages(parsed.data.messages) }
+	ctx.body = {
+		results: await verifyMessages(
+			parsed.data.guild_id,
+			parsed.data.messages,
+		),
+	}
 })
 
 PropsRouter.post('/props/stats/post-start', async (ctx) => {

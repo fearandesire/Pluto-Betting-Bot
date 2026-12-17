@@ -10,7 +10,6 @@ const logger = vi.hoisted(() => ({
 	info: vi.fn(),
 }))
 const channelsFetch = vi.hoisted(() => vi.fn())
-const guildIds = vi.hoisted(() => new Set<string>())
 
 vi.mock('../../../../logging/WinstonLogger.js', () => ({ logger }))
 vi.mock('../../notifications/delivery-queue.js', () => ({
@@ -20,7 +19,6 @@ vi.mock('@sapphire/framework', () => ({
 	container: {
 		client: {
 			channels: { fetch: channelsFetch },
-			guilds: { cache: guildIds },
 		},
 	},
 }))
@@ -60,8 +58,6 @@ describe('POST /props/messages/verify', () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks()
-		guildIds.clear()
-		guildIds.add(GUILD_ID)
 	})
 
 	afterEach(async () => {
@@ -73,6 +69,10 @@ describe('POST /props/messages/verify', () => {
 	})
 
 	async function request(body: unknown) {
+		const payload =
+			typeof body === 'object' && body !== null && 'messages' in body
+				? { guild_id: GUILD_ID, ...body }
+				: body
 		const app = new Koa()
 		app.use(bodyParser())
 		app.use(PropsRouter.routes())
@@ -87,7 +87,7 @@ describe('POST /props/messages/verify', () => {
 		return fetch(`http://127.0.0.1:${address.port}/props/messages/verify`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify(body),
+			body: JSON.stringify(payload),
 		})
 	}
 
@@ -106,7 +106,10 @@ describe('POST /props/messages/verify', () => {
 		expect(await response.json()).toEqual({
 			results: [{ ...ref(), state: 'present' }],
 		})
-		expect(channel.messages.fetch).toHaveBeenCalledWith(MESSAGE_ID)
+		expect(channel.messages.fetch).toHaveBeenCalledWith({
+			message: MESSAGE_ID,
+			force: true,
+		})
 	})
 
 	it.each([
@@ -190,7 +193,7 @@ describe('POST /props/messages/verify', () => {
 		expect(channelsFetch).toHaveBeenCalledTimes(1)
 	})
 
-	it('does not look inside channels of guilds the bot is not in', async () => {
+	it('does not look inside a channel that belongs to another guild than the one named', async () => {
 		const channel = textChannel(async () => ({}), '999000000000000009')
 		channelsFetch.mockResolvedValue(channel)
 
@@ -222,6 +225,29 @@ describe('POST /props/messages/verify', () => {
 		expect(dm.messages.fetch).not.toHaveBeenCalled()
 	})
 
+	it('answers unknown for each ref of a channel in another guild, in one call with the rest', async () => {
+		const own = textChannel(async () => ({}))
+		const foreign = textChannel(async () => ({}), '999000000000000009')
+		channelsFetch.mockImplementation(async (id: string) =>
+			id === OTHER_CHANNEL_ID ? foreign : own,
+		)
+
+		const response = await request({
+			messages: [ref(), ref(OTHER_CHANNEL_ID, OTHER_MESSAGE_ID)],
+		})
+
+		expect(await response.json()).toEqual({
+			results: [
+				{ ...ref(), state: 'present' },
+				{
+					...ref(OTHER_CHANNEL_ID, OTHER_MESSAGE_ID),
+					state: 'unknown',
+				},
+			],
+		})
+		expect(foreign.messages.fetch).not.toHaveBeenCalled()
+	})
+
 	it('accepts the 50 message cap and answers every ref', async () => {
 		channelsFetch.mockResolvedValue(textChannel(async () => ({})))
 		const messages = Array.from({ length: 50 }, (_, i) =>
@@ -247,6 +273,11 @@ describe('POST /props/messages/verify', () => {
 
 	it.each([
 		['no body fields', {}],
+		['no guild id', { messages: [], guild_id: undefined }],
+		[
+			'a guild id that is not a snowflake',
+			{ messages: [], guild_id: 'abc' },
+		],
 		['messages not a list', { messages: 'nope' }],
 		[
 			'a ref missing its message id',

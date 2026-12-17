@@ -4,17 +4,15 @@ import {
 	JSONApiResponse,
 	ResponseError,
 } from '@pluto-khronos/api-client'
-import pTimeout from 'p-timeout'
 import { z } from 'zod'
 import { KH_API_CONFIG } from '../KhronosInstances.js'
 
 /** A repost can post a whole board, so it waits longer than the other props calls. */
-const REPOST_TIMEOUT_MS = 90_000
+const REPOST_TIMEOUT_MS = 150_000
 
 const propsRepostResultSchema = z.object({
 	guild_id: z.string(),
 	channel_id: z.string(),
-	source: z.enum(['ledger', 'selection']),
 	posted: z.number().int().nonnegative(),
 	already_present: z.number().int().nonnegative(),
 	skipped: z.number().int().nonnegative(),
@@ -28,7 +26,7 @@ export type PropsRepostResult = z.infer<typeof propsRepostResultSchema>
 
 /**
  * Why a repost failed, in terms a command can turn into plain copy.
- * `props_disabled`, `no_channel` and `missing_sport` are the 409 codes
+ * `props_disabled`, `no_channel`, `no_board` and `missing_sport` are the 409 codes
  * Khronos names. `unconfirmed` means the request may have reached Khronos
  * (timeout or lost response), so some props may already be posted.
  */
@@ -38,6 +36,7 @@ export type PropsRepostFailure =
 	| 'not_found'
 	| 'props_disabled'
 	| 'no_channel'
+	| 'no_board'
 	| 'missing_sport'
 	| 'unavailable'
 	| 'unconfirmed'
@@ -56,11 +55,12 @@ export class PropsRepostError extends Error {
 const CONFLICT_REASONS: Record<string, PropsRepostFailure> = {
 	PROPS_REPOST_PROPS_DISABLED: 'props_disabled',
 	PROPS_REPOST_NO_PROPS_CHANNEL: 'no_channel',
+	PROPS_REPOST_NO_BOARD: 'no_board',
 	PROPS_REPOST_MISSING_SPORT: 'missing_sport',
 }
 
 /** Failures after the request left Pluto: the repost may still be applied. */
-const MAYBE_SENT_ERRORS = new Set(['TimeoutError', 'FetchError'])
+const MAYBE_SENT_ERRORS = new Set(['TimeoutError', 'AbortError', 'FetchError'])
 
 async function conflictReason(response: Response): Promise<PropsRepostFailure> {
 	try {
@@ -118,28 +118,36 @@ export default class PropsRepostWrapper extends BaseAPI {
 		guildId: string,
 		channelId?: string,
 	): Promise<PropsRepostResult> {
+		// Aborting the request, not only abandoning it, stops a timed-out
+		// repost from running on after the caller has been told it timed out.
+		const controller = new AbortController()
+		const timer = setTimeout(() => controller.abort(), REPOST_TIMEOUT_MS)
 		try {
-			return await pTimeout(this.send(guildId, channelId), {
-				milliseconds: REPOST_TIMEOUT_MS,
-			})
+			return await this.send(controller.signal, guildId, channelId)
 		} catch (error) {
 			throw await toRepostError(error)
+		} finally {
+			clearTimeout(timer)
 		}
 	}
 
 	private async send(
+		signal: AbortSignal,
 		guildId: string,
 		channelId?: string,
 	): Promise<PropsRepostResult> {
-		const response = await this.request({
-			path: '/props/repost',
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: {
-				guild_id: guildId,
-				...(channelId ? { channel_id: channelId } : {}),
+		const response = await this.request(
+			{
+				path: '/props/repost',
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: {
+					guild_id: guildId,
+					...(channelId ? { channel_id: channelId } : {}),
+				},
 			},
-		})
+			{ signal },
+		)
 		const parsed = propsRepostResultSchema.safeParse(
 			await new JSONApiResponse(response).value(),
 		)
