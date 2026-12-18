@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.29.1](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.29.0...v4.29.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* keep internal lookup to members and page the parlay leg picker ([#903](https://github.com/fearandesire/Pluto-Betting-Bot/issues/903)) ([fb88261](https://github.com/fearandesire/Pluto-Betting-Bot/commit/fb88261c1bea18240b1f07457c3c3cc93714fd02))
+* **khronos:** bump @pluto-khronos/* to 3.33.1 ([4dca8c0](https://github.com/fearandesire/Pluto-Betting-Bot/commit/4dca8c0901ff0bc41108b8e210b85af6f746e9a1))
+
 ## [4.29.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.28.1...v4.29.0) (2026-12-18)
 
 
