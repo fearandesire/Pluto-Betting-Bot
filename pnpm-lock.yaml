@@ -62,11 +62,11 @@ importers:
         specifier: ^1.45.0
         version: 1.45.0
       '@pluto-khronos/api-client':
-        specifier: 3.33.0
-        version: 3.33.0
+        specifier: 3.33.1
+        version: 3.33.1
       '@pluto-khronos/types':
-        specifier: 3.33.0
-        version: 3.33.0(discord.js@14.27.0)
+        specifier: 3.33.1
+        version: 3.33.1(discord.js@14.27.0)
       '@sapphire/decorators':
         specifier: ^6.1.1
         version: 6.2.0
@@ -2547,11 +2547,11 @@ packages:
     resolution: {integrity: sha512-SEeaJLb3qBNF/OaXnaR1NmmBbFYk1zC0ZH/52fATcRPLFg/p791YrcyFFy44Bo9sLaGuSuLp5Q6axbb/O+v/RA==}
     engines: {node: ^14.18.0 || >=16.0.0}
 
-  '@pluto-khronos/api-client@3.33.0':
-    resolution: {integrity: sha512-m3Y1Gp4aKPgCo8Ew0+kXuwEZBlrufJPFTYkmsxfYpYxbe9tYKNaXnNO4/jV2TrWq/2gLimYyk8h4KRaXNak3og==}
+  '@pluto-khronos/api-client@3.33.1':
+    resolution: {integrity: sha512-6yD7IRxYxzS2wn5HnsTgrHI37HYmcFFrcwGTXmJ8jikob17fi535zc4aZVYdp15uG6UOa6Sl66TIzQ3GLD3VmQ==}
 
-  '@pluto-khronos/types@3.33.0':
-    resolution: {integrity: sha512-qrmv8AwQj/zLOTefC/pi0sVkByDnUD8ra7qBuSl+EwQO3aTNzTleKq9yOltNvJqQrh542x+IatSEQzaLs8DMBQ==}
+  '@pluto-khronos/types@3.33.1':
+    resolution: {integrity: sha512-5qEWNk3WZB0rYX9j9/YfcfW9LxTAwYLXmXSnVARuhHQq4QxnjSHHzxnXGueKXUi8G4MrYTgmL2f2F0zuCZvngA==}
     peerDependencies:
       discord.js: ^14.0.0
 
@@ -10623,9 +10623,9 @@ snapshots:
 
   '@pkgr/core@0.3.6': {}
 
-  '@pluto-khronos/api-client@3.33.0': {}
+  '@pluto-khronos/api-client@3.33.1': {}
 
-  '@pluto-khronos/types@3.33.0(discord.js@14.27.0)':
+  '@pluto-khronos/types@3.33.1(discord.js@14.27.0)':
     dependencies:
       discord.js: 14.27.0
       resolve-team: 2.0.4
