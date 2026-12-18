@@ -1,5 +1,19 @@
 # Changelog
 
+## [4.29.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.28.1...v4.29.0) (2026-12-18)
+
+
+### Features
+
+* **api:** add internal batch Discord user lookup route ([#895](https://github.com/fearandesire/Pluto-Betting-Bot/issues/895)) ([e0c828c](https://github.com/fearandesire/Pluto-Betting-Bot/commit/e0c828c44c2f6cc1b91bf774e3bbd358d540eaf1))
+* **parlay:** beta gate, owner-managed beta list and clearer result copy ([#898](https://github.com/fearandesire/Pluto-Betting-Bot/issues/898)) ([86fd2e5](https://github.com/fearandesire/Pluto-Betting-Bot/commit/86fd2e50d966ae265bdf1351031796062ef36db7))
+
+
+### Bug Fixes
+
+* **khronos:** bump @pluto-khronos/* to 3.32.0 ([7268011](https://github.com/fearandesire/Pluto-Betting-Bot/commit/7268011aab839669da1e9f084a64425cc881669c))
+* **khronos:** bump @pluto-khronos/* to 3.33.0 ([63a1dc6](https://github.com/fearandesire/Pluto-Betting-Bot/commit/63a1dc64b0c5ae4a96d41c683e31e0e44c3f7dad))
+
 ## [4.28.1](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.28.0...v4.28.1) (2026-12-17)
 
 
