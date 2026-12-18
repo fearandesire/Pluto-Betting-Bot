@@ -119,7 +119,7 @@ export class ParlayLegPickerHandler extends InteractionHandler {
 				action: `leg_picker_${route.kind}`,
 				userId: interaction.user.id,
 			})
-			await this.notify(interaction, getParlayErrorMessage(error))
+			await this.notify(interaction, getParlayErrorMessage(error), true)
 		}
 	}
 
@@ -151,12 +151,29 @@ export class ParlayLegPickerHandler extends InteractionHandler {
 		return upcomingParlayGames(await this.matchCache.getMatches())
 	}
 
+	/**
+	 * Page turns and Back answer with `deferUpdate`, so their failures follow
+	 * up instead of replying; only the pick path, which has not answered yet,
+	 * uses `reply`.
+	 */
 	private async notify(
 		interaction: MessageComponentInteraction,
 		content: string,
+		acknowledged = false,
 	): Promise<void> {
-		await interaction
-			.reply({ content, flags: MessageFlags.Ephemeral })
-			.catch(() => undefined)
+		const notice: { content: string; flags: MessageFlags.Ephemeral } = {
+			content,
+			flags: MessageFlags.Ephemeral,
+		}
+		try {
+			await (acknowledged
+				? interaction.followUp(notice)
+				: interaction.reply(notice))
+		} catch (error) {
+			logParlayBuilderError(error, {
+				action: 'leg_picker_notice',
+				userId: interaction.user.id,
+			})
+		}
 	}
 }

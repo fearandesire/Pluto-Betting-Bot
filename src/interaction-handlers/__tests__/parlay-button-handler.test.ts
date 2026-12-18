@@ -229,7 +229,11 @@ describe('ParlayButtonHandler', () => {
 			user: { id: 'user-1' },
 			guildId: 'guild-1',
 			showModal: vi.fn(),
-			update: vi.fn(async () => undefined),
+			update: vi.fn(
+				async (_payload: {
+					components: Array<{ toJSON(): unknown }>
+				}) => undefined,
+			),
 			reply: vi.fn(async () => undefined),
 		}
 		const handler = new ParlayButtonHandler({} as never, {} as never)
@@ -237,11 +241,9 @@ describe('ParlayButtonHandler', () => {
 		await handler.parse(interaction as never)
 
 		expect(interaction.showModal).not.toHaveBeenCalled()
-		const payload = interaction.update.mock.calls[0]?.[0] as {
-			components: Array<{ toJSON(): unknown }>
-		}
+		const payload = interaction.update.mock.calls[0]?.[0]
 		const json = JSON.stringify(
-			payload.components.map((component) => component.toJSON()),
+			payload?.components.map((component) => component.toJSON()),
 		)
 		expect(json).toContain('parlay.pick.v2.sessionA0001.2')
 		expect(json).toContain('parlay.btn.v2.sessionA0001.2.page.1')

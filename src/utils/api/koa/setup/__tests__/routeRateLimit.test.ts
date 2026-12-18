@@ -98,6 +98,28 @@ describe('createRouteRateLimit', () => {
 		expect(third.headers.get('retry-after')).toBe('30')
 	})
 
+	it('heals a counter that lost its expiry instead of blocking forever', async () => {
+		let ttl = -1
+		const rateLimit = createRouteRateLimit({
+			name: 'probe',
+			max: 1,
+			windowSeconds: 60,
+			cache: {
+				incr: async () => 2,
+				expire: async (_key: string, seconds: number) => {
+					ttl = seconds
+					return 1
+				},
+				ttl: async () => ttl,
+			},
+		})
+
+		const response = await get({}, rateLimit)
+
+		expect(response.status).toBe(200)
+		expect(ttl).toBe(60)
+	})
+
 	it('fails open when the counter store is unavailable', async () => {
 		const rateLimit = createRouteRateLimit({
 			name: 'probe',

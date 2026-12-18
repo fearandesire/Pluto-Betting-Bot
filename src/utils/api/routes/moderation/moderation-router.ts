@@ -1,10 +1,6 @@
 import Router from '@koa/router'
 import { z } from 'zod'
 import {
-	internalRouteRateLimit,
-	type RouteRateLimit,
-} from '../../koa/setup/routeRateLimit.js'
-import {
 	discordSnowflakeSchema,
 	guildModeratorLookupResponseSchema,
 } from '../moderation-payload-schemas.js'
@@ -18,13 +14,17 @@ interface ModeratorLookup {
 	lookup(userId: string): Promise<unknown>
 }
 
+/**
+ * Deliberately unlimited: Khronos feeds this answer into dashboard
+ * authorization and fails closed on any non-2xx, so a throughput limit here
+ * would turn into refused permissions for staff.
+ */
 export function createModerationRouter(
 	service: ModeratorLookup = new GuildModeratorLookupService(),
-	rateLimit: RouteRateLimit = internalRouteRateLimit('moderation'),
 ): Router {
 	const router = new Router()
 
-	router.get('/internal/moderation/guilds', rateLimit, async (ctx) => {
+	router.get('/internal/moderation/guilds', async (ctx) => {
 		const query = querySchema.safeParse(ctx.query)
 		if (!query.success) {
 			ctx.status = 400

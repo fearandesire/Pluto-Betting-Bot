@@ -84,10 +84,16 @@ function selectInteraction(values: string[]) {
 		values,
 		isMessageComponent: () => true,
 		isStringSelectMenu: () => true,
-		reply: vi.fn(async () => undefined),
+		reply: vi.fn(async (_notice?: unknown) => undefined),
+		followUp: vi.fn(async (_notice?: unknown) => undefined),
 		deferUpdate: vi.fn(async () => undefined),
-		editReply: vi.fn(async () => undefined),
-		showModal: vi.fn(async () => undefined),
+		editReply: vi.fn(
+			async (_payload?: { components: Array<{ toJSON(): unknown }> }) =>
+				undefined,
+		),
+		showModal: vi.fn(
+			async (_modal: { toJSON(): { custom_id: string } }) => undefined,
+		),
 	}
 }
 
@@ -98,10 +104,16 @@ function buttonInteraction(customId: string) {
 		guildId: 'guild-1',
 		isMessageComponent: () => true,
 		isStringSelectMenu: () => false,
-		reply: vi.fn(async () => undefined),
+		reply: vi.fn(async (_notice?: unknown) => undefined),
+		followUp: vi.fn(async (_notice?: unknown) => undefined),
 		deferUpdate: vi.fn(async () => undefined),
-		editReply: vi.fn(async () => undefined),
-		showModal: vi.fn(async () => undefined),
+		editReply: vi.fn(
+			async (_payload?: { components: Array<{ toJSON(): unknown }> }) =>
+				undefined,
+		),
+		showModal: vi.fn(
+			async (_modal: { toJSON(): { custom_id: string } }) => undefined,
+		),
 	}
 }
 
@@ -179,7 +191,7 @@ describe('ParlayLegPickerHandler', () => {
 			{ sessionId: 'sessionA0001', revision: 2 },
 		)
 		const modal = interaction.showModal.mock.calls[0]?.[0]
-		expect(modal.toJSON().custom_id).toBe(
+		expect(modal?.toJSON().custom_id).toBe(
 			`parlay.modal.v2.sessionA0001.2.leg.${GAME_ID}`,
 		)
 	})
@@ -219,14 +231,36 @@ describe('ParlayLegPickerHandler', () => {
 		expect(interaction.deferUpdate).toHaveBeenCalled()
 		const payload = interaction.editReply.mock.calls[0]?.[0]
 		const json = JSON.stringify(
-			payload.components.map((component: { toJSON(): unknown }) =>
-				component.toJSON(),
-			),
+			payload?.components.map((component) => component.toJSON()),
 		)
 		expect(json).toContain('Page 3/3')
 		expect(json).toContain('Home 59')
 		expect(json).toContain('Home 50')
 		expect(json).not.toContain('Home 49')
+	})
+
+	it('follows up when a page turn falls back to a stale builder', async () => {
+		builderService.assertCurrent.mockRejectedValueOnce(
+			new Error(STALE_PARLAY_BUILDER_MESSAGE),
+		)
+		const interaction = buttonInteraction(
+			'parlay.btn.v2.sessionA0001.2.page.1',
+		)
+		const handler = new ParlayLegPickerHandler({} as never, {} as never)
+
+		await handler.run(interaction as never, {
+			kind: 'page',
+			page: 1,
+			identity: { sessionId: 'sessionA0001', revision: 2 },
+		})
+
+		expect(interaction.deferUpdate).toHaveBeenCalled()
+		expect(interaction.reply).not.toHaveBeenCalled()
+		expect(interaction.editReply).not.toHaveBeenCalled()
+		expect(interaction.followUp).toHaveBeenCalledWith({
+			content: STALE_PARLAY_BUILDER_MESSAGE,
+			flags: 64,
+		})
 	})
 
 	it('returns to the builder card from Back', async () => {

@@ -128,7 +128,7 @@ export function parseParlayButtonId(customId: string):
 
 export function buildParlayModalId(
 	identity: ParlayBuilderIdentity,
-	kind: ParlayModalKind,
+	kind: Exclude<ParlayModalKind, 'leg'>,
 ): string {
 	return `parlay.modal.${identity.sessionId}.${identity.revision}.${kind}`
 }
