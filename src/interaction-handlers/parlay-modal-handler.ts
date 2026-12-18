@@ -13,11 +13,17 @@ import {
 	type ParlayBuilderIdentity,
 	ParlayBuilderService,
 	type ParlayModalKind,
+	parseParlayLegModalId,
 	parseParlayModalId,
 	STALE_PARLAY_BUILDER_MESSAGE,
 } from '../services/ParlayBuilderService.js'
 import MatchCacheService from '../utils/api/routes/cache/match-cache-service.js'
 import { CacheManager } from '../utils/cache/cache-manager.js'
+
+type Payload =
+	| ({ kind: Exclude<ParlayModalKind, 'leg'> } & ParlayBuilderIdentity)
+	| ({ kind: 'leg'; gameId: string } & ParlayBuilderIdentity)
+	| { kind: 'legacy' }
 
 export class ParlayModalHandler extends InteractionHandler {
 	private readonly builderService = new ParlayBuilderService()
@@ -34,6 +40,8 @@ export class ParlayModalHandler extends InteractionHandler {
 	}
 
 	public override parse(interaction: ModalSubmitInteraction) {
+		const leg = parseParlayLegModalId(interaction.customId)
+		if (leg) return this.some({ kind: 'leg', ...leg })
 		const parsed = parseParlayModalId(interaction.customId)
 		if (parsed) return this.some(parsed)
 		if (interaction.customId.startsWith('parlay_modal_')) {
@@ -42,12 +50,7 @@ export class ParlayModalHandler extends InteractionHandler {
 		return this.none()
 	}
 
-	public async run(
-		interaction: ModalSubmitInteraction,
-		payload:
-			| ({ kind: ParlayModalKind } & ParlayBuilderIdentity)
-			| { kind: 'legacy' },
-	) {
+	public async run(interaction: ModalSubmitInteraction, payload: Payload) {
 		if (!(await isParlayAvailableTo(interaction.user.id))) {
 			return interaction.reply({
 				content: PARLAY_UNAVAILABLE_MESSAGE,
@@ -105,7 +108,9 @@ export class ParlayModalHandler extends InteractionHandler {
 			}
 
 			const gameId =
-				interaction.fields.getStringSelectValues('parlay_game')[0]
+				payload.kind === 'leg'
+					? payload.gameId
+					: interaction.fields.getStringSelectValues('parlay_game')[0]
 			const marketKey = interaction.fields.getStringSelectValues(
 				'parlay_market',
 			)[0] as 'h2h' | 'spreads' | 'totals'

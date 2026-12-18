@@ -61,9 +61,6 @@ function guildWith(
 	}
 }
 
-const unknownUser = () =>
-	Object.assign(new Error('Unknown User'), { code: 10013 })
-
 describe('UserLookupService', () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
@@ -74,10 +71,8 @@ describe('UserLookupService', () => {
 	it('resolves every id in one batched member fetch', async () => {
 		const ids = Array.from({ length: 100 }, (_, index) => idAt(index))
 		const fetchMembers = vi.fn()
-		const fetchUser = vi.fn()
 		const service = new UserLookupService({
 			getGuild: () => guildWith(ids, fetchMembers),
-			fetchUser,
 		})
 
 		const response = await service.lookup(GUILD_ID, ids)
@@ -88,8 +83,9 @@ describe('UserLookupService', () => {
 			time: 8_000,
 			withPresences: false,
 		})
-		expect(fetchUser).not.toHaveBeenCalled()
+		expect(usersFetch).not.toHaveBeenCalled()
 		expect(response.users.map((entry) => entry.id)).toEqual(ids)
+		expect(response.users.every((entry) => entry.in_guild)).toBe(true)
 		expect(response.misses).toEqual([])
 	})
 
@@ -143,20 +139,22 @@ describe('UserLookupService', () => {
 		expect(cache.size).toBe(0)
 	})
 
-	it('forces a fresh Discord fetch for users outside the guild', async () => {
-		client.guilds.set(GUILD_ID, guildWith([]))
-		usersFetch.mockResolvedValueOnce(user(idAt(1)))
+	it('lists a non-member as a miss instead of fetching their profile', async () => {
+		const id = idAt(2)
+		const service = new UserLookupService({
+			getGuild: () => guildWith([]),
+		})
 
-		await new UserLookupService().lookup(GUILD_ID, [idAt(1)])
+		const response = await service.lookup(GUILD_ID, [id])
 
-		expect(usersFetch).toHaveBeenCalledWith(idAt(1), { force: true })
+		expect(usersFetch).not.toHaveBeenCalled()
+		expect(response).toEqual({ users: [], misses: [id] })
 	})
 
 	it('returns a member with only the contract fields', async () => {
 		const id = idAt(1)
 		const service = new UserLookupService({
 			getGuild: () => guildWith([id]),
-			fetchUser: vi.fn(),
 		})
 
 		const response = await service.lookup(GUILD_ID, [id])
@@ -175,37 +173,10 @@ describe('UserLookupService', () => {
 		})
 	})
 
-	it('marks a user outside the guild in_guild false', async () => {
-		const id = idAt(2)
-		const fetchUser = vi.fn(async () => user(id, { globalName: null }))
-		const service = new UserLookupService({
-			getGuild: () => guildWith([]),
-			fetchUser,
-		})
-
-		const response = await service.lookup(GUILD_ID, [id])
-
-		expect(fetchUser).toHaveBeenCalledWith(id)
-		expect(response.users).toEqual([
-			{
-				id,
-				username: 'user-002',
-				global_name: null,
-				avatar_url: `https://cdn.example.invalid/avatars/${id}.png`,
-				in_guild: false,
-			},
-		])
-		expect(response.misses).toEqual([])
-	})
-
-	it('puts ids Discord does not know into misses, keeping request order', async () => {
+	it('puts non-members and unknown ids into misses, keeping request order', async () => {
 		const [member, outsider, ghost] = [idAt(1), idAt(2), idAt(3)]
 		const service = new UserLookupService({
 			getGuild: () => guildWith([member]),
-			fetchUser: vi.fn(async (id: string) => {
-				if (id === ghost) throw unknownUser()
-				return user(id)
-			}),
 		})
 
 		const response = await service.lookup(GUILD_ID, [
@@ -216,39 +187,14 @@ describe('UserLookupService', () => {
 
 		expect(
 			response.users.map((entry) => [entry.id, entry.in_guild]),
-		).toEqual([
-			[outsider, false],
-			[member, true],
-		])
-		expect(response.misses).toEqual([ghost])
-	})
-
-	it('caps concurrent user fetches', async () => {
-		const ids = Array.from({ length: 12 }, (_, index) => idAt(index))
-		let inFlight = 0
-		let peak = 0
-		const service = new UserLookupService({
-			getGuild: () => guildWith([]),
-			userFetchConcurrency: 3,
-			fetchUser: async (id) => {
-				inFlight++
-				peak = Math.max(peak, inFlight)
-				await new Promise((resolve) => setTimeout(resolve, 2))
-				inFlight--
-				return user(id)
-			},
-		})
-
-		const response = await service.lookup(GUILD_ID, ids)
-
-		expect(response.users).toHaveLength(12)
-		expect(peak).toBe(3)
+		).toEqual([[member, true]])
+		expect(response.misses).toEqual([ghost, outsider])
+		expect(usersFetch).not.toHaveBeenCalled()
 	})
 
 	it('throws guild-not-found when the bot is not in the guild', async () => {
 		const service = new UserLookupService({
 			getGuild: () => undefined,
-			fetchUser: vi.fn(),
 		})
 
 		await expect(
@@ -277,26 +223,6 @@ describe('UserLookupService', () => {
 		).rejects.toBeInstanceOf(UserLookupUnavailableError)
 	})
 
-	it('fails the whole lookup when a user fetch fails for another reason', async () => {
-		const service = new UserLookupService({
-			getGuild: () => guildWith([]),
-			fetchUser: async () => {
-				throw new Error('Discord 500')
-			},
-		})
-
-		await expect(
-			service.lookup(GUILD_ID, [idAt(1)]),
-		).rejects.toBeInstanceOf(UserLookupUnavailableError)
-		expect(logger.warn).toHaveBeenCalledWith('Discord user lookup failed', {
-			event: 'user.lookup.failed',
-			guildId: GUILD_ID,
-			errorName: 'Error',
-			errorCode: undefined,
-		})
-		expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(idAt(1))
-	})
-
 	it('times out a member fetch that never answers', async () => {
 		const service = new UserLookupService({
 			getGuild: () => ({
@@ -305,7 +231,6 @@ describe('UserLookupService', () => {
 					fetch: () => new Promise(() => {}),
 				},
 			}),
-			fetchUser: vi.fn(),
 			timeoutMs: 20,
 		})
 
@@ -314,35 +239,10 @@ describe('UserLookupService', () => {
 		).rejects.toBeInstanceOf(UserLookupUnavailableError)
 	})
 
-	it('stops starting user fetches after the deadline', async () => {
-		const ids = Array.from({ length: 10 }, (_, index) => idAt(index))
-		const fetchUser = vi.fn(
-			() =>
-				new Promise<LookupUser>((resolve) =>
-					setTimeout(() => resolve(user(ids[0] as string)), 30),
-				),
-		)
-		const service = new UserLookupService({
-			getGuild: () => guildWith([]),
-			fetchUser,
-			userFetchConcurrency: 2,
-			timeoutMs: 10,
-		})
-
-		await expect(service.lookup(GUILD_ID, ids)).rejects.toBeInstanceOf(
-			UserLookupUnavailableError,
-		)
-		await new Promise((resolve) => setTimeout(resolve, 100))
-		expect(fetchUser).toHaveBeenCalledTimes(2)
-	})
-
 	it('logs counts without user ids', async () => {
 		const member = idAt(1)
 		const service = new UserLookupService({
 			getGuild: () => guildWith([member]),
-			fetchUser: vi.fn(async () => {
-				throw unknownUser()
-			}),
 		})
 
 		await service.lookup(GUILD_ID, [member, idAt(2)])
@@ -353,7 +253,6 @@ describe('UserLookupService', () => {
 				event: 'user.lookup.completed',
 				requested: 2,
 				members: 1,
-				nonMembers: 0,
 				misses: 1,
 				status: 'success',
 			}),

@@ -14,6 +14,11 @@ interface ModeratorLookup {
 	lookup(userId: string): Promise<unknown>
 }
 
+/**
+ * Deliberately unlimited: Khronos feeds this answer into dashboard
+ * authorization and fails closed on any non-2xx, so a throughput limit here
+ * would turn into refused permissions for staff.
+ */
 export function createModerationRouter(
 	service: ModeratorLookup = new GuildModeratorLookupService(),
 ): Router {

@@ -16,7 +16,8 @@ owner. Owners and Administrators hold all four. Unknown users and users with non
 of them receive an empty `guilds` array.
 
 Missing or invalid user IDs return `400`. Missing or invalid service
-credentials return `401`. A configured guild the bot is no longer in is skipped
+credentials return `401`. The route is not rate limited: its answers feed
+dashboard authorization, which fails closed on any error. A configured guild the bot is no longer in is skipped
 and logged as `moderation.lookup.guild_missing`; it grants nothing. If the
 Discord client has not finished logging in, or a guild the bot is in cannot be
 checked (including when the five-second lookup deadline is reached), Pluto

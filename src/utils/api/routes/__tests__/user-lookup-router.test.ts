@@ -10,6 +10,7 @@ vi.mock('#lib/startup/env.js', () => ({
 	default: { API_KEY: 'test-api-key' },
 }))
 vi.mock('../../../logging/WinstonLogger.js', () => ({ logger }))
+vi.mock('../../../cache/redis-instance.js', () => ({ default: {} }))
 vi.mock('../users/user-lookup-service.js', async () => {
 	class LookupGuildNotFoundError extends Error {}
 	return {
@@ -21,8 +22,12 @@ vi.mock('../users/user-lookup-service.js', async () => {
 })
 
 import { createApiKeyAuthMiddleware } from '../../koa/setup/apiKeyAuth.js'
+import { createRouteRateLimit } from '../../koa/setup/routeRateLimit.js'
 import { pageNotFound } from '../../requests/middleware.js'
-import UserLookupRouter from '../users/user-lookup-router.js'
+import UserLookupRouter, {
+	createUserLookupRouter,
+	type UserLookup,
+} from '../users/user-lookup-router.js'
 import { LookupGuildNotFoundError } from '../users/user-lookup-service.js'
 
 const GUILD_ID = '111111111111111111'
@@ -215,5 +220,68 @@ describe('POST /internal/users/lookup', () => {
 			'Discord user lookup response failed validation',
 			expect.objectContaining({ event: 'user.lookup.invalid_response' }),
 		)
+	})
+
+	it('rate limits repeated calls with 429 and a Retry-After', async () => {
+		const counters = new Map<string, number>()
+		const expirations = new Map<string, number>()
+		const rateLimit = createRouteRateLimit({
+			name: 'user-lookup-test',
+			max: 2,
+			windowSeconds: 60,
+			cache: {
+				incr: async (key: string) => {
+					counters.set(key, (counters.get(key) ?? 0) + 1)
+					return counters.get(key) as number
+				},
+				expire: async (key: string, seconds: number) => {
+					expirations.set(key, seconds)
+					return 1
+				},
+				ttl: async () => 42,
+			},
+		})
+		const app = new Koa()
+		app.use(bodyParser())
+		app.use(
+			createUserLookupRouter(
+				{
+					lookup: async () => EMPTY,
+				} as unknown as UserLookup,
+				rateLimit,
+			).routes(),
+		)
+		server = createServer(app.callback())
+		await new Promise<void>((resolve) => {
+			server?.listen(0, '127.0.0.1', () => resolve())
+		})
+		const address = server.address()
+		if (!address || typeof address === 'string') {
+			throw new Error('Test server did not expose a TCP address')
+		}
+		const url = `http://127.0.0.1:${address.port}/internal/users/lookup`
+
+		const first = await fetch(url, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ guild_id: GUILD_ID, user_ids: [idAt(1)] }),
+		})
+		const second = await fetch(url, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ guild_id: GUILD_ID, user_ids: [idAt(1)] }),
+		})
+		const third = await fetch(url, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ guild_id: GUILD_ID, user_ids: [idAt(1)] }),
+		})
+
+		expect(first.status).toBe(200)
+		expect(second.status).toBe(200)
+		expect(third.status).toBe(429)
+		expect(await third.json()).toEqual({ error: 'rate_limited' })
+		expect(third.headers.get('retry-after')).toBe('42')
+		expect([...expirations.values()]).toEqual([60])
 	})
 })

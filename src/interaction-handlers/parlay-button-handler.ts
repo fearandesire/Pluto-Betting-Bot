@@ -7,10 +7,13 @@ import {
 	LabelBuilder,
 	MessageFlags,
 	ModalBuilder,
-	StringSelectMenuBuilder,
 	TextInputBuilder,
 	TextInputStyle,
 } from 'discord.js'
+import {
+	parlayLegPickerPayload,
+	upcomingParlayGames,
+} from '../lib/discord/builders/parlay-leg-picker.js'
 import {
 	isParlayAvailableTo,
 	PARLAY_UNAVAILABLE_MESSAGE,
@@ -85,11 +88,16 @@ export class ParlayButtonHandler extends InteractionHandler {
 					interaction.guildId,
 					identity,
 				)
-				await interaction.showModal(
-					control.action === 'add'
-						? await this.buildAddLegModal(identity)
-						: this.buildStakeModal(identity),
-				)
+				if (control.action === 'add') {
+					const games = upcomingParlayGames(
+						await this.matchCache.getMatches(),
+					)
+					await interaction.update(
+						parlayLegPickerPayload(identity, games, 0),
+					)
+					return this.none()
+				}
+				await interaction.showModal(this.buildStakeModal(identity))
 			} catch (error) {
 				logParlayBuilderError(error, {
 					action: `open_${control.action}_modal`,
@@ -434,85 +442,6 @@ export class ParlayButtonHandler extends InteractionHandler {
 				0x57f287,
 			),
 		)
-	}
-
-	private async buildAddLegModal(
-		identity: ParlayBuilderIdentity,
-	): Promise<ModalBuilder> {
-		const matches = ((await this.matchCache.getMatches()) ?? [])
-			.filter((match) => match.id && match.home_team && match.away_team)
-			.filter(
-				(match) =>
-					!match.commence_time ||
-					new Date(match.commence_time).getTime() > Date.now(),
-			)
-			.slice(0, 25)
-		if (matches.length === 0)
-			throw new Error('No upcoming games are available right now.')
-		const gameSelect = new StringSelectMenuBuilder()
-			.setCustomId('parlay_game')
-			.setPlaceholder('Choose an upcoming game')
-			.setRequired(true)
-			.addOptions(
-				matches.map((match) => ({
-					label: `${match.away_team} @ ${match.home_team}`.slice(
-						0,
-						100,
-					),
-					value: match.id!,
-					description: match.commence_time
-						? new Date(match.commence_time).toLocaleString(
-								'en-US',
-								{
-									month: 'short',
-									day: 'numeric',
-									hour: 'numeric',
-									minute: '2-digit',
-								},
-							)
-						: 'Start time TBD',
-				})),
-			)
-		return new ModalBuilder()
-			.setCustomId(buildParlayModalId(identity, 'add-leg'))
-			.setTitle('Add a parlay leg')
-			.addLabelComponents(
-				new LabelBuilder()
-					.setLabel('Game')
-					.setDescription('Choose an upcoming game')
-					.setStringSelectMenuComponent(gameSelect),
-			)
-			.addLabelComponents(
-				new LabelBuilder()
-					.setLabel('Market')
-					.setStringSelectMenuComponent(
-						new StringSelectMenuBuilder()
-							.setCustomId('parlay_market')
-							.setPlaceholder('Choose market')
-							.addOptions(
-								{ label: 'Moneyline', value: 'h2h' },
-								{ label: 'Spread', value: 'spreads' },
-								{ label: 'Total', value: 'totals' },
-							)
-							.setRequired(true),
-					),
-			)
-			.addLabelComponents(
-				new LabelBuilder()
-					.setLabel('Side')
-					.setStringSelectMenuComponent(
-						new StringSelectMenuBuilder()
-							.setCustomId('parlay_side')
-							.setPlaceholder('Choose side')
-							.addOptions(
-								{ label: 'Home team', value: 'home' },
-								{ label: 'Away team', value: 'away' },
-								{ label: 'Over', value: 'over' },
-								{ label: 'Under', value: 'under' },
-							)
-							.setRequired(true),
-					),
-			)
 	}
 
 	private buildStakeModal(identity: ParlayBuilderIdentity): ModalBuilder {

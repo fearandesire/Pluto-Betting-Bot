@@ -212,10 +212,48 @@ describe('ParlayButtonHandler', () => {
 		expect(builderService.removeLeg).not.toHaveBeenCalled()
 	})
 
-	it('carries the builder identity into the add modal', async () => {
+	it('opens the paginated game picker instead of a 25-game modal', async () => {
 		builderService.assertCurrent.mockResolvedValueOnce({})
+		matchCache.getMatches.mockResolvedValue(
+			Array.from({ length: 60 }, (_, index) => ({
+				id: `123e4567-e89b-42d3-a456-4266141740${String(index).padStart(2, '0')}`,
+				home_team: `Home ${index}`,
+				away_team: `Away ${index}`,
+				commence_time: new Date(
+					Date.UTC(2099, 0, 1) + index * 3_600_000,
+				).toISOString(),
+			})),
+		)
 		const interaction = {
 			customId: 'parlay.btn.sessionA0001.2.add',
+			user: { id: 'user-1' },
+			guildId: 'guild-1',
+			showModal: vi.fn(),
+			update: vi.fn(
+				async (_payload: {
+					components: Array<{ toJSON(): unknown }>
+				}) => undefined,
+			),
+			reply: vi.fn(async () => undefined),
+		}
+		const handler = new ParlayButtonHandler({} as never, {} as never)
+
+		await handler.parse(interaction as never)
+
+		expect(interaction.showModal).not.toHaveBeenCalled()
+		const payload = interaction.update.mock.calls[0]?.[0]
+		const json = JSON.stringify(
+			payload?.components.map((component) => component.toJSON()),
+		)
+		expect(json).toContain('parlay.pick.v2.sessionA0001.2')
+		expect(json).toContain('parlay.btn.v2.sessionA0001.2.next.1')
+		expect(json).toContain('Page 1/3 · 60 upcoming games')
+	})
+
+	it('carries the builder identity into the stake modal', async () => {
+		builderService.assertCurrent.mockResolvedValueOnce({})
+		const interaction = {
+			customId: 'parlay.btn.sessionA0001.2.stake',
 			user: { id: 'user-1' },
 			guildId: 'guild-1',
 			showModal: vi.fn(),
@@ -227,7 +265,7 @@ describe('ParlayButtonHandler', () => {
 
 		const modal = interaction.showModal.mock.calls[0]?.[0]
 		expect(modal.toJSON().custom_id).toBe(
-			'parlay.modal.sessionA0001.2.add-leg',
+			'parlay.modal.sessionA0001.2.stake',
 		)
 	})
 
