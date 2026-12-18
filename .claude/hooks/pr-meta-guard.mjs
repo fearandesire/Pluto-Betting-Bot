@@ -129,8 +129,11 @@ function fromBash(raw, dir) {
       const m = /^\u0001(\d+)\u0001$/.exec(t.v.trim())
       return m ? { v: docs[+m[1]], dyn: false } : t
     })
-    if (args[0]?.v === 'pr' && ['create', 'edit'].includes(args[1]?.v)) return ghPr(args.slice(2), args[1].v === 'create', dir, stdin)
-    if (args[0]?.v === 'api') return ghApi(args.slice(1), dir, stdin)
+    // Keep scanning past reads (`gh api .../pulls/N --jq`): a later segment may be the write.
+    const found = args[0]?.v === 'pr' && ['create', 'edit'].includes(args[1]?.v)
+      ? ghPr(args.slice(2), args[1].v === 'create', dir, stdin)
+      : args[0]?.v === 'api' ? ghApi(args.slice(1), dir, stdin) : null
+    if (found) return found
   }
   return null
 }
