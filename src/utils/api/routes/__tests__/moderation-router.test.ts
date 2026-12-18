@@ -9,6 +9,7 @@ vi.mock('#lib/startup/env.js', () => ({
 	default: { API_KEY: 'test-api-key' },
 }))
 vi.mock('../../../logging/WinstonLogger.js', () => ({ logger }))
+vi.mock('../../../cache/redis-instance.js', () => ({ default: {} }))
 vi.mock('../moderation/moderation-service.js', () => ({
 	GuildModeratorLookupService: class {
 		lookup = lookup

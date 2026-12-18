@@ -4,8 +4,6 @@ import type { UserLookupResponse } from '../user-lookup-payload-schemas.js'
 
 const DEFAULT_TIMEOUT_MS = 10_000
 const DEFAULT_MEMBER_FETCH_TIMEOUT_MS = 8_000
-const DEFAULT_USER_FETCH_CONCURRENCY = 5
-const UNKNOWN_USER_ERROR_CODE = 10_013
 
 export interface LookupUser {
 	id: string
@@ -27,10 +25,8 @@ export interface LookupGuild {
 
 interface UserLookupOptions {
 	getGuild?: (guildId: string) => LookupGuild | undefined
-	fetchUser?: (userId: string) => Promise<LookupUser>
 	timeoutMs?: number
 	memberFetchTimeoutMs?: number
-	userFetchConcurrency?: number
 }
 
 export class LookupGuildNotFoundError extends Error {
@@ -53,14 +49,6 @@ export class UserLookupUnavailableError extends Error {
 	}
 }
 
-function isUnknownUserError(error: unknown): boolean {
-	if (typeof error !== 'object' || error === null) return false
-	return (
-		Number((error as { code?: number | string }).code) ===
-		UNKNOWN_USER_ERROR_CODE
-	)
-}
-
 function errorField(error: unknown, field: 'name' | 'code'): unknown {
 	if (typeof error !== 'object' || error === null) return undefined
 	return (error as Record<string, unknown>)[field]
@@ -71,10 +59,6 @@ function getDiscordGuild(guildId: string): LookupGuild | undefined {
 	// guild is cached, and answering "not found" would be wrong and get cached.
 	if (!container.client.isReady()) throw new UserLookupUnavailableError()
 	return container.client.guilds.cache.get(guildId)
-}
-
-async function fetchDiscordUser(userId: string): Promise<LookupUser> {
-	return await container.client.users.fetch(userId, { force: true })
 }
 
 function withTimeout<T>(
@@ -101,42 +85,16 @@ function withTimeout<T>(
 	})
 }
 
-async function mapWithConcurrency<T, R>(
-	items: T[],
-	limit: number,
-	signal: AbortSignal,
-	run: (item: T) => Promise<R>,
-): Promise<R[]> {
-	const results = new Array<R>(items.length)
-	let next = 0
-	const worker = async () => {
-		while (next < items.length) {
-			signal.throwIfAborted()
-			const index = next++
-			results[index] = await run(items[index] as T)
-		}
-	}
-	await Promise.all(
-		Array.from({ length: Math.min(limit, items.length) }, worker),
-	)
-	return results
-}
-
 export class UserLookupService {
 	private readonly getGuild: (guildId: string) => LookupGuild | undefined
-	private readonly fetchUser: (userId: string) => Promise<LookupUser>
 	private readonly timeoutMs: number
 	private readonly memberFetchTimeoutMs: number
-	private readonly userFetchConcurrency: number
 
 	constructor(options: UserLookupOptions = {}) {
 		this.getGuild = options.getGuild ?? getDiscordGuild
-		this.fetchUser = options.fetchUser ?? fetchDiscordUser
 		this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
 		this.memberFetchTimeoutMs =
 			options.memberFetchTimeoutMs ?? DEFAULT_MEMBER_FETCH_TIMEOUT_MS
-		this.userFetchConcurrency =
-			options.userFetchConcurrency ?? DEFAULT_USER_FETCH_CONCURRENCY
 	}
 
 	async lookup(
@@ -145,7 +103,7 @@ export class UserLookupService {
 	): Promise<UserLookupResponse> {
 		const startedAt = performance.now()
 		let status: 'success' | 'guild_not_found' | 'unavailable' = 'success'
-		let counts = { members: 0, nonMembers: 0, misses: 0 }
+		let counts = { members: 0, misses: 0 }
 
 		try {
 			const guild = this.getGuild(guildId)
@@ -156,9 +114,7 @@ export class UserLookupService {
 				this.timeoutMs,
 			)
 			counts = {
-				members: response.users.filter((user) => user.in_guild).length,
-				nonMembers: response.users.filter((user) => !user.in_guild)
-					.length,
+				members: response.users.length,
 				misses: response.misses.length,
 			}
 			return response
@@ -198,7 +154,8 @@ export class UserLookupService {
 		signal: AbortSignal,
 	): Promise<UserLookupResponse> {
 		// One gateway request for the whole batch. It answers only for current
-		// members, so a user who left is never reported from a stale cache.
+		// members, so a user who left is never reported from a stale cache, and
+		// anyone it does not answer for is a miss, never a fetched profile.
 		const cachedBefore = new Set(
 			userIds.filter((id) => guild.members.cache.has(id)),
 		)
@@ -220,49 +177,28 @@ export class UserLookupService {
 		}
 		signal.throwIfAborted()
 
-		const found = new Map<string, { user: LookupUser; inGuild: boolean }>()
+		const memberUsers = new Map<string, LookupUser>()
 		for (const member of members.values()) {
-			found.set(member.user.id, { user: member.user, inGuild: true })
+			memberUsers.set(member.user.id, member.user)
 		}
-
-		const outsiders = userIds.filter((id) => !found.has(id))
-		// discord.js queues REST calls per route bucket; the cap keeps one
-		// request from flooding that queue.
-		const fetched = await mapWithConcurrency(
-			outsiders,
-			this.userFetchConcurrency,
-			signal,
-			async (id) => {
-				try {
-					return await this.fetchUser(id)
-				} catch (error) {
-					if (isUnknownUserError(error)) return null
-					throw error
-				}
-			},
-		)
-		outsiders.forEach((id, index) => {
-			const user = fetched[index]
-			if (user) found.set(id, { user, inGuild: false })
-		})
 
 		const users: UserLookupResponse['users'] = []
 		const misses: string[] = []
 		for (const id of userIds) {
-			const entry = found.get(id)
-			if (!entry) {
+			const user = memberUsers.get(id)
+			if (!user) {
 				misses.push(id)
 				continue
 			}
 			users.push({
 				id,
-				username: entry.user.username,
-				global_name: entry.user.globalName,
-				avatar_url: entry.user.displayAvatarURL({
+				username: user.username,
+				global_name: user.globalName,
+				avatar_url: user.displayAvatarURL({
 					extension: 'png',
 					size: 128,
 				}),
-				in_guild: entry.inGuild,
+				in_guild: true,
 			})
 		}
 		return { users, misses }

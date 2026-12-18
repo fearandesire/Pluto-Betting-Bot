@@ -22,10 +22,16 @@ vi.mock('../../utils/cache/cache-manager.js', () => ({
 
 const {
 	buildParlayButtonId,
+	buildParlayLegModalId,
+	buildParlayLegPickerControlId,
+	buildParlayLegPickerId,
 	buildParlayModalId,
 	PARLAY_BUILDER_MAX_LEGS,
 	PARLAY_BUILDER_TTL_SECONDS,
 	parseParlayButtonId,
+	parseParlayLegModalId,
+	parseParlayLegPickerControlId,
+	parseParlayLegPickerId,
 	parseParlayModalId,
 	ParlayBuilderService,
 } = await import('../ParlayBuilderService.js')
@@ -435,5 +441,49 @@ describe('ParlayBuilderService', () => {
 			parseParlayButtonId(`parlay.btn.${identity.sessionId}.9.remove`),
 		).toBeNull()
 		expect(parseParlayModalId('parlay_modal_add_leg')).toBeNull()
+	})
+
+	it('round-trips the v2 leg picker and leg modal identities', () => {
+		const identity = identityOf(makeSession(0, 9))
+		const gameId = '123e4567-e89b-42d3-a456-426614174000'
+
+		expect(
+			parseParlayLegPickerId(buildParlayLegPickerId(identity)),
+		).toEqual(identity)
+		expect(
+			parseParlayLegPickerControlId(
+				buildParlayLegPickerControlId(identity, 'page', 3),
+			),
+		).toEqual({ ...identity, control: 'page', page: 3 })
+		expect(
+			parseParlayLegPickerControlId(
+				buildParlayLegPickerControlId(identity, 'back'),
+			),
+		).toEqual({ ...identity, control: 'back' })
+		expect(
+			parseParlayLegModalId(buildParlayLegModalId(identity, gameId)),
+		).toEqual({ ...identity, gameId })
+	})
+
+	it('never reads a v2 control as a v1 one, or the other way round', () => {
+		const identity = identityOf(makeSession(0, 9))
+		const v2Button = buildParlayLegPickerControlId(identity, 'page', 1)
+		const v1Button = buildParlayButtonId(identity, 'add')
+
+		expect(parseParlayButtonId(v2Button)).toBeNull()
+		expect(parseParlayLegPickerControlId(v1Button)).toBeNull()
+		expect(
+			parseParlayLegPickerControlId(
+				`parlay.btn.v2.${identity.sessionId}.9.page`,
+			),
+		).toBeNull()
+		expect(
+			parseParlayLegPickerId('parlay.pick.v1.sessionA0001.9'),
+		).toBeNull()
+		expect(
+			parseParlayLegModalId(
+				`parlay.modal.v2.${identity.sessionId}.9.leg.not-a-uuid`,
+			),
+		).toBeNull()
 	})
 })

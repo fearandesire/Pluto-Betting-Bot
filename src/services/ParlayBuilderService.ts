@@ -55,7 +55,10 @@ export type ParlayButtonAction =
 	| 'cancel'
 	| 'remove'
 
-export type ParlayModalKind = 'add-leg' | 'stake'
+export type ParlayModalKind = 'add-leg' | 'stake' | 'leg'
+
+/** One page of the leg picker holds what a Discord select menu accepts. */
+export const PARLAY_LEG_PICKER_PAGE_SIZE = 25
 
 export const STALE_PARLAY_BUILDER_MESSAGE =
 	'This parlay builder is no longer current. Use the latest builder or run `/parlay` again.'
@@ -67,6 +70,13 @@ const BUTTON_ID_PATTERN =
 	/^parlay\.btn\.([A-Za-z0-9_-]{12})\.(0|[1-9]\d*)\.(add|stake|confirm|cancel|remove)(?:\.(0|[1-9]\d*))?$/
 const MODAL_ID_PATTERN =
 	/^parlay\.modal\.([A-Za-z0-9_-]{12})\.(0|[1-9]\d*)\.(add-leg|stake)$/
+// v2 carries the game the member picked out of the paginated leg picker.
+const LEG_MODAL_ID_PATTERN =
+	/^parlay\.modal\.v2\.([A-Za-z0-9_-]{12})\.(0|[1-9]\d*)\.leg\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
+const LEG_PICKER_ID_PATTERN =
+	/^parlay\.pick\.v2\.([A-Za-z0-9_-]{12})\.(0|[1-9]\d*)$/
+const LEG_PICKER_CONTROL_ID_PATTERN =
+	/^parlay\.btn\.v2\.([A-Za-z0-9_-]{12})\.(0|[1-9]\d*)\.(page|back)(?:\.(0|[1-9]\d*))?$/
 
 function isPlacementPhase(value: unknown): value is ParlayPlacementPhase {
 	return (
@@ -132,6 +142,73 @@ export function parseParlayModalId(
 		sessionId: match[1],
 		revision: Number(match[2]),
 		kind: match[3] as ParlayModalKind,
+	}
+}
+
+/** The leg picker's select menu; its values are the page's game ids. */
+export function buildParlayLegPickerId(
+	identity: ParlayBuilderIdentity,
+): string {
+	return `parlay.pick.v2.${identity.sessionId}.${identity.revision}`
+}
+
+export function parseParlayLegPickerId(
+	customId: string,
+): ParlayBuilderIdentity | null {
+	const match = LEG_PICKER_ID_PATTERN.exec(customId)
+	if (!match) return null
+	return { sessionId: match[1], revision: Number(match[2]) }
+}
+
+export function buildParlayLegPickerControlId(
+	identity: ParlayBuilderIdentity,
+	control: 'page' | 'back',
+	page?: number,
+): string {
+	if (control === 'page') {
+		if (!Number.isSafeInteger(page) || Number(page) < 0) {
+			throw new Error('Page controls require a nonnegative page number.')
+		}
+		return `parlay.btn.v2.${identity.sessionId}.${identity.revision}.page.${page}`
+	}
+	return `parlay.btn.v2.${identity.sessionId}.${identity.revision}.back`
+}
+
+export function parseParlayLegPickerControlId(
+	customId: string,
+):
+	| (ParlayBuilderIdentity & { control: 'page' | 'back'; page?: number })
+	| null {
+	const match = LEG_PICKER_CONTROL_ID_PATTERN.exec(customId)
+	if (!match) return null
+	const control = match[3] as 'page' | 'back'
+	const page = match[4] === undefined ? undefined : Number(match[4])
+	if ((control === 'page') !== (page !== undefined)) return null
+	return {
+		sessionId: match[1],
+		revision: Number(match[2]),
+		control,
+		...(page === undefined ? {} : { page }),
+	}
+}
+
+/** The market and side modal for the game the member picked. */
+export function buildParlayLegModalId(
+	identity: ParlayBuilderIdentity,
+	gameId: string,
+): string {
+	return `parlay.modal.v2.${identity.sessionId}.${identity.revision}.leg.${gameId}`
+}
+
+export function parseParlayLegModalId(
+	customId: string,
+): (ParlayBuilderIdentity & { gameId: string }) | null {
+	const match = LEG_MODAL_ID_PATTERN.exec(customId)
+	if (!match) return null
+	return {
+		sessionId: match[1],
+		revision: Number(match[2]),
+		gameId: match[3],
 	}
 }
 

@@ -2,6 +2,10 @@ import Router from '@koa/router'
 import { z } from 'zod'
 import { logger } from '../../../logging/WinstonLogger.js'
 import {
+	internalRouteRateLimit,
+	type RouteRateLimit,
+} from '../../koa/setup/routeRateLimit.js'
+import {
 	userLookupRequestSchema,
 	userLookupResponseSchema,
 } from '../user-lookup-payload-schemas.js'
@@ -14,12 +18,15 @@ interface UserLookup {
 	lookup(guildId: string, userIds: string[]): Promise<unknown>
 }
 
+export type { UserLookup }
+
 export function createUserLookupRouter(
 	service: UserLookup = new UserLookupService(),
+	rateLimit: RouteRateLimit = internalRouteRateLimit('user-lookup'),
 ): Router {
 	const router = new Router()
 
-	router.post('/internal/users/lookup', async (ctx) => {
+	router.post('/internal/users/lookup', rateLimit, async (ctx) => {
 		const body = userLookupRequestSchema.safeParse(ctx.request.body)
 		if (!body.success) {
 			ctx.status = 400
