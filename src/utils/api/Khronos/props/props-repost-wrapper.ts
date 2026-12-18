@@ -32,6 +32,8 @@ export type PropsRepostResult = z.infer<typeof propsRepostResultSchema>
  */
 export type PropsRepostFailure =
 	| 'rejected'
+	| 'channel_not_ours'
+	| 'channel_unchecked'
 	| 'forbidden'
 	| 'not_found'
 	| 'props_disabled'
@@ -59,28 +61,53 @@ const CONFLICT_REASONS: Record<string, PropsRepostFailure> = {
 	PROPS_REPOST_MISSING_SPORT: 'missing_sport',
 }
 
+/**
+ * Khronos' 400 codes for a channel it cannot place in this server. A wrong
+ * channel needs a different choice; an unanswered scope check needs the same
+ * request again, so the two never share copy.
+ */
+const REJECTION_REASONS: Record<string, PropsRepostFailure> = {
+	PROPS_REPOST_CHANNEL_NOT_IN_GUILD: 'channel_not_ours',
+	PROPS_REPOST_CHANNEL_SCOPE_UNAVAILABLE: 'channel_unchecked',
+}
+
 /** Failures after the request left Pluto: the repost may still be applied. */
 const MAYBE_SENT_ERRORS = new Set(['TimeoutError', 'AbortError', 'FetchError'])
 
-async function conflictReason(response: Response): Promise<PropsRepostFailure> {
+async function codeOf(response: Response): Promise<string | undefined> {
 	try {
 		const body = (await response.clone().json()) as {
 			details?: { code?: unknown }
 		}
 		const code = body?.details?.code
-		return (
-			(typeof code === 'string' && CONFLICT_REASONS[code]) || 'rejected'
-		)
+		return typeof code === 'string' ? code : undefined
 	} catch {
-		return 'rejected'
+		return undefined
 	}
+}
+
+async function conflictReason(response: Response): Promise<PropsRepostFailure> {
+	const code = await codeOf(response)
+	return (code && CONFLICT_REASONS[code]) || 'rejected'
+}
+
+async function rejectionReason(
+	response: Response,
+): Promise<PropsRepostFailure> {
+	const code = await codeOf(response)
+	return (code && REJECTION_REASONS[code]) || 'rejected'
 }
 
 async function toRepostError(error: unknown): Promise<PropsRepostError> {
 	if (error instanceof PropsRepostError) return error
 	if (error instanceof ResponseError) {
 		const { status } = error.response
-		if (status === 400) return new PropsRepostError('rejected', status)
+		if (status === 400) {
+			return new PropsRepostError(
+				await rejectionReason(error.response),
+				status,
+			)
+		}
 		if (status === 401 || status === 403) {
 			return new PropsRepostError('forbidden', status)
 		}
