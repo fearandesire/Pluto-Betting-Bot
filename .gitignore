@@ -109,6 +109,8 @@ docs/*
 !.claude/
 .claude/*
 !.claude/pstack-models.md
+!.claude/settings.json
+!.claude/hooks/
 !docs/agents/
 docs/agents/*
 !docs/agents/pr-flow.md
