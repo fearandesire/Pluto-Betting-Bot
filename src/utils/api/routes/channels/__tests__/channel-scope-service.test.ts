@@ -11,8 +11,8 @@ vi.mock('@sapphire/framework', () => ({
 }))
 
 import {
-	ChannelScopeNotFoundError,
 	type ChannelScopeClient,
+	ChannelScopeNotFoundError,
 	ChannelScopeService,
 	ChannelScopeUnavailableError,
 } from '../channel-scope-service.js'
@@ -67,7 +67,10 @@ describe('ChannelScopeService', () => {
 
 	it.each([
 		['a direct message', { id: CHANNEL_ID, guildId: null }],
-		['a channel in a guild the bot has left', { id: CHANNEL_ID, guildId: GUILD_ID }],
+		[
+			'a channel in a guild the bot has left',
+			{ id: CHANNEL_ID, guildId: GUILD_ID },
+		],
 	])('answers managed false for %s', async (_name, channel) => {
 		const service = new ChannelScopeService({
 			client: stubClient({
@@ -122,7 +125,9 @@ describe('ChannelScopeService', () => {
 		const service = new ChannelScopeService({
 			client: stubClient({
 				fetch: async () => {
-					throw Object.assign(new Error('Missing Access'), { code: 50001 })
+					throw Object.assign(new Error('Missing Access'), {
+						code: 50001,
+					})
 				},
 			}),
 		})

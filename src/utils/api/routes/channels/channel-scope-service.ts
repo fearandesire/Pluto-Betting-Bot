@@ -66,10 +66,7 @@ function defaultClient(): ChannelScopeClient {
 	}
 }
 
-function withTimeout<T>(
-	run: () => Promise<T>,
-	timeoutMs: number,
-): Promise<T> {
+function withTimeout<T>(run: () => Promise<T>, timeoutMs: number): Promise<T> {
 	return new Promise<T>((resolve, reject) => {
 		const timeout = setTimeout(() => {
 			reject(new ChannelScopeUnavailableError())
@@ -99,7 +96,9 @@ export class ChannelScopeService {
 	private readonly client: ChannelScopeClient
 	private readonly timeoutMs: number
 
-	constructor(options: { client?: ChannelScopeClient; timeoutMs?: number } = {}) {
+	constructor(
+		options: { client?: ChannelScopeClient; timeoutMs?: number } = {},
+	) {
 		this.client = options.client ?? defaultClient()
 		this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
 	}
@@ -133,6 +132,10 @@ export class ChannelScopeService {
 		if (!channel.guildId || !this.client.hasGuild(channel.guildId)) {
 			return { channel_id: channel.id, guild_id: null, managed: false }
 		}
-		return { channel_id: channel.id, guild_id: channel.guildId, managed: true }
+		return {
+			channel_id: channel.id,
+			guild_id: channel.guildId,
+			managed: true,
+		}
 	}
 }

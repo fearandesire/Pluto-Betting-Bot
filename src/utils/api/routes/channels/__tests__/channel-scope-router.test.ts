@@ -26,8 +26,8 @@ import { createApiKeyAuthMiddleware } from '../../../koa/setup/apiKeyAuth.js'
 import { createRouteRateLimit } from '../../../koa/setup/routeRateLimit.js'
 import { pageNotFound } from '../../../requests/middleware.js'
 import {
-	createChannelScopeRouter,
 	type ChannelScope,
+	createChannelScopeRouter,
 } from '../channel-scope-router.js'
 import {
 	ChannelScopeNotFoundError,
@@ -80,7 +80,8 @@ describe('GET /internal/channels/scope', () => {
 			channelId === ''
 				? `http://127.0.0.1:${address.port}/internal/channels/scope`
 				: `http://127.0.0.1:${address.port}/internal/channels/scope?channel_id=${encodeURIComponent(channelId)}`
-		const apiKey = options.apiKey === undefined ? 'test-api-key' : options.apiKey
+		const apiKey =
+			options.apiKey === undefined ? 'test-api-key' : options.apiKey
 		return fetch(url, {
 			headers: apiKey === null ? {} : { 'X-API-Key': apiKey },
 		})
@@ -190,7 +191,8 @@ describe('GET /internal/channels/scope', () => {
 			throw new Error('Test server did not expose a TCP address')
 		}
 		const url = `http://127.0.0.1:${address.port}/internal/channels/scope?channel_id=${CHANNEL_ID}`
-		const call = () => fetch(url, { headers: { 'X-API-Key': 'test-api-key' } })
+		const call = () =>
+			fetch(url, { headers: { 'X-API-Key': 'test-api-key' } })
 
 		expect((await call()).status).toBe(200)
 		expect((await call()).status).toBe(200)
