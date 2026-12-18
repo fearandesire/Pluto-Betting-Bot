@@ -6,6 +6,7 @@
 
 import env from '#lib/startup/env.js'
 import { matchCache } from '../routes/cache/match-cache.js'
+import ChannelScopeRouter from '../routes/channels/channel-scope-router.js'
 import ChannelsRoutes from '../routes/channels/channels-router.js'
 import ModerationRouter from '../routes/moderation/moderation-router.js'
 import NotificationRouter from '../routes/notifications/notifications.controller.js'
@@ -18,6 +19,7 @@ import { setupKoaApp } from './setup/koaSetup.js'
 const app = await setupKoaApp()
 
 app.use(ChannelsRoutes.routes()).use(ChannelsRoutes.allowedMethods())
+app.use(ChannelScopeRouter.routes()).use(ChannelScopeRouter.allowedMethods())
 app.use(NotificationRouter.routes()).use(NotificationRouter.allowedMethods())
 app.use(matchCache.routes()).use(matchCache.allowedMethods())
 app.use(ScheduleRouter.routes()).use(ScheduleRouter.allowedMethods())
