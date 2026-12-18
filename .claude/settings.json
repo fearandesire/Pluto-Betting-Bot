@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|mcp__.*_pull_request",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'root=$(git rev-parse --show-toplevel 2>/dev/null) && node \"$root/.claude/hooks/pr-meta-guard.mjs\"'",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'root=$(git rev-parse --show-toplevel 2>/dev/null) && node \"$root/.claude/hooks/typecheck-on-stop.mjs\"'",
+            "statusMessage": "Typecheck...",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}
