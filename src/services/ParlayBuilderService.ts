@@ -75,8 +75,10 @@ const LEG_MODAL_ID_PATTERN =
 	/^parlay\.modal\.v2\.([A-Za-z0-9_-]{12})\.(0|[1-9]\d*)\.leg\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
 const LEG_PICKER_ID_PATTERN =
 	/^parlay\.pick\.v2\.([A-Za-z0-9_-]{12})\.(0|[1-9]\d*)$/
+// One control name per button: Discord rejects a message whose components
+// share a custom id, and two page controls often target the same page.
 const LEG_PICKER_CONTROL_ID_PATTERN =
-	/^parlay\.btn\.v2\.([A-Za-z0-9_-]{12})\.(0|[1-9]\d*)\.(page|back)(?:\.(0|[1-9]\d*))?$/
+	/^parlay\.btn\.v2\.([A-Za-z0-9_-]{12})\.(0|[1-9]\d*)\.(first|prev|next|back)(?:\.(0|[1-9]\d*))?$/
 
 function isPlacementPhase(value: unknown): value is ParlayPlacementPhase {
 	return (
@@ -160,30 +162,33 @@ export function parseParlayLegPickerId(
 	return { sessionId: match[1], revision: Number(match[2]) }
 }
 
+export type ParlayLegPickerControl = 'first' | 'prev' | 'next' | 'back'
+
 export function buildParlayLegPickerControlId(
 	identity: ParlayBuilderIdentity,
-	control: 'page' | 'back',
+	control: ParlayLegPickerControl,
 	page?: number,
 ): string {
-	if (control === 'page') {
-		if (!Number.isSafeInteger(page) || Number(page) < 0) {
-			throw new Error('Page controls require a nonnegative page number.')
-		}
-		return `parlay.btn.v2.${identity.sessionId}.${identity.revision}.page.${page}`
+	const base = `parlay.btn.v2.${identity.sessionId}.${identity.revision}.${control}`
+	if (control === 'first' || control === 'back') return base
+	if (!Number.isSafeInteger(page) || Number(page) < 0) {
+		throw new Error('Page controls require a nonnegative page number.')
 	}
-	return `parlay.btn.v2.${identity.sessionId}.${identity.revision}.back`
+	return `${base}.${page}`
 }
 
-export function parseParlayLegPickerControlId(
-	customId: string,
-):
-	| (ParlayBuilderIdentity & { control: 'page' | 'back'; page?: number })
+export function parseParlayLegPickerControlId(customId: string):
+	| (ParlayBuilderIdentity & {
+			control: ParlayLegPickerControl
+			page?: number
+	  })
 	| null {
 	const match = LEG_PICKER_CONTROL_ID_PATTERN.exec(customId)
 	if (!match) return null
-	const control = match[3] as 'page' | 'back'
+	const control = match[3] as ParlayLegPickerControl
 	const page = match[4] === undefined ? undefined : Number(match[4])
-	if ((control === 'page') !== (page !== undefined)) return null
+	const targetsPage = control === 'prev' || control === 'next'
+	if (targetsPage !== (page !== undefined)) return null
 	return {
 		sessionId: match[1],
 		revision: Number(match[2]),

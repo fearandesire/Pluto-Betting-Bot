@@ -452,9 +452,14 @@ describe('ParlayBuilderService', () => {
 		).toEqual(identity)
 		expect(
 			parseParlayLegPickerControlId(
-				buildParlayLegPickerControlId(identity, 'page', 3),
+				buildParlayLegPickerControlId(identity, 'next', 3),
 			),
-		).toEqual({ ...identity, control: 'page', page: 3 })
+		).toEqual({ ...identity, control: 'next', page: 3 })
+		expect(
+			parseParlayLegPickerControlId(
+				buildParlayLegPickerControlId(identity, 'first'),
+			),
+		).toEqual({ ...identity, control: 'first' })
 		expect(
 			parseParlayLegPickerControlId(
 				buildParlayLegPickerControlId(identity, 'back'),
@@ -467,14 +472,14 @@ describe('ParlayBuilderService', () => {
 
 	it('never reads a v2 control as a v1 one, or the other way round', () => {
 		const identity = identityOf(makeSession(0, 9))
-		const v2Button = buildParlayLegPickerControlId(identity, 'page', 1)
+		const v2Button = buildParlayLegPickerControlId(identity, 'next', 1)
 		const v1Button = buildParlayButtonId(identity, 'add')
 
 		expect(parseParlayButtonId(v2Button)).toBeNull()
 		expect(parseParlayLegPickerControlId(v1Button)).toBeNull()
 		expect(
 			parseParlayLegPickerControlId(
-				`parlay.btn.v2.${identity.sessionId}.9.page`,
+				`parlay.btn.v2.${identity.sessionId}.9.next`,
 			),
 		).toBeNull()
 		expect(

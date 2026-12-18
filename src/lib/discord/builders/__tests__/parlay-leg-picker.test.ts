@@ -34,6 +34,8 @@ function game(index: number, hoursFromNow = index) {
 }
 
 const identity = { sessionId: 'sessionA0001', revision: 3 }
+// Every call pins the clock, so these fixtures never age out of "upcoming".
+const NOW = Date.UTC(2026, 11, 19)
 
 function selectValues(payload: ReturnType<typeof parlayLegPickerPayload>) {
 	const json = JSON.stringify(
@@ -53,7 +55,7 @@ describe('upcomingParlayGames', () => {
 	it('keeps every upcoming game, soonest first, without a count cap', () => {
 		const matches = Array.from({ length: 60 }, (_, index) => game(index))
 
-		const games = upcomingParlayGames(matches.reverse(), Date.now())
+		const games = upcomingParlayGames(matches.reverse(), NOW)
 
 		expect(games).toHaveLength(60)
 		expect(games[0]?.id).toBe(GAME_ID(0))
@@ -80,6 +82,7 @@ describe('parlayLegPickerPage', () => {
 	it('splits a long slate into pages of what a select menu holds', () => {
 		const games = upcomingParlayGames(
 			Array.from({ length: 60 }, (_, index) => game(index)),
+			NOW,
 		)
 
 		expect(parlayLegPickerPage(games, 0)).toMatchObject({
@@ -94,6 +97,7 @@ describe('parlayLegPickerPage', () => {
 	it('clamps a page outside the slate', () => {
 		const games = upcomingParlayGames(
 			Array.from({ length: 30 }, (_, index) => game(index)),
+			NOW,
 		)
 
 		expect(parlayLegPickerPage(games, 9).page).toBe(1)
@@ -110,6 +114,7 @@ describe('parlayLegPickerPayload', () => {
 	it('makes a game past the first page selectable', () => {
 		const games = upcomingParlayGames(
 			Array.from({ length: 60 }, (_, index) => game(index)),
+			NOW,
 		)
 
 		const first = selectValues(parlayLegPickerPayload(identity, games, 0))
@@ -123,13 +128,31 @@ describe('parlayLegPickerPayload', () => {
 	it('carries versioned page controls and a way back', () => {
 		const games = upcomingParlayGames(
 			Array.from({ length: 30 }, (_, index) => game(index)),
+			NOW,
 		)
 
 		const ids = labels(parlayLegPickerPayload(identity, games, 0))
 
 		expect(ids).toContain('parlay.pick.v2.sessionA0001.3')
-		expect(ids).toContain('parlay.btn.v2.sessionA0001.3.page.1')
+		expect(ids).toContain('parlay.btn.v2.sessionA0001.3.first')
+		expect(ids).toContain('parlay.btn.v2.sessionA0001.3.prev.0')
+		expect(ids).toContain('parlay.btn.v2.sessionA0001.3.next.1')
 		expect(ids).toContain('parlay.btn.v2.sessionA0001.3.back')
+	})
+
+	it('gives every control its own custom id on every page', () => {
+		const games = upcomingParlayGames(
+			Array.from({ length: 60 }, (_, index) => game(index)),
+			NOW,
+		)
+
+		for (const page of [0, 1, 2]) {
+			const ids = labels(parlayLegPickerPayload(identity, games, page))
+			expect(new Set(ids).size).toBe(ids.length)
+		}
+		expect(
+			new Set(labels(parlayLegPickerPayload(identity, [], 0))).size,
+		).toBe(labels(parlayLegPickerPayload(identity, [], 0)).length)
 	})
 
 	it('explains an empty slate and still offers a way back', () => {

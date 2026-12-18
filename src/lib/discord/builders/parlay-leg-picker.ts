@@ -145,7 +145,7 @@ export function parlayLegPickerPayload(
 	}
 	actions.push([
 		new ButtonBuilder()
-			.setCustomId(buildParlayLegPickerControlId(identity, 'page', 0))
+			.setCustomId(buildParlayLegPickerControlId(identity, 'first'))
 			.setLabel('First')
 			.setStyle(ButtonStyle.Secondary)
 			.setDisabled(pageData.page === 0),
@@ -153,7 +153,7 @@ export function parlayLegPickerPayload(
 			.setCustomId(
 				buildParlayLegPickerControlId(
 					identity,
-					'page',
+					'prev',
 					Math.max(0, pageData.page - 1),
 				),
 			)
@@ -164,7 +164,7 @@ export function parlayLegPickerPayload(
 			.setCustomId(
 				buildParlayLegPickerControlId(
 					identity,
-					'page',
+					'next',
 					Math.min(pageData.pages - 1, pageData.page + 1),
 				),
 			)

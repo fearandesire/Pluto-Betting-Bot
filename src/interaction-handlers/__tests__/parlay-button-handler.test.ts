@@ -246,7 +246,7 @@ describe('ParlayButtonHandler', () => {
 			payload?.components.map((component) => component.toJSON()),
 		)
 		expect(json).toContain('parlay.pick.v2.sessionA0001.2')
-		expect(json).toContain('parlay.btn.v2.sessionA0001.2.page.1')
+		expect(json).toContain('parlay.btn.v2.sessionA0001.2.next.1')
 		expect(json).toContain('Page 1/3 · 60 upcoming games')
 	})
 

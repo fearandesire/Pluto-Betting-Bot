@@ -65,11 +65,14 @@ export class ParlayLegPickerHandler extends InteractionHandler {
 			sessionId: control.sessionId,
 			revision: control.revision,
 		}
-		return this.some(
-			control.control === 'back'
-				? { kind: 'back', identity }
-				: { kind: 'page', page: control.page as number, identity },
-		)
+		if (control.control === 'back') {
+			return this.some({ kind: 'back', identity })
+		}
+		return this.some({
+			kind: 'page',
+			page: control.control === 'first' ? 0 : (control.page as number),
+			identity,
+		})
 	}
 
 	public override async run(

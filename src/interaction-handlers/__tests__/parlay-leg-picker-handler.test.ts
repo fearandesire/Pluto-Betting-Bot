@@ -147,7 +147,7 @@ describe('ParlayLegPickerHandler', () => {
 		expect(
 			handler.parse(
 				buttonInteraction(
-					'parlay.btn.v2.sessionA0001.2.page.4',
+					'parlay.btn.v2.sessionA0001.2.next.4',
 				) as never,
 			),
 		).toEqual({
@@ -218,13 +218,13 @@ describe('ParlayLegPickerHandler', () => {
 	it('turns a page and lists games the first page cannot show', async () => {
 		matchCache.getMatches.mockResolvedValue(games(60))
 		const interaction = buttonInteraction(
-			'parlay.btn.v2.sessionA0001.2.page.2',
+			'parlay.btn.v2.sessionA0001.2.prev.1',
 		)
 		const handler = new ParlayLegPickerHandler({} as never, {} as never)
 
 		await handler.run(interaction as never, {
 			kind: 'page',
-			page: 2,
+			page: 1,
 			identity: { sessionId: 'sessionA0001', revision: 2 },
 		})
 
@@ -233,10 +233,10 @@ describe('ParlayLegPickerHandler', () => {
 		const json = JSON.stringify(
 			payload?.components.map((component) => component.toJSON()),
 		)
-		expect(json).toContain('Page 3/3')
-		expect(json).toContain('Home 59')
-		expect(json).toContain('Home 50')
-		expect(json).not.toContain('Home 49')
+		expect(json).toContain('Page 2/3')
+		expect(json).toContain('Home 30')
+		expect(json).toContain('Home 25')
+		expect(json).not.toContain('Home 24')
 	})
 
 	it('follows up when a page turn falls back to a stale builder', async () => {
@@ -244,7 +244,7 @@ describe('ParlayLegPickerHandler', () => {
 			new Error(STALE_PARLAY_BUILDER_MESSAGE),
 		)
 		const interaction = buttonInteraction(
-			'parlay.btn.v2.sessionA0001.2.page.1',
+			'parlay.btn.v2.sessionA0001.2.next.1',
 		)
 		const handler = new ParlayLegPickerHandler({} as never, {} as never)
 
