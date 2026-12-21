@@ -58,6 +58,16 @@ class DiscordDeliveryDispatcher implements DeliveryDispatcher {
 	}
 
 	async deliver(envelope: DeliveryEnvelope, destinationId: string) {
+		if (envelope.kind === 'prop_board_update') {
+			const { getPropBoardRowUpdater } = await import(
+				'../../../props/PropBoardRowUpdater.js'
+			)
+			return getPropBoardRowUpdater().apply(
+				envelope.payload,
+				envelope.delivery_id,
+			)
+		}
+
 		if (envelope.kind === 'parlay_result') {
 			if (!destinationId.startsWith('dm:'))
 				throw new Error(`Invalid parlay destination ${destinationId}`)
@@ -169,6 +179,14 @@ class DiscordDeliveryDispatcher implements DeliveryDispatcher {
 
 export class SystemDiscordDeliveryDispatcher implements DeliveryDispatcher {
 	async deliver(envelope: DeliveryEnvelope, destinationId: string) {
+		if (envelope.kind === 'prop_board_update') {
+			const { channel_id, message_id } = envelope.payload
+			return sendToFakeDiscord(
+				`/channels/${encodeURIComponent(channel_id)}/messages/${encodeURIComponent(message_id)}`,
+				'PATCH',
+				{ destination_id: destinationId, envelope },
+			)
+		}
 		if (envelope.kind === 'parlay_result') {
 			if (!destinationId.startsWith('dm:'))
 				throw new Error(`Invalid parlay destination ${destinationId}`)

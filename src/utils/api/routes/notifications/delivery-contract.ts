@@ -7,8 +7,10 @@ import {
 	type H2hResultNotification,
 	h2hResultNotificationSchema,
 	type ParlayResultNotification,
+	type PropBoardUpdatePayload,
 	type PropSettledNotification,
 	parlayResultNotificationSchema,
+	propBoardUpdatePayloadSchema,
 	propSettledNotificationSchema,
 } from '../shared-payload-schemas.js'
 
@@ -17,6 +19,7 @@ export const deliveryKindSchema = z.enum([
 	'prop_settled',
 	'prop_post',
 	'h2h_result',
+	'prop_board_update',
 ])
 
 const deliveryEnvelopeBaseSchema = z.object({
@@ -42,6 +45,10 @@ export const deliveryEnvelopeSchema = z.discriminatedUnion('kind', [
 		kind: z.literal('h2h_result'),
 		payload: h2hResultNotificationSchema,
 	}),
+	deliveryEnvelopeBaseSchema.extend({
+		kind: z.literal('prop_board_update'),
+		payload: propBoardUpdatePayloadSchema,
+	}),
 ])
 
 export type DeliveryEnvelope = z.infer<typeof deliveryEnvelopeSchema>
@@ -50,6 +57,7 @@ export type DeliveryPayload =
 	| PropSettledNotification
 	| DailyPropsPayload
 	| H2hResultNotification
+	| PropBoardUpdatePayload
 
 export interface PropPostReceipt {
 	outcome_uuid: string
@@ -130,6 +138,10 @@ export function destinationIds(envelope: DeliveryEnvelope): string[] {
 	}
 	if (envelope.kind === 'parlay_result') {
 		return [`dm:${envelope.payload.user_id}`]
+	}
+	if (envelope.kind === 'prop_board_update') {
+		const { guild_id, channel_id, message_id } = envelope.payload
+		return [`prop-board-update:${guild_id}:${channel_id}:${message_id}`]
 	}
 	if (envelope.kind === 'prop_post') {
 		if (envelope.payload.boards && envelope.payload.boards.length > 0) {

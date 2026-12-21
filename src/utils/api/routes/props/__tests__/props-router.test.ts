@@ -350,3 +350,123 @@ describe('POST /props/daily', () => {
 		})
 	})
 })
+
+describe('POST /props/board-update', () => {
+	let server: Server | undefined
+
+	const boardUpdate = {
+		delivery_id: '550e8400-e29b-41d4-a716-446655440020',
+		schema_version: 1,
+		kind: 'prop_board_update',
+		occurred_at: '2026-07-14T20:00:00.000Z',
+		payload: {
+			guild_id: 'guild-1',
+			channel_id: 'channel-1',
+			message_id: 'message-1',
+			sport: 'nba',
+			rows: [
+				{
+					state: 'open',
+					shown_outcome_uuids: [
+						validPayload.props[0].over.outcome_uuid,
+						validPayload.props[0].under.outcome_uuid,
+					],
+					prop: {
+						...validPayload.props[0],
+						point: 21.5,
+						over: {
+							...validPayload.props[0].over,
+							outcome_uuid: '550e8400-e29b-41d4-a716-446655440002',
+						},
+						under: {
+							...validPayload.props[0].under,
+							outcome_uuid: '550e8400-e29b-41d4-a716-446655440003',
+						},
+					},
+				},
+			],
+		},
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks()
+		acceptDetailed.mockResolvedValue({
+			record: {
+				...queuedRecord,
+				delivery_id: boardUpdate.delivery_id,
+				kind: 'prop_board_update',
+			},
+			duplicate: false,
+		})
+	})
+
+	afterEach(async () => {
+		if (server?.listening) {
+			await new Promise<void>((resolve, reject) => {
+				server.close((error) => (error ? reject(error) : resolve()))
+			})
+		}
+	})
+
+	async function request(payload: unknown) {
+		const app = new Koa()
+		app.use(bodyParser())
+		app.use(PropsRouter.routes())
+		server = createServer(app.callback())
+		await new Promise<void>((resolve) => {
+			server.listen(0, '127.0.0.1', () => resolve())
+		})
+		const address = server.address()
+		if (!address || typeof address === 'string') {
+			throw new Error('Test server did not expose a TCP address')
+		}
+		return fetch(`http://127.0.0.1:${address.port}/props/board-update`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(payload),
+		})
+	}
+
+	it('queues a validated board update and answers 202', async () => {
+		const response = await request(boardUpdate)
+
+		expect(response.status).toBe(202)
+		expect(await response.json()).toMatchObject({
+			accepted: true,
+			delivery_id: boardUpdate.delivery_id,
+			kind: 'prop_board_update',
+		})
+		expect(acceptDetailed).toHaveBeenCalledWith(boardUpdate)
+	})
+
+	it('refuses another delivery kind with 422', async () => {
+		const response = await request(validEnvelope)
+
+		expect(response.status).toBe(422)
+		expect(acceptDetailed).not.toHaveBeenCalled()
+	})
+
+	it('refuses a closed row without a reason with 422', async () => {
+		const row = boardUpdate.payload.rows[0]
+		const response = await request({
+			...boardUpdate,
+			payload: { ...boardUpdate.payload, rows: [{ ...row, state: 'closed' }] },
+		})
+
+		expect(response.status).toBe(422)
+		expect(acceptDetailed).not.toHaveBeenCalled()
+	})
+
+	it('answers 409 for a reused delivery id and 503 when the queue fails', async () => {
+		acceptDetailed.mockRejectedValueOnce(
+			Object.assign(new Error('mismatch'), {
+				code: 'DELIVERY_PAYLOAD_MISMATCH',
+			}),
+		)
+		expect((await request(boardUpdate)).status).toBe(409)
+		server?.close()
+
+		acceptDetailed.mockRejectedValueOnce(new Error('redis down'))
+		expect((await request(boardUpdate)).status).toBe(503)
+	})
+})
