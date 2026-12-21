@@ -835,7 +835,7 @@ describe('NotificationService.processPropSettled', () => {
 			messages: { fetch: vi.fn().mockResolvedValue(message) },
 		})
 		mocks.redisGet.mockImplementation(async (key: string) =>
-			key.startsWith('props:board-moved:') &&
+			key.startsWith('props:board-touched:') &&
 			key.endsWith(payload.outcome_uuid)
 				? '1'
 				: null,

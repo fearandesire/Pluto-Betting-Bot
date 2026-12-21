@@ -33,8 +33,6 @@ export interface BoardRowsUpdate {
 	components: ComponentJson[]
 	/** Rows rewritten, by the outcome UUIDs they showed before. */
 	applied: string[][]
-	/** Rows that already show the update, e.g. after a retried edit landed. */
-	current: string[][]
 	/** Rows that already show a result; they are left alone. */
 	skipped: string[][]
 	/**
@@ -49,7 +47,8 @@ export interface BoardRowsUpdate {
 /**
  * Rewrites the board rows Khronos says changed: a row moves to the line now on
  * offer with its buttons on, or keeps its line with the buttons off and a
- * short reason. Each row is found by the outcome UUIDs its buttons carry and
+ * short reason. Each row is found by the outcome UUIDs its buttons carried
+ * before the update, or carry after it when an edit is retried, and is
  * redrawn with the board builder's own row renderer, so it reads exactly like
  * a freshly posted row. Rows that show a result, and any board already locked
  * for the game's start, are left alone.
@@ -64,25 +63,23 @@ export function updatePropBoardRows(
 		return {
 			components: cloned,
 			applied: [],
-			current: [],
 			skipped: [],
 			missing: [],
 			locked: true,
 		}
 	}
 	const applied: string[][] = []
-	const current: string[][] = []
 	const skipped: string[][] = []
 	const missing: string[][] = []
 	for (const row of rows) {
-		const found = findRow(cloned, row.shown_outcome_uuids)
-		if (!found) {
-			const target = [
+		const found =
+			findRow(cloned, row.shown_outcome_uuids) ??
+			findRow(cloned, [
 				row.prop.over.outcome_uuid,
 				row.prop.under.outcome_uuid,
-			]
-			if (findRow(cloned, target)) current.push(row.shown_outcome_uuids)
-			else missing.push(row.shown_outcome_uuids)
+			])
+		if (!found) {
+			missing.push(row.shown_outcome_uuids)
 			continue
 		}
 		if (rowHasResult(found.nodes[found.index - 1])) {
@@ -108,7 +105,6 @@ export function updatePropBoardRows(
 	return {
 		components: cloned,
 		applied,
-		current,
 		skipped,
 		missing,
 		locked: false,

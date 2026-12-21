@@ -457,11 +457,11 @@ export default class NotificationService {
 		if (v2Board) {
 			const settled = settleV2BoardComponents(components, data, tallyNoun)
 			if (!settled.touched) {
-				const { wasMovedOffBoard } = await import(
+				const { wasUpdatedOnBoard } = await import(
 					'../../../props/PropBoardRowUpdater.js'
 				)
 				if (
-					await wasMovedOffBoard(
+					await wasUpdatedOnBoard(
 						{
 							guildId: reference.guild_id,
 							channelId: reference.channel_id,

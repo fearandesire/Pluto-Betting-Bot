@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { container } from '@sapphire/framework'
 import type { Client } from 'discord.js'
+import { isV2Message } from '../../lib/discord/v2/edit.js'
 import { v2EditFlags } from '../../lib/discord/v2/kit.js'
 import { updatePropBoardRows } from '../../lib/discord/v2/prop-board-update.js'
 import { toComponentJsonList } from '../../lib/discord/v2/prop-settlement.js'
@@ -13,12 +14,14 @@ import {
 } from './prop-board-lock-store.js'
 
 /** Matches the board schedule: a board is pickable no longer than this. */
-const MOVED_TTL_SECONDS = 7 * 24 * 60 * 60
-const MOVED_KEY_PREFIX = 'props:board-moved:'
-const MOVED_MARK = '1'
+const MARK_TTL_SECONDS = 7 * 24 * 60 * 60
+const TOUCHED_KEY_PREFIX = 'props:board-touched:'
+const TOUCHED_MARK = '1'
+/** Well inside the 60-second edit lock. */
+const LEASE_RENEW_MS = 20_000
 const SEEN_KEY_PREFIX = 'props:board-seen:'
 
-type MovedRedis = Pick<RedisCacheClient, 'setex' | 'get'>
+type MarkRedis = Pick<RedisCacheClient, 'setex' | 'get'>
 
 function outcomeKey(
 	prefix: string,
@@ -42,23 +45,19 @@ function touchedOutcomes(row: BoardRowUpdate): string[] {
 }
 
 /**
- * True when a board row moved off this outcome to a newer line. Its later
- * settlement then has no row to grade on this board, and that is expected.
+ * True when a board update touched this outcome, so a settlement that finds
+ * no row for it on this board has nothing to grade there, and that is
+ * expected. Throws when Redis cannot be read, so the settlement is retried.
  */
-export async function wasMovedOffBoard(
+export async function wasUpdatedOnBoard(
 	ref: PropBoardRef,
 	outcomeUuid: string,
-	redis: MovedRedis = redisCache,
+	redis: MarkRedis = redisCache,
 ): Promise<boolean> {
-	try {
-		return (
-			(await redis.get(
-				outcomeKey(MOVED_KEY_PREFIX, ref, outcomeUuid),
-			)) === MOVED_MARK
-		)
-	} catch {
-		return false
-	}
+	const mark = await redis.get(
+		outcomeKey(TOUCHED_KEY_PREFIX, ref, outcomeUuid),
+	)
+	return mark === TOUCHED_MARK
 }
 
 export interface PropBoardRowUpdaterDeps {
@@ -67,12 +66,11 @@ export interface PropBoardRowUpdaterDeps {
 		'claimEditLock' | 'renewEditLock' | 'releaseEditLock'
 	>
 	client?: () => Client | undefined
-	redis?: MovedRedis
+	redis?: MarkRedis
 }
 
 export interface PropBoardRowUpdateResult {
 	applied: number
-	current: number
 	skipped: number
 	stale: number
 	locked: boolean
@@ -81,18 +79,18 @@ export interface PropBoardRowUpdateResult {
 /**
  * Applies a Khronos `prop_board_update` to a posted board message: rows move
  * to the line now on offer, close with a reason, or reopen. Holds the same
- * per-message lock as settlement and the start-of-game lock, and renews it
- * just before the edit so a slow fetch never writes over their result.
- * Retries are safe: a row already showing the update counts as done, and an
- * update older than the last one applied to its row is dropped, because the
- * queue does not keep deliveries in order. Throws
- * so the delivery queue retries a busy message, a row this update cannot find
- * yet (an earlier move still on its way), or a failed moved-line mark.
+ * per-message lock as settlement and the start-of-game lock, renews it while
+ * Discord is slow, and checks it still holds it just before the edit, so it
+ * never writes over their result. A retry redraws the same row, and an update
+ * older than the last one applied to its row is dropped, because the queue
+ * does not keep deliveries in order. Throws so the queue retries a busy
+ * message, a row this update cannot find yet (an earlier move still on its
+ * way), or a mark that could not be written.
  */
 export class PropBoardRowUpdater {
 	private readonly store: NonNullable<PropBoardRowUpdaterDeps['store']>
 	private readonly client: () => Client | undefined
-	private readonly redis: MovedRedis
+	private readonly redis: MarkRedis
 
 	constructor(deps: PropBoardRowUpdaterDeps = {}) {
 		this.store = deps.store ?? new PropBoardLockStore()
@@ -125,6 +123,10 @@ export class PropBoardRowUpdater {
 		if (!(await this.store.claimEditLock(ref, token))) {
 			throw busy()
 		}
+		const lease = setInterval(() => {
+			void this.store.renewEditLock(ref, token).catch(() => {})
+		}, LEASE_RENEW_MS)
+		lease.unref?.()
 		try {
 			const channel = await client.channels.fetch(ref.channelId)
 			if (
@@ -155,30 +157,32 @@ export class PropBoardRowUpdater {
 				rows,
 				payload.sport,
 			)
-			if (update.applied.length > 0) {
+			// A single-prop embed post has no board row to redraw.
+			const isBoard = isV2Message(message)
+			if (isBoard && update.applied.length > 0) {
 				if (!(await this.store.renewEditLock(ref, token))) throw busy()
 				await message.edit({
 					components: update.components as never,
 					flags: v2EditFlags(),
 				})
 			}
-			const shown = new Set(
-				[...update.applied, ...update.current].map((uuids) =>
-					uuids.join(),
-				),
+			const missing = new Set(
+				isBoard ? update.missing.map((uuids) => uuids.join()) : [],
 			)
 			await this.remember(
 				ref,
-				rows.filter((row) => shown.has(row.shown_outcome_uuids.join())),
+				rows.filter(
+					(row) => !missing.has(row.shown_outcome_uuids.join()),
+				),
 				occurredMs,
 			)
 			logger.info({
 				event: 'props.board_update.applied',
 				...fields,
-				rows_applied: update.applied.length,
-				rows_current: update.current.length,
+				rows_applied: isBoard ? update.applied.length : 0,
 				rows_skipped: update.skipped.length,
-				rows_missing: update.missing.length,
+				rows_missing: missing.size,
+				is_board: isBoard,
 				rows_stale: stale,
 				locked: update.locked,
 				rows: payload.rows.map((row) => ({
@@ -192,22 +196,22 @@ export class PropBoardRowUpdater {
 					reason: row.state === 'closed' ? row.reason : null,
 				})),
 			})
-			if (update.missing.length > 0) {
+			if (missing.size > 0) {
 				throw Object.assign(
 					new Error(
-						`${update.missing.length} board row(s) not on the message yet`,
+						`${missing.size} board row(s) not on the message yet`,
 					),
 					{ code: 'PROP_BOARD_ROW_PENDING' },
 				)
 			}
 			return {
-				applied: update.applied.length,
-				current: update.current.length,
+				applied: isBoard ? update.applied.length : 0,
 				skipped: update.skipped.length,
 				stale,
 				locked: update.locked,
 			}
 		} finally {
+			clearInterval(lease)
 			await this.store.releaseEditLock(ref, token).catch(() => {})
 		}
 	}
@@ -226,33 +230,26 @@ export class PropBoardRowUpdater {
 	}
 
 	/**
-	 * Records when each row was updated, and marks the outcomes a moved row
-	 * left so their settlement skips this board.
+	 * Records when each row was updated, and that its outcomes were handled on
+	 * this board: ones the row left, or never reached because the board was
+	 * locked or graded first, are then skipped when they settle.
 	 */
 	private async remember(
 		ref: PropBoardRef,
 		rows: readonly BoardRowUpdate[],
 		occurredMs: number,
 	): Promise<void> {
-		for (const row of rows) {
-			const now = new Set([
-				row.prop.over.outcome_uuid,
-				row.prop.under.outcome_uuid,
-			])
-			for (const uuid of touchedOutcomes(row)) {
-				if (!now.has(uuid)) {
-					await this.redis.setex(
-						outcomeKey(MOVED_KEY_PREFIX, ref, uuid),
-						MOVED_TTL_SECONDS,
-						MOVED_MARK,
-					)
-				}
-				await this.redis.setex(
-					outcomeKey(SEEN_KEY_PREFIX, ref, uuid),
-					MOVED_TTL_SECONDS,
-					String(occurredMs),
-				)
-			}
+		for (const uuid of new Set(rows.flatMap(touchedOutcomes))) {
+			await this.redis.setex(
+				outcomeKey(TOUCHED_KEY_PREFIX, ref, uuid),
+				MARK_TTL_SECONDS,
+				TOUCHED_MARK,
+			)
+			await this.redis.setex(
+				outcomeKey(SEEN_KEY_PREFIX, ref, uuid),
+				MARK_TTL_SECONDS,
+				String(occurredMs),
+			)
 		}
 	}
 }

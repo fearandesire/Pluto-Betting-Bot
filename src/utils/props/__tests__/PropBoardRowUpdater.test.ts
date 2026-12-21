@@ -9,7 +9,7 @@ vi.mock('../../logging/WinstonLogger.js', () => ({
 }))
 
 const { InMemoryRedis } = await import('../../cache/redis-instance.js')
-const { PropBoardRowUpdater, wasMovedOffBoard } = await import(
+const { PropBoardRowUpdater, wasUpdatedOnBoard } = await import(
 	'../PropBoardRowUpdater.js'
 )
 const { PropBoardLockStore } = await import('../prop-board-lock-store.js')
@@ -23,6 +23,10 @@ const { toJsonComponents } = await import(
 const T1 = '2026-12-21T16:00:00.000Z'
 const T2 = '2026-12-21T17:00:00.000Z'
 const T3 = '2026-12-21T18:00:00.000Z'
+
+const { lockPropBoardComponents } = await import(
+	'../../../lib/discord/v2/prop-lock.js'
+)
 
 const ref = { guildId: '100', channelId: '200', messageId: '300' }
 const uuid = (n: number) =>
@@ -65,9 +69,11 @@ describe('PropBoardRowUpdater', () => {
 	let store: InstanceType<typeof PropBoardLockStore>
 	let edit: ReturnType<typeof vi.fn>
 	let components: unknown[]
+	let v2: boolean
 	let updater: InstanceType<typeof PropBoardRowUpdater>
 
 	beforeEach(() => {
+		v2 = true
 		redis = new InMemoryRedis()
 		store = new PropBoardLockStore(redis)
 		components = toJsonComponents(
@@ -95,7 +101,11 @@ describe('PropBoardRowUpdater', () => {
 							isTextBased: () => true,
 							guildId: ref.guildId,
 							messages: {
-								fetch: async () => ({ components, edit }),
+								fetch: async () => ({
+									components,
+									edit,
+									flags: { has: () => v2 },
+								}),
 							},
 						}),
 					},
@@ -107,7 +117,6 @@ describe('PropBoardRowUpdater', () => {
 		await expect(updater.apply(payload, 'delivery-1', T1)).resolves.toEqual(
 			{
 				applied: 1,
-				current: 0,
 				skipped: 0,
 				stale: 0,
 				locked: false,
@@ -118,8 +127,7 @@ describe('PropBoardRowUpdater', () => {
 		expect(sent).toContain(`prop_${uuid(3)}`)
 		expect(sent).not.toContain(`prop_${uuid(1)}`)
 
-		await expect(wasMovedOffBoard(ref, uuid(1), redis)).resolves.toBe(true)
-		await expect(wasMovedOffBoard(ref, uuid(3), redis)).resolves.toBe(false)
+		await expect(wasUpdatedOnBoard(ref, uuid(1), redis)).resolves.toBe(true)
 	})
 
 	it('waits while settlement or the start lock holds the message', async () => {
@@ -182,8 +190,58 @@ describe('PropBoardRowUpdater', () => {
 		await updater.apply(row('open', third, prop), 'delivery-3', T3)
 		await updater.apply(row('open', prop, moved), 'delivery-1', T1)
 		await updater.apply(row('open', moved, third), 'delivery-2', T2)
-		expect(edit).not.toHaveBeenCalled()
+		expect(edit).toHaveBeenCalledTimes(1)
 		expect(board()).toContain(`prop_${uuid(1)}`)
+	})
+
+	it('reopens a closed row when the move away and back arrive out of order', async () => {
+		await updater.apply(row('closed', prop, prop), 'delivery-1', T1)
+		expect(board()).toContain('"disabled":true')
+
+		await updater.apply(row('open', moved, prop), 'delivery-3', T3)
+		await updater.apply(row('open', prop, moved), 'delivery-2', T2)
+
+		expect(board()).toContain(`prop_${uuid(1)}`)
+		expect(board()).not.toContain('"disabled":true')
+	})
+
+	it('keeps the lock while a slow edit is in flight', async () => {
+		vi.useFakeTimers()
+		try {
+			const renew = vi.spyOn(store, 'renewEditLock')
+			let finish = () => {}
+			edit.mockImplementationOnce(
+				() =>
+					new Promise<void>((resolve) => {
+						finish = resolve
+					}),
+			)
+			const applying = updater.apply(payload, 'delivery-1', T1)
+			await vi.advanceTimersByTimeAsync(90_000)
+			const during = renew.mock.calls.length
+			expect(during).toBeGreaterThanOrEqual(5)
+			finish()
+			await applying
+			await vi.advanceTimersByTimeAsync(60_000)
+			expect(renew).toHaveBeenCalledTimes(during)
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it('lets a new line settle quietly when the board locked before the move landed', async () => {
+		components = lockPropBoardComponents(components as never).components
+		await expect(
+			updater.apply(payload, 'delivery-1', T1),
+		).resolves.toMatchObject({ applied: 0, locked: true })
+		expect(edit).not.toHaveBeenCalled()
+		await expect(wasUpdatedOnBoard(ref, uuid(3), redis)).resolves.toBe(true)
+	})
+
+	it('leaves a single-prop embed post alone', async () => {
+		v2 = false
+		await updater.apply(payload, 'delivery-1', T1)
+		expect(edit).not.toHaveBeenCalled()
 	})
 
 	it('repairs the moved marks when an edit landed but its marks did not', async () => {
@@ -192,13 +250,15 @@ describe('PropBoardRowUpdater', () => {
 		await expect(updater.apply(payload, 'delivery-1', T1)).rejects.toThrow(
 			'redis down',
 		)
-		await expect(wasMovedOffBoard(ref, uuid(1), redis)).resolves.toBe(false)
+		await expect(wasUpdatedOnBoard(ref, uuid(1), redis)).resolves.toBe(
+			false,
+		)
 
 		await expect(
 			updater.apply(payload, 'delivery-1', T1),
-		).resolves.toMatchObject({ applied: 0, current: 1 })
-		expect(edit).toHaveBeenCalledTimes(1)
-		await expect(wasMovedOffBoard(ref, uuid(1), redis)).resolves.toBe(true)
+		).resolves.toMatchObject({ applied: 1 })
+		expect(board()).toContain(`prop_${uuid(3)}`)
+		await expect(wasUpdatedOnBoard(ref, uuid(1), redis)).resolves.toBe(true)
 	})
 
 	it('does not edit once another editor has taken the lock over', async () => {
