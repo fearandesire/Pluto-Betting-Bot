@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { assertV2Budget } from '../../v2/kit.js'
 import {
 	isPickLimitRefusal,
+	PROP_UNSERVABLE_FALLBACK_COPY,
 	type PickLimitRefusalDetails,
 	pickRefusalPayload,
 	pickRefusalScope,
 	predictionLimitRefusal,
+	propUnservableRefusal,
 } from '../prop-refusal.js'
 
 const used = {
