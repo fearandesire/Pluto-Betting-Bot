@@ -62,6 +62,40 @@ describe('picks custom-id codec', () => {
 		expect(decodePicksRoute(encodePicksRoute(route))).toEqual(route)
 	})
 
+	it("keeps every route within Discord's 100-character custom_id limit for UUID ids", () => {
+		const uuid = '019a5115-b10d-75df-beda-15e68e332a28'
+		const routes: PicksRoute[] = [
+			{ action: 'view', scope: { kind: 'event', eventId: uuid } },
+			{ action: 'history', scope: { kind: 'event', eventId: uuid } },
+			{
+				action: 'cancel',
+				scope: { kind: 'event', eventId: uuid },
+				predictionId: uuid,
+			},
+			{ action: 'reset', eventId: uuid },
+			{ action: 'reset-ok', eventId: uuid },
+		]
+		for (const route of routes) {
+			const id = encodePicksRoute(route)
+			expect(id.length).toBeLessThanOrEqual(100)
+			expect(decodePicksRoute(id)).toEqual(route)
+		}
+	})
+
+	it('drops the game scope from a cancel id that would pass 100 characters', () => {
+		const id = encodePicksRoute({
+			action: 'cancel',
+			scope: { kind: 'event', eventId: 'e'.repeat(64) },
+			predictionId: '019a5115-b10d-75df-beda-15e68e332a28',
+		})
+		expect(id.length).toBeLessThanOrEqual(100)
+		expect(decodePicksRoute(id)).toEqual({
+			action: 'cancel',
+			scope: { kind: 'all' },
+			predictionId: '019a5115-b10d-75df-beda-15e68e332a28',
+		})
+	})
+
 	it('refuses foreign ids and broken encodings', () => {
 		expect(decodePicksRoute('picks.v2.view.a')).toBeNull()
 		expect(decodePicksRoute('picks.v1.view')).toBeNull()
@@ -129,12 +163,8 @@ describe('myPicksPayload', () => {
 		expect(json).toContain('LAL vs. BOS')
 		expect(json).toContain('Giannis Antetokounmpo Over 12.5 Rebounds')
 		expect(json).toContain('Reset all picks for this game')
-		expect(json).toContain(
-			`picks.v1.cancel.a.${Buffer.from('pred-1').toString('base64url')}`,
-		)
-		expect(json).toContain(
-			`picks.v1.reset.${Buffer.from('evt-1').toString('base64url')}`,
-		)
+		expect(json).toContain('picks.v1.cancel.a.pred-1')
+		expect(json).toContain('picks.v1.reset.evt-1')
 	})
 
 	it('keeps every custom id unique across games', () => {

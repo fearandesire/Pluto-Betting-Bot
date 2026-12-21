@@ -251,8 +251,8 @@ describe('pickRefusalPayload', () => {
 		)
 		const view = json.match(/picks\.v1\.view\.[^"\\]+/)?.[0] ?? ''
 		const history = json.match(/picks\.v1\.history\.[^"\\]+/)?.[0] ?? ''
-		expect(view).toContain(Buffer.from('evt-1').toString('base64url'))
-		expect(history).toContain(Buffer.from('evt-1').toString('base64url'))
+		expect(view).toBe('picks.v1.view.e:evt-1')
+		expect(history).toBe('picks.v1.history.e:evt-1')
 	})
 })
 

@@ -26,16 +26,22 @@ const PICK_COST = 3
 /** A game heading, its reset row and the divider after it. */
 const GAME_COST = 1 + 2 + 1
 
+/** Discord rejects a whole message when any custom_id passes 100 characters. */
+export const CUSTOM_ID_MAX = 100
+
+/** Ids Khronos and Goracle hand out (UUIDs, slugs) travel as they are. */
+const PLAIN_ID_RE = /^[A-Za-z0-9_-]{1,64}$/
+
+/** Anything else travels base64url-encoded behind a `~` marker. */
 const encodeId = (value: string) =>
-	Buffer.from(value, 'utf8').toString('base64url')
+	PLAIN_ID_RE.test(value)
+		? value
+		: `~${Buffer.from(value, 'utf8').toString('base64url')}`
 
 const decodeId = (value: string): string | null => {
-	try {
-		const decoded = Buffer.from(value, 'base64url').toString('utf8')
-		return decoded ? decoded : null
-	} catch {
-		return null
-	}
+	if (!value.startsWith('~')) return PLAIN_ID_RE.test(value) ? value : null
+	const decoded = Buffer.from(value.slice(1), 'base64url').toString('utf8')
+	return decoded ? decoded : null
 }
 
 const scopePart = (scope: PickScope) =>
@@ -62,8 +68,13 @@ export function encodePicksRoute(route: PicksRoute): string {
 			return `picks.v1.view.${scopePart(route.scope)}`
 		case 'history':
 			return `picks.v1.history.${scopePart(route.scope)}`
-		case 'cancel':
-			return `picks.v1.cancel.${scopePart(route.scope)}.${encodeId(route.predictionId)}`
+		case 'cancel': {
+			const id = `picks.v1.cancel.${scopePart(route.scope)}.${encodeId(route.predictionId)}`
+			// A long game id drops the scope; the view then reopens on every game.
+			return id.length <= CUSTOM_ID_MAX
+				? id
+				: `picks.v1.cancel.a.${encodeId(route.predictionId)}`
+		}
 		case 'reset':
 			return `picks.v1.reset.${encodeId(route.eventId)}`
 		case 'reset-ok':

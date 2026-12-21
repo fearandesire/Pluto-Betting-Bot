@@ -143,9 +143,7 @@ describe('the vote reply seam', () => {
 		expect(interaction.user.id).toBe('member-1')
 		const json = JSON.stringify(payload)
 		expect(json).toContain('Pick placed')
-		expect(json).toContain(
-			`picks.v1.view.e:${Buffer.from('evt-1').toString('base64url')}`,
-		)
+		expect(json).toContain('picks.v1.view.e:evt-1')
 		expect(mocks.apiErrorMessage).not.toHaveBeenCalled()
 	})
 
