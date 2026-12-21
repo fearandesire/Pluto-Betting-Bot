@@ -1,3 +1,7 @@
+vi.mock('../../../lib/startup/env.js', () => ({
+	default: { USE_MOCK_DATA: true },
+}))
+
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@sapphire/framework', () => ({ container: {} }))

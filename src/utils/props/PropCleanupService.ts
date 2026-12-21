@@ -12,9 +12,10 @@ import {
 import { predictionPostState } from '../../lib/discord/v2/prop-cleanup.js'
 import GuildWrapper from '../api/Khronos/guild/guild-wrapper.js'
 import { logger } from '../logging/WinstonLogger.js'
+import { PROP_CLEANUP_MAX_SCAN_MESSAGES } from './prop-cleanup-limits.js'
 
-/** Upper bound on messages checked in one run; older posts are reported as unchecked. */
-export const PROP_CLEANUP_MAX_SCAN_MESSAGES = 10_000
+export { PROP_CLEANUP_MAX_SCAN_MESSAGES } from './prop-cleanup-limits.js'
+
 const SCAN_PAGE_SIZE = 100
 const BULK_DELETE_LIMIT = 100
 const BULK_DELETE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000

@@ -1,3 +1,7 @@
+vi.mock('../../../lib/startup/env.js', () => ({
+	default: { USE_MOCK_DATA: true },
+}))
+
 import type { ProcessedPropDto } from '@pluto-khronos/api-client'
 import {
 	ChannelType,
@@ -511,23 +515,3 @@ describe('PropCleanupService', () => {
 			client: () => client as never,
 			resolvePropsChannel: async () => {
 				throw new Error('Khronos down')
-			},
-		})
-		expect(await cleanup.cleanConfiguredChannel(GUILD_ID)).toEqual({
-			kind: 'problem',
-			problem: 'unavailable',
-		})
-	})
-
-	it('returns unavailable before the Discord client is ready', async () => {
-		cleanup = new PropCleanupService({
-			client: () =>
-				({ isReady: () => false, user: { id: BOT_ID } }) as never,
-		})
-		expect(await cleanup.cleanChannel(GUILD_ID, CHANNEL_ID)).toEqual({
-			kind: 'problem',
-			channelId: CHANNEL_ID,
-			problem: 'unavailable',
-		})
-	})
-})

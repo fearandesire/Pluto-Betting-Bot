@@ -1,3 +1,7 @@
+vi.mock('../../../lib/startup/env.js', () => ({
+	default: { USE_MOCK_DATA: true },
+}))
+
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mockCleanChannel = vi.fn()

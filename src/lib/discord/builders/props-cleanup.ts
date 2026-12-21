@@ -1,7 +1,5 @@
-import {
-	type CleanupResult,
-	PROP_CLEANUP_MAX_SCAN_MESSAGES,
-} from '../../../utils/props/PropCleanupService.js'
+import type { CleanupResult } from '../../../utils/props/PropCleanupService.js'
+import { PROP_CLEANUP_MAX_SCAN_MESSAGES } from '../../../utils/props/prop-cleanup-limits.js'
 import type { CleanupSchedule } from '../../../utils/props/prop-cleanup-schedule.js'
 import { accent, divider, footer, text, v2Payload } from '../v2/kit.js'
 
