@@ -15,6 +15,7 @@ import {
 /** Matches the board schedule: a board is pickable no longer than this. */
 const MOVED_TTL_SECONDS = 7 * 24 * 60 * 60
 const MOVED_KEY_PREFIX = 'props:board-moved:'
+const MOVED_MARK = '1'
 
 type MovedRedis = Pick<RedisCacheClient, 'setex' | 'get'>
 
@@ -32,7 +33,7 @@ export async function wasMovedOffBoard(
 	redis: MovedRedis = redisCache,
 ): Promise<boolean> {
 	try {
-		return (await redis.get(movedKey(ref, outcomeUuid))) !== null
+		return (await redis.get(movedKey(ref, outcomeUuid))) === MOVED_MARK
 	} catch {
 		return false
 	}
@@ -161,7 +162,7 @@ export class PropBoardRowUpdater {
 			for (const uuid of row.shown_outcome_uuids) {
 				if (now.has(uuid)) continue
 				await this.redis
-					.setex(movedKey(ref, uuid), MOVED_TTL_SECONDS, '1')
+					.setex(movedKey(ref, uuid), MOVED_TTL_SECONDS, MOVED_MARK)
 					.catch((error: unknown) =>
 						logger.warn({
 							event: 'props.board_update.moved_mark_failed',

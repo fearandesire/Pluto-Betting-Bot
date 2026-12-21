@@ -797,6 +797,54 @@ describe('NotificationService.processPropSettled', () => {
 		expect(message.edit).not.toHaveBeenCalled()
 	})
 
+	it('accepts a settlement for a line the board already moved off', async () => {
+		const message = {
+			embeds: [],
+			components: propBoardPayload({
+				props: [
+					{
+						commence_time: '2026-10-04T20:25:00Z',
+						market_key: 'player_pass_yds',
+						description: 'Patrick Mahomes',
+						point: 275.5,
+						over: {
+							outcome_uuid: 'over-2',
+							outcome_name: 'Over',
+							price: -115,
+						},
+						under: {
+							outcome_uuid: 'under-2',
+							outcome_name: 'Under',
+							price: 105,
+						},
+					},
+				] as never,
+				sport: 'nfl',
+				teams: {
+					homeAbbrev: ['KC'],
+					awayAbbrev: ['BUF'],
+					homeColor: 0xe31837,
+				},
+			}).components,
+			flags: { has: () => true },
+			edit: vi.fn(),
+		} as any
+		mocks.fetchChannel.mockResolvedValue({
+			guildId: 'guild-1',
+			isTextBased: () => true,
+			messages: { fetch: vi.fn().mockResolvedValue(message) },
+		})
+		mocks.redisGet.mockImplementation(async (key: string) =>
+			key.startsWith('props:board-moved:') &&
+			key.endsWith(payload.outcome_uuid)
+				? '1'
+				: null,
+		)
+
+		await new NotificationService().processPropSettled(payload)
+		expect(message.edit).not.toHaveBeenCalled()
+	})
+
 	it('announces a corrected result in its own message and still re-grades the post', async () => {
 		const message = createMessage()
 		const send = vi.fn().mockResolvedValue({ id: 'correction-1' })
