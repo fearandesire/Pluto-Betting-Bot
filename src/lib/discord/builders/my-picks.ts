@@ -10,18 +10,21 @@ import {
 	footer,
 	section,
 	text,
+	V2_MAX_COMPONENTS,
 	v2Payload,
 	type V2Item,
 	type V2MessagePayload,
 } from '../v2/kit.js'
 
-/** A member rarely holds more than a handful; past this the view stays readable. */
-export const MY_PICKS_MAX_SHOWN = 12
+/** Which picks the view lists: one game, or every game with a pick pending. */
+export type PickScope = { kind: 'all' } | { kind: 'event'; eventId: string }
 
 export const MY_PICKS_HISTORY_MAX_SHOWN = 10
 
-/** Which picks the view lists: one game, or every game with a pick pending. */
-export type PickScope = { kind: 'all' } | { kind: 'event'; eventId: string }
+/** A pick section costs a section, its text and its button. */
+const PICK_COST = 3
+/** A game heading, its reset row and the divider after it. */
+const GAME_COST = 1 + 2 + 1
 
 const encodeId = (value: string) =>
 	Buffer.from(value, 'utf8').toString('base64url')
@@ -161,7 +164,8 @@ const resetRow = (pick: AllUserPredictionsDto) =>
  * The member's active picks, grouped per game, each with its own Cancel
  * button and each game with a Reset-all control. `notice` is the one-line
  * result banner the last action produced, kept so the re-render explains
- * what just happened.
+ * what just happened. Games are added while the 40-component budget allows,
+ * so the message never silently drops a button.
  */
 export function myPicksPayload(args: {
 	picks: AllUserPredictionsDto[]
@@ -173,10 +177,9 @@ export function myPicksPayload(args: {
 		scope.kind === 'event' && picks[0]
 			? `## 🎯 My picks · ${gameLabel(picks[0])}`
 			: '## 🎯 My picks'
-	const shown = picks.slice(0, MY_PICKS_MAX_SHOWN)
 	const blocks: V2Item[] = [text(heading)]
 	if (notice) blocks.push(text(notice))
-	if (shown.length === 0) {
+	if (picks.length === 0) {
 		blocks.push(
 			text(
 				scope.kind === 'event'
@@ -189,22 +192,30 @@ export function myPicksPayload(args: {
 		)
 		return v2Payload({ blocks })
 	}
-	if (scope.kind === 'all' && shown.length > 0) {
+	if (scope.kind === 'all') {
 		blocks.push(text('Cancel a pick to free its slot for the game.'))
 	}
-	for (const [, gamePicks] of groupByGame(shown)) {
+	// Container, the heading blocks already added, and room for both footers.
+	let used = 1 + blocks.length + 2
+	let shown = 0
+	for (const [, gamePicks] of groupByGame(picks)) {
+		// Game heading, at least one pick, reset row and divider.
+		if (used + GAME_COST + PICK_COST > V2_MAX_COMPONENTS) break
 		blocks.push(text(`### ${gameLabel(gamePicks[0])}`))
+		used += 1
 		for (const pick of gamePicks) {
-			blocks.push(
-				section(pickLine(pick), cancelButton(scope, pick.id)),
-			)
+			if (used + PICK_COST + 3 > V2_MAX_COMPONENTS) break
+			blocks.push(section(pickLine(pick), cancelButton(scope, pick.id)))
+			used += PICK_COST
+			shown += 1
 		}
 		blocks.push(resetRow(gamePicks[0]), divider())
+		used += 3
 	}
-	if (picks.length > shown.length) {
+	if (picks.length > shown) {
 		blocks.push(
 			footer(
-				`Showing ${shown.length} of ${picks.length} active picks. The rest appear as these settle.`,
+				`Showing ${shown} of ${picks.length} active picks. The rest appear as these settle.`,
 			),
 		)
 	}

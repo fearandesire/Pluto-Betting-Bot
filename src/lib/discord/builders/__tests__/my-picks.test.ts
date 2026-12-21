@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AllUserPredictionsDto } from '@pluto-khronos/api-client'
 import {
-	MY_PICKS_MAX_SHOWN,
 	decodePicksRoute,
 	encodePicksRoute,
 	myPicksHistoryPayload,
@@ -151,16 +150,24 @@ describe('myPicksPayload', () => {
 		expect(json).toContain('Tap a pick button')
 	})
 
-	it('notes when the member holds more picks than it shows', () => {
-		const picks = Array.from({ length: MY_PICKS_MAX_SHOWN + 1 }, (_, i) =>
+	it('stops adding games when the component budget is full and says so', () => {
+		const picks = Array.from({ length: 20 }, (_, i) =>
 			makePick({ id: `pred-${i}`, event_id: `evt-${i}`, match_string: `G${i} vs. G${i + 1}` }),
 		)
-		const json = JSON.stringify(
-			myPicksPayload({ picks, scope: { kind: 'all' } }),
+		const payload = myPicksPayload({ picks, scope: { kind: 'all' } })
+		assertV2Budget(payload)
+		const json = JSON.stringify(payload)
+		expect(json).toMatch(/Showing \d+ of 20 active picks/)
+		expect(json).not.toContain('Showing 20 of 20')
+	})
+
+	it('fits one game with several picks', () => {
+		const picks = Array.from({ length: 4 }, (_, i) =>
+			makePick({ id: `pred-${i}`, description: `Player ${i}` }),
 		)
-		expect(json).toContain(
-			`Showing ${MY_PICKS_MAX_SHOWN} of ${MY_PICKS_MAX_SHOWN + 1} active picks`,
-		)
+		const payload = myPicksPayload({ picks, scope: { kind: 'all' } })
+		assertV2Budget(payload)
+		expect(JSON.stringify(payload)).toContain('Player 3')
 	})
 })
 
