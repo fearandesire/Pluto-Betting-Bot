@@ -430,10 +430,7 @@ describe('pick rules', () => {
 
 	it.each([
 		[1, '### Player props\n1 per game, separate from your game pick'],
-		[
-			3,
-			'### Player props\nUp to 3 per game, separate from your game pick',
-		],
+		[3, '### Player props\nUp to 3 per game, separate from your game pick'],
 		[null, '### Player props\nSeparate from your game pick'],
 		[undefined, '### Player props\nSeparate from your game pick'],
 		[0, '### Player props\nSeparate from your game pick'],
