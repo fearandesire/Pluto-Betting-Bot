@@ -64,7 +64,7 @@ export function propBoardPayload(args: {
 }): V2MessagePayload {
 	const { props, sport, teams, game, propsPerGame } = args
 	const pairs = props.slice(0, PROP_BOARD_MAX_PAIRS)
-	const kickoff = kickoffStamp(pairs[0]?.commence_time, 't')
+	const kickoff = kickoffStamp(pairs[0]?.commence_time)
 	const away = withEmoji(teams.awayEmoji, teams.awayAbbrev)
 	const home = withEmoji(teams.homeEmoji, teams.homeAbbrev)
 	const matchup = `${away} vs. ${home}`
@@ -237,20 +237,20 @@ export function injuryTag(status: string | null | undefined): string | null {
 }
 
 /**
- * Discord timestamp so every viewer reads the start in their own zone: `t` is
- * the time alone for the board heading, `f` adds the date for the Browse list.
+ * Discord's short date and time (`f`), so every viewer reads the start in
+ * their own zone and a board posted the day before still names the day.
  */
-function kickoffStamp(
-	commenceTime: string | undefined,
-	style: 't' | 'f' = 'f',
-): string | null {
+function kickoffStamp(commenceTime: string | undefined): string | null {
 	if (!commenceTime) return null
 	const millis = Date.parse(commenceTime)
 	if (!Number.isFinite(millis)) return null
-	return `<t:${Math.floor(millis / 1000)}:${style}>`
+	return `<t:${Math.floor(millis / 1000)}:f>`
 }
 
-/** Player and injury tag, then the line. Props are free picks, so no prices. */
+/**
+ * Player and injury tag, then the line, then both prices when the payload
+ * carries them, laid out like the game total row.
+ */
 function propLine(prop: BoardProp): string {
 	const marketName = StringUtils.toTitleCase(
 		MarketKeyTranslations[prop.market_key] || prop.market_key,
@@ -260,13 +260,27 @@ function propLine(prop: BoardProp): string {
 			? ''
 			: ` \`${prop.point}\``
 	const tag = injuryTag(prop.injury_status)
+	const odds = propOdds(prop)
 	const line = [
 		`**${prop.description}**${tag ? ` \`${tag}\`` : ''}`,
 		`O/U${point} ${marketName}`,
+		...(odds ? [odds] : []),
 	].join('\n')
 	return line.length > PROP_ROW_TEXT_MAX_CHARS
 		? `${line.slice(0, PROP_ROW_TEXT_MAX_CHARS - 1)}…`
 		: line
+}
+
+/** `Over -115 • Under +105`, or null unless both sides carry an American price. */
+function propOdds(prop: BoardProp): string | null {
+	const over = prop.over?.price
+	const under = prop.under?.price
+	if (!isAmericanPrice(over) || !isAmericanPrice(under)) return null
+	return `Over ${formatPrice(over)} • Under ${formatPrice(under)}`
+}
+
+function isAmericanPrice(price: unknown): price is number {
+	return typeof price === 'number' && Number.isInteger(price) && price !== 0
 }
 
 function formatPrice(price: number): string {

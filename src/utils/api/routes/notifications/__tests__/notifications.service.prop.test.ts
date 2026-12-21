@@ -479,15 +479,15 @@ describe('NotificationService.processPropSettled', () => {
 			MessageFlags.IsComponentsV2,
 		)
 		const rows = edit.components[0].components
-		expect(rows[2].components.map((b: any) => b.disabled)).toEqual([
+		expect(rows[3].components.map((b: any) => b.disabled)).toEqual([
 			undefined,
 			undefined,
 		])
-		expect(rows[4].components.map((b: any) => b.disabled)).toEqual([
+		expect(rows[5].components.map((b: any) => b.disabled)).toEqual([
 			true,
 			true,
 		])
-		expect(rows[3].content).toContain('**Result: Over ❌ — 0**')
+		expect(rows[4].content).toContain('**Result: Over ❌ — 0**')
 	})
 
 	it('refuses to start a second edit while the message lock is held', async () => {

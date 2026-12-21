@@ -79,8 +79,8 @@ describe('settleV2BoardComponents', () => {
 		)
 		expect(touched).toBe(true)
 		const rows = containerRows(components)
-		const firstRow = rows[2]
-		const secondRow = rows[4]
+		const firstRow = rows[3]
+		const secondRow = rows[5]
 		expect(firstRow.components?.map((b) => b.disabled)).toEqual([
 			undefined,
 			undefined,
@@ -89,18 +89,20 @@ describe('settleV2BoardComponents', () => {
 			true,
 			true,
 		])
-		expect(rows[1].content).not.toContain('Result:')
-		expect(rows[3].content).toBe(
+		expect(rows[2].content).not.toContain('Result:')
+		expect(rows[4].content).toBe(
 			[
 				'**Josh Allen**',
 				'O/U `1.5` Passing Touchdowns',
+				'Over +120 • Under -140',
 				'**Result: Over ✅ — 2**',
 				'-# 📊 61% of 23 players got it right',
 			].join('\n'),
 		)
 		// The heading and footer are untouched.
 		expect(rows[0].content).toMatch(/^## 🎯 Accuracy Challenge\n/)
-		expect(rows[5].content).toContain('Each prop grades in place')
+		expect(rows[1].content).toMatch(/^\*\*Player props\*\*/)
+		expect(rows[6].content).toContain('Each prop grades in place')
 	})
 
 	it("uses the server's tally noun, singular for one", () => {
@@ -109,14 +111,14 @@ describe('settleV2BoardComponents', () => {
 			settlement,
 			'members',
 		)
-		expect(containerRows(many.components)[3].content).toContain(
+		expect(containerRows(many.components)[4].content).toContain(
 			'-# 📊 61% of 23 members got it right',
 		)
 		const one = settleV2BoardComponents(boardComponents(), {
 			...settlement,
 			tallies: { correct: 1, incorrect: 0, total: 1 },
 		})
-		expect(containerRows(one.components)[3].content).toContain(
+		expect(containerRows(one.components)[4].content).toContain(
 			'-# 📊 100% of 1 player got it right',
 		)
 	})
@@ -140,7 +142,7 @@ describe('settleV2BoardComponents', () => {
 				accessory?: unknown
 			}
 		>
-		const [, first, , headshot] = rows
+		const [, , first, , headshot] = rows
 		expect(first.components?.[0].content).not.toContain('Result:')
 		expect(headshot.type).toBe(9)
 		expect(headshot.components?.[0].content).toContain(
@@ -152,13 +154,13 @@ describe('settleV2BoardComponents', () => {
 				url: 'https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png',
 			},
 		})
-		expect(rows[4].components?.map((b) => b.disabled)).toEqual([true, true])
+		expect(rows[5].components?.map((b) => b.disabled)).toEqual([true, true])
 	})
 
 	it('replaces an earlier result instead of appending a second one', () => {
 		const first = settleV2BoardComponents(boardComponents(), settlement)
 		const retry = settleV2BoardComponents(first.components, settlement)
-		const text = (containerRows(retry.components)[3].content ?? '').split(
+		const text = (containerRows(retry.components)[4].content ?? '').split(
 			'\n',
 		)
 		expect(text.filter((line) => line.includes('**Result:'))).toHaveLength(
@@ -170,10 +172,10 @@ describe('settleV2BoardComponents', () => {
 	it('keeps a pathological row under the text budget and still shows the result', () => {
 		const components = boardComponents()
 		const rows = containerRows(components)
-		rows[3].content = 'x'.repeat(3000)
+		rows[4].content = 'x'.repeat(3000)
 
 		const settled = settleV2BoardComponents(components, settlement)
-		const content = containerRows(settled.components)[3].content ?? ''
+		const content = containerRows(settled.components)[4].content ?? ''
 
 		expect(content.length).toBeLessThanOrEqual(900)
 		expect(content).toContain('**Result: Over ✅ — 2**')

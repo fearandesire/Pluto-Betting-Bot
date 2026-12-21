@@ -71,13 +71,13 @@ describe('propBoardPayload', () => {
 			10, 10, 10, 1, 10, 1, 10,
 		])
 		expect(container.components[0].content).toMatch(
-			/^## 🎯 Accuracy Challenge\n\*\*BUF\*\* vs\. \*\*KC\*\* · @ <t:\d+:t>$/,
+			/^## 🎯 Accuracy Challenge\n\*\*BUF\*\* vs\. \*\*KC\*\* · @ <t:\d+:f>$/,
 		)
 		expect(container.components[1].content).toBe(
 			'**Player props** · separate from your game pick',
 		)
 		expect(container.components[2].content).toBe(
-			'**Patrick Mahomes**\nO/U `274.5` Passing Yards',
+			'**Patrick Mahomes**\nO/U `274.5` Passing Yards\nOver -115 • Under +105',
 		)
 		expect(container.components[4].content).toContain('Josh Allen')
 		expect(
@@ -95,7 +95,7 @@ describe('propBoardPayload', () => {
 		)
 	})
 
-	it('shows no prices on prop rows', () => {
+	it('shows both prices on a prop row, like the game total row', () => {
 		const payload = propBoardPayload({
 			props: [prop, second],
 			sport: 'nfl',
@@ -106,9 +106,29 @@ describe('propBoardPayload', () => {
 				components: Array<{ content?: string }>
 			}>
 		)[0].components.map((c) => c.content ?? '')
-		for (const price of ['-115', '+105', '+120', '-140']) {
-			expect(texts.join('\n')).not.toContain(price)
-		}
+		expect(texts).toContain(
+			'**Josh Allen**\nO/U `1.5` Passing Touchdowns\nOver +120 • Under -140',
+		)
+	})
+
+	it.each([
+		['missing', undefined],
+		['zero', 0],
+		['not a whole number', 1.5],
+	])('leaves the prices off a prop row when a side is %s', (_case, price) => {
+		const payload = propBoardPayload({
+			props: [
+				{
+					...prop,
+					under: { ...prop.under, price: price as number },
+				},
+			],
+			sport: 'nfl',
+			teams,
+		})
+		const texts = JSON.stringify(payload)
+		expect(texts).toContain('O/U `274.5` Passing Yards')
+		expect(texts).not.toContain('Over -115')
 	})
 
 	it('puts the headshot beside the player and tags a listed injury', () => {
@@ -135,7 +155,7 @@ describe('propBoardPayload', () => {
 		const [, , headshotRow, , plainRow] = container.components
 		expect(headshotRow.type).toBe(9)
 		expect(headshotRow.components?.[0].content).toBe(
-			'**Patrick Mahomes** `Q`\nO/U `274.5` Passing Yards',
+			'**Patrick Mahomes** `Q`\nO/U `274.5` Passing Yards\nOver -115 • Under +105',
 		)
 		expect(headshotRow.accessory).toEqual({
 			type: 11,
@@ -248,7 +268,7 @@ describe('board header emojis and game lines', () => {
 			},
 		})
 		expect(nodes(withEmojis)[0].content).toMatch(
-			/\n<:bills:1> \*\*BUF\*\* vs\. <:chiefs:2> \*\*KC\*\* · @ <t:\d+:t>$/,
+			/\n<:bills:1> \*\*BUF\*\* vs\. <:chiefs:2> \*\*KC\*\* · @ <t:\d+:f>$/,
 		)
 		const oneEmoji = propBoardPayload({
 			props: [prop],
@@ -256,7 +276,7 @@ describe('board header emojis and game lines', () => {
 			teams: { ...teams, homeEmoji: '<:chiefs:2>' },
 		})
 		expect(nodes(oneEmoji)[0].content).toMatch(
-			/\n\*\*BUF\*\* vs\. <:chiefs:2> \*\*KC\*\* · @ <t:\d+:t>$/,
+			/\n\*\*BUF\*\* vs\. <:chiefs:2> \*\*KC\*\* · @ <t:\d+:f>$/,
 		)
 	})
 
@@ -297,7 +317,7 @@ describe('board header emojis and game lines', () => {
 		expect(propsRule.content).toBe(
 			'**Player props** · 1 per game, separate from your game pick',
 		)
-		expect(nodes(payload).at(-1)?.content).toBe(
+		expect(nodes(payload)[nodes(payload).length - 1]?.content).toBe(
 			'-# Tap a button to pick. One pick per player stat, Over or Under. Each row grades in place.',
 		)
 		expect(winner.content).toBe('**Winner**\nBUF +150 • KC -180')
@@ -381,7 +401,7 @@ describe('board header emojis and game lines', () => {
 			(node) => node.components?.map((button) => button.custom_id) ?? [],
 		)
 		expect(ids).toContain('prop_over-3')
-		expect(nodes(payload).at(-1)?.content).toMatch(/^-# Tap /)
+		expect(nodes(payload)[nodes(payload).length - 1]?.content).toMatch(/^-# Tap /)
 	})
 
 	it('shows only the market it has', () => {
