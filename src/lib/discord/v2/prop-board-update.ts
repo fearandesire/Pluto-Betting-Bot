@@ -87,7 +87,9 @@ function findRow(
 	nodes: ComponentJson[],
 	outcomeUuids: readonly string[],
 ): { nodes: ComponentJson[]; index: number } | null {
-	const ids = new Set(outcomeUuids.map((uuid) => `${PROP_BUTTON_PREFIX}${uuid}`))
+	const ids = new Set(
+		outcomeUuids.map((uuid) => `${PROP_BUTTON_PREFIX}${uuid}`),
+	)
 	for (let index = 0; index < nodes.length; index++) {
 		const node = nodes[index]
 		if (
@@ -116,14 +118,18 @@ function isRowText(node: ComponentJson | undefined): boolean {
 function rowTexts(node: ComponentJson | undefined): ComponentJson[] {
 	if (node?.type === TEXT_DISPLAY) return [node]
 	if (node?.type === SECTION) {
-		return (node.components ?? []).filter((child) => child.type === TEXT_DISPLAY)
+		return (node.components ?? []).filter(
+			(child) => child.type === TEXT_DISPLAY,
+		)
 	}
 	return []
 }
 
 function rowHasResult(node: ComponentJson | undefined): boolean {
 	return rowTexts(node).some((text) =>
-		(text.content ?? '').split('\n').some((line) => line.startsWith(RESULT_PREFIX)),
+		(text.content ?? '')
+			.split('\n')
+			.some((line) => line.startsWith(RESULT_PREFIX)),
 	)
 }
 
@@ -133,10 +139,14 @@ function appendNote(block: ComponentJson, note: string): void {
 	if (last) last.content = `${last.content ?? ''}\n${note}`
 }
 
-function containsText(nodes: readonly ComponentJson[], content: string): boolean {
+function containsText(
+	nodes: readonly ComponentJson[],
+	content: string,
+): boolean {
 	return nodes.some(
 		(node) =>
 			(node.type === TEXT_DISPLAY && node.content === content) ||
-			(node.components !== undefined && containsText(node.components, content)),
+			(node.components !== undefined &&
+				containsText(node.components, content)),
 	)
 }

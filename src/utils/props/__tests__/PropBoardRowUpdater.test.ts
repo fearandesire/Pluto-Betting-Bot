@@ -69,7 +69,11 @@ describe('PropBoardRowUpdater', () => {
 			propBoardPayload({
 				props: [prop as never],
 				sport: 'nba',
-				teams: { homeAbbrev: ['MIA'], awayAbbrev: ['CHI'], homeColor: 1 },
+				teams: {
+					homeAbbrev: ['MIA'],
+					awayAbbrev: ['CHI'],
+					homeColor: 1,
+				},
 			}),
 		)
 		edit = vi.fn(async () => undefined)
@@ -110,7 +114,9 @@ describe('PropBoardRowUpdater', () => {
 	it('waits while settlement or the start lock holds the message', async () => {
 		await store.claimEditLock(ref, 'settlement')
 
-		await expect(updater.apply(payload, 'delivery-1')).rejects.toMatchObject({
+		await expect(
+			updater.apply(payload, 'delivery-1'),
+		).rejects.toMatchObject({
 			code: 'PROP_BOARD_BUSY',
 		})
 		expect(edit).not.toHaveBeenCalled()
@@ -120,7 +126,12 @@ describe('PropBoardRowUpdater', () => {
 		await updater.apply(
 			{
 				...payload,
-				rows: [{ ...payload.rows[0], shown_outcome_uuids: [uuid(8), uuid(9)] }],
+				rows: [
+					{
+						...payload.rows[0],
+						shown_outcome_uuids: [uuid(8), uuid(9)],
+					},
+				],
 			},
 			'delivery-1',
 		)

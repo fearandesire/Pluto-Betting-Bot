@@ -7,7 +7,10 @@ import { toComponentJsonList } from '../../lib/discord/v2/prop-settlement.js'
 import type { PropBoardUpdatePayload } from '../api/routes/shared-payload-schemas.js'
 import redisCache, { type RedisCacheClient } from '../cache/redis-instance.js'
 import { logger } from '../logging/WinstonLogger.js'
-import { type PropBoardRef, PropBoardLockStore } from './prop-board-lock-store.js'
+import {
+	PropBoardLockStore,
+	type PropBoardRef,
+} from './prop-board-lock-store.js'
 
 /** Matches the board schedule: a board is pickable no longer than this. */
 const MOVED_TTL_SECONDS = 7 * 24 * 60 * 60
@@ -97,7 +100,9 @@ export class PropBoardRowUpdater {
 				channel.guildId !== ref.guildId
 			) {
 				throw Object.assign(
-					new Error(`Channel ${ref.channelId} is missing or in another guild`),
+					new Error(
+						`Channel ${ref.channelId} is missing or in another guild`,
+					),
 					{ code: '10003' },
 				)
 			}
@@ -126,7 +131,10 @@ export class PropBoardRowUpdater {
 				rows: payload.rows.map((row) => ({
 					state: row.state,
 					from: row.shown_outcome_uuids,
-					to: [row.prop.over.outcome_uuid, row.prop.under.outcome_uuid],
+					to: [
+						row.prop.over.outcome_uuid,
+						row.prop.under.outcome_uuid,
+					],
 					point: row.prop.point,
 					reason: row.state === 'closed' ? row.reason : null,
 				})),
@@ -159,7 +167,10 @@ export class PropBoardRowUpdater {
 							event: 'props.board_update.moved_mark_failed',
 							message_id: ref.messageId,
 							outcome_uuid: uuid,
-							error: error instanceof Error ? error.message : String(error),
+							error:
+								error instanceof Error
+									? error.message
+									: String(error),
 						}),
 					)
 			}

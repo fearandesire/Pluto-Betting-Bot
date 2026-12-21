@@ -395,7 +395,9 @@ export const propBoardUpdatePayloadSchema = z.object({
 		.max(4),
 })
 
-export type PropBoardUpdatePayload = z.infer<typeof propBoardUpdatePayloadSchema>
+export type PropBoardUpdatePayload = z.infer<
+	typeof propBoardUpdatePayloadSchema
+>
 
 export const dailyPropsPayloadSchema = keepsBoardFields(
 	sharedPayloadExports.dailyPropsPayloadSchema,

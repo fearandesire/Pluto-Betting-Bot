@@ -376,11 +376,13 @@ describe('POST /props/board-update', () => {
 						point: 21.5,
 						over: {
 							...validPayload.props[0].over,
-							outcome_uuid: '550e8400-e29b-41d4-a716-446655440002',
+							outcome_uuid:
+								'550e8400-e29b-41d4-a716-446655440002',
 						},
 						under: {
 							...validPayload.props[0].under,
-							outcome_uuid: '550e8400-e29b-41d4-a716-446655440003',
+							outcome_uuid:
+								'550e8400-e29b-41d4-a716-446655440003',
 						},
 					},
 				},
@@ -450,7 +452,10 @@ describe('POST /props/board-update', () => {
 		const row = boardUpdate.payload.rows[0]
 		const response = await request({
 			...boardUpdate,
-			payload: { ...boardUpdate.payload, rows: [{ ...row, state: 'closed' }] },
+			payload: {
+				...boardUpdate.payload,
+				rows: [{ ...row, state: 'closed' }],
+			},
 		})
 
 		expect(response.status).toBe(422)

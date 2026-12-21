@@ -33,7 +33,6 @@ import type {
 	BigWinSingleBetInput,
 } from '../../../../services/engagement/BigWinAnnouncementService.js'
 import { logger } from '../../../logging/WinstonLogger.js'
-import { wasMovedOffBoard } from '../../../props/PropBoardRowUpdater.js'
 import MoneyFormatter from '../../common/money-formatting/money-format.js'
 import type {
 	H2hResultNotification,
@@ -458,6 +457,9 @@ export default class NotificationService {
 		if (v2Board) {
 			const settled = settleV2BoardComponents(components, data, tallyNoun)
 			if (!settled.touched) {
+				const { wasMovedOffBoard } = await import(
+					'../../../props/PropBoardRowUpdater.js'
+				)
 				if (
 					await wasMovedOffBoard(
 						{
