@@ -10,6 +10,7 @@ import {
 	propPostEmbed,
 } from '../../lib/discord/builders/props.js'
 import GuildWrapper from '../api/Khronos/guild/guild-wrapper.js'
+import type { GuildPickLimits } from '../api/Khronos/props/guild-tally-noun.js'
 import { boardGameOutcomeUuids } from '../api/routes/notifications/delivery-contract.js'
 import type { BoardGameMarkets } from '../api/routes/shared-payload-schemas.js'
 import redisCache from '../cache/redis-instance.js'
@@ -272,10 +273,10 @@ export class PropPostingHandler {
 	): Promise<PostedPropReference[]> {
 		const first = props[0]
 		if (!first) throw new Error('A prop board needs at least one pair')
-		const [homeTeamInfo, awayTeamInfo, propsPerGame] = await Promise.all([
+		const [homeTeamInfo, awayTeamInfo, pickLimits] = await Promise.all([
 			new TeamInfo().getTeamInfo(first.home_team),
 			new TeamInfo().getTeamInfo(first.away_team),
-			propsPerGameFor(guildId),
+			pickLimitsFor(guildId),
 		])
 		await saveGuildPropBrowse(guildId, sport, {
 			title: 'All props',
@@ -292,7 +293,7 @@ export class PropPostingHandler {
 				awayEmoji: customEmoji(awayTeamInfo),
 			},
 			game,
-			propsPerGame,
+			pickLimits,
 		})
 		const message = await this.guildWrapper.sendToChannel(
 			channelId,
@@ -594,32 +595,32 @@ export class PropPostingHandler {
 	}
 }
 
-let sharedPropsPerGame:
-	| ((guildId: string) => Promise<number | null>)
+let sharedPickLimits:
+	| ((guildId: string) => Promise<GuildPickLimits>)
 	| undefined
 
 /**
- * The server's player props per game for the board's rule line. The lookup is
- * loaded on first use and caches per server; any failure leaves the count off
- * the board instead of delaying or failing the post.
+ * The server's game pick and player prop limits for the board's group lines.
+ * The lookup is loaded on first use and caches per server; any failure leaves
+ * the numbers off the board instead of delaying or failing the post.
  */
-async function propsPerGameFor(guildId: string): Promise<number | null> {
+async function pickLimitsFor(guildId: string): Promise<GuildPickLimits> {
 	try {
-		if (!sharedPropsPerGame) {
-			const { createGuildPropsPerGame } = await import(
+		if (!sharedPickLimits) {
+			const { createGuildPickLimits } = await import(
 				'../api/Khronos/props/guild-tally-noun.js'
 			)
-			sharedPropsPerGame = createGuildPropsPerGame()
+			sharedPickLimits = createGuildPickLimits()
 		}
-		return await sharedPropsPerGame(guildId)
+		return await sharedPickLimits(guildId)
 	} catch (error) {
 		logger.warn({
-			method: 'propsPerGameFor',
-			event: 'prop.props_per_game.lookup_failed',
+			method: 'pickLimitsFor',
+			event: 'prop.pick_limits.lookup_failed',
 			guild_id: guildId,
 			error: error instanceof Error ? error.message : String(error),
 		})
-		return null
+		return { gamePicks: null, props: null }
 	}
 }
 

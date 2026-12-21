@@ -60,10 +60,10 @@ export function propBoardPayload(args: {
 	teams: PropBoardTeams
 	/** Game winner and game total, on the game's first board only. */
 	game?: BoardGameMarkets
-	/** The server's player props per game; null when it could not be read. */
-	propsPerGame?: number | null
+	/** The server's limits per game; a null limit could not be read. */
+	pickLimits?: { gamePicks: number | null; props: number | null }
 }): V2MessagePayload {
-	const { props, sport, teams, game, propsPerGame } = args
+	const { props, sport, teams, game, pickLimits } = args
 	const pairs = props.slice(0, PROP_BOARD_MAX_PAIRS)
 	const kickoff = kickoffStamp(pairs[0]?.commence_time)
 	const away = withEmoji(teams.awayEmoji, teams.awayAbbrev)
@@ -77,19 +77,15 @@ export function propBoardPayload(args: {
 		].join('\n'),
 	)
 	const playerProps: V2Item[] = [
-		text(playerPropsRule(propsPerGame)),
+		text(playerPropsRule(pickLimits?.props)),
 		...pairs.flatMap((prop) => propBoardRow(prop, sport)),
-		footer(
-			game
-				? 'Tap a button to pick. One pick per player stat, Over or Under. Each row grades in place.'
-				: 'Tap Over or Under to pick, one per player stat. Each prop grades in place.',
-		),
+		footer(PROP_BOARD_FOOTER),
 	]
 	const containers: V2Item[][] = game
 		? [
 				[
 					heading,
-					text(GAME_PICK_RULE),
+					text(gamePickRule(pickLimits?.gamePicks)),
 					...gameBlock(game, teams, pairs[0]),
 				],
 				playerProps,
@@ -124,24 +120,32 @@ export function propBoardRow(
 	]
 }
 
+/** The open board's footer; the kickoff lock swaps it for the closed one. */
+export const PROP_BOARD_FOOTER = 'Tap a button to pick.'
+
+const isLimit = (count: number | null | undefined): count is number =>
+	typeof count === 'number' && Number.isInteger(count) && count >= 1
+
 /**
- * Khronos fixes the game pick at one per game, on either the winner or the
- * total; it is not a server setting.
+ * The game pick heading with the server's `game_picks_per_game`, which staff
+ * change in the Khronos dashboard. Without a readable limit the heading
+ * stands alone rather than guess a number.
  */
-export const GAME_PICK_RULE =
-	'### Game pick\nLimited to 1 per game: winner or total'
+export function gamePickRule(gamePicks: number | null | undefined): string {
+	if (!isLimit(gamePicks)) return '### Game pick'
+	const outcomes = gamePicks === 1 ? 'Outcome' : 'Outcomes'
+	return `### Game pick\nLimited ${gamePicks} ${outcomes} Per Game`
+}
 
 /**
  * The player props heading with the server's `props_per_game`, which staff
- * change in the Khronos dashboard and admins with `/props`. When the limit
- * could not be read the heading stands alone rather than guess a number.
+ * change in the Khronos dashboard and admins with `/props`. Without a
+ * readable limit the heading stands alone rather than guess a number.
  */
 export function playerPropsRule(
 	propsPerGame: number | null | undefined,
 ): string {
-	if (!propsPerGame || !Number.isInteger(propsPerGame) || propsPerGame < 1) {
-		return '### Player props'
-	}
+	if (!isLimit(propsPerGame)) return '### Player props'
 	return `### Player props\nLimited to ${propsPerGame} per game`
 }
 

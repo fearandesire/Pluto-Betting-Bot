@@ -7,9 +7,9 @@ vi.mock('../../../../logging/WinstonLogger.js', () => ({
 vi.mock('../../KhronosInstances.js', () => ({ KH_API_CONFIG: {} }))
 
 import {
-	createGuildPropsPerGame,
+	createGuildPickLimits,
 	createGuildTallyNoun,
-	parsePropsPerGame,
+	parsePickLimits,
 	parseTallyNoun,
 } from '../guild-tally-noun.js'
 
@@ -105,43 +105,43 @@ describe('createGuildTallyNoun', () => {
 	})
 })
 
-describe('parsePropsPerGame', () => {
+describe('parsePickLimits', () => {
 	it.each([
-		[{ props_per_game: 1 }, 1],
-		[{ props_per_game: 4 }, 4],
-		[{ props_per_game: 10 }, 10],
-		[{ props_per_game: 0 }, null],
-		[{ props_per_game: 11 }, null],
-		[{ props_per_game: 2.5 }, null],
-		[{ props_per_game: '2' }, null],
-		[{ guild_id: 'g' }, null],
-		[null, null],
-	])('reads %j as %j', (body, count) => {
-		expect(parsePropsPerGame(body)).toBe(count)
+		[{ props_per_game: 1, game_picks_per_game: 1 }, { gamePicks: 1, props: 1 }],
+		[{ props_per_game: 4, game_picks_per_game: 3 }, { gamePicks: 3, props: 4 }],
+		[{ props_per_game: 10, game_picks_per_game: 2 }, { gamePicks: 2, props: 10 }],
+		[{ props_per_game: 2 }, { gamePicks: 1, props: 2 }],
+		[{ props_per_game: 0, game_picks_per_game: 0 }, { gamePicks: null, props: null }],
+		[{ props_per_game: 11, game_picks_per_game: 4 }, { gamePicks: null, props: null }],
+		[{ props_per_game: 2.5, game_picks_per_game: 1.5 }, { gamePicks: null, props: null }],
+		[{ props_per_game: '2', game_picks_per_game: '2' }, { gamePicks: null, props: null }],
+		[null, { gamePicks: null, props: null }],
+	])('reads %j as %j', (body, limits) => {
+		expect(parsePickLimits(body)).toEqual(limits)
 	})
 })
 
-describe('createGuildPropsPerGame', () => {
-	it("reads the server's limit once per minute", async () => {
+describe('createGuildPickLimits', () => {
+	it("reads the server's limits once per minute", async () => {
 		let now = 0
 		const api = {
 			getPropSettingsRaw: vi
 				.fn()
 				.mockImplementation(async () =>
-					settings({ props_per_game: 3 }),
+					settings({ props_per_game: 3, game_picks_per_game: 2 }),
 				),
 		}
-		const lookup = createGuildPropsPerGame(api as never, () => now)
+		const lookup = createGuildPickLimits(api as never, () => now)
 
-		expect(await lookup('g1')).toBe(3)
-		expect(await lookup('g1')).toBe(3)
+		expect(await lookup('g1')).toEqual({ gamePicks: 2, props: 3 })
+		expect(await lookup('g1')).toEqual({ gamePicks: 2, props: 3 })
 		expect(api.getPropSettingsRaw).toHaveBeenCalledTimes(1)
 		now = 61_000
 		await lookup('g1')
 		expect(api.getPropSettingsRaw).toHaveBeenCalledTimes(2)
 	})
 
-	it('reads a server without a settings row as the default of 1', async () => {
+	it('reads a server without a settings row as the defaults of 1', async () => {
 		const api = {
 			getPropSettingsRaw: vi
 				.fn()
@@ -149,15 +149,21 @@ describe('createGuildPropsPerGame', () => {
 					new ResponseError(new Response('{}', { status: 404 })),
 				),
 		}
-		expect(await createGuildPropsPerGame(api as never)('no-row')).toBe(1)
+		expect(await createGuildPickLimits(api as never)('no-row')).toEqual({
+			gamePicks: 1,
+			props: 1,
+		})
 	})
 
-	it('answers null when Khronos cannot be read, so the board omits the count', async () => {
+	it('answers unknown limits when Khronos cannot be read, so the board omits the numbers', async () => {
 		const api = {
 			getPropSettingsRaw: vi
 				.fn()
 				.mockRejectedValue(new Error('ECONNREFUSED')),
 		}
-		expect(await createGuildPropsPerGame(api as never)('down')).toBeNull()
+		expect(await createGuildPickLimits(api as never)('down')).toEqual({
+			gamePicks: null,
+			props: null,
+		})
 	})
 })

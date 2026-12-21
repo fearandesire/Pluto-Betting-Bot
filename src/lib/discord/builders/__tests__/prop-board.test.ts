@@ -10,7 +10,7 @@ import {
 	type BoardProp,
 	boardBrowseLines,
 	decodePropsBrowseCustomId,
-	GAME_PICK_RULE,
+	gamePickRule,
 	headshotUrl,
 	injuryTag,
 	playerPropsRule,
@@ -92,9 +92,7 @@ describe('propBoardPayload', () => {
 			['prop_over-1', 'prop_under-1'],
 			['prop_over-2', 'prop_under-2'],
 		])
-		expect(container.components[6].content).toBe(
-			'-# Tap Over or Under to pick, one per player stat. Each prop grades in place.',
-		)
+		expect(container.components[6].content).toBe('-# Tap a button to pick.')
 	})
 
 	it('shows both prices on a prop row, like the game total row', () => {
@@ -297,7 +295,7 @@ describe('board header emojis and game lines', () => {
 				homeEmoji: '<:chiefs:222222222222222222>',
 			},
 			game,
-			propsPerGame: 1,
+			pickLimits: { gamePicks: 1, props: 1 },
 		})
 		// 2 containers + header + game rule + 2×(text + row + 2 buttons)
 		// + props rule + pair (text + row + 2 buttons) + footer
@@ -322,14 +320,12 @@ describe('board header emojis and game lines', () => {
 		expect(heading.content).toMatch(/^## 🎯 Accuracy Challenge\n/)
 		expect(nodes(payload).map((node) => node.type)).not.toContain(12)
 		expect(nodes(payload).map((node) => node.type)).not.toContain(14)
-		expect(gameRule.content).toBe(
-			'### Game pick\nLimited to 1 per game: winner or total',
-		)
+		expect(gameRule.content).toBe('### Game pick\nLimited 1 Outcome Per Game')
 		expect(propsRule.content).toBe(
 			'### Player props\nLimited to 1 per game',
 		)
 		expect(nodes(payload)[nodes(payload).length - 1]?.content).toBe(
-			'-# Tap a button to pick. One pick per player stat, Over or Under. Each row grades in place.',
+			'-# Tap a button to pick.',
 		)
 		expect(winner.content).toBe('**Winner**\nBUF +150 • KC -180')
 		expect(
@@ -397,7 +393,7 @@ describe('board header emojis and game lines', () => {
 			sport: 'nfl',
 			teams,
 			game,
-			propsPerGame: 10,
+			pickLimits: { gamePicks: 3, props: 10 },
 		})
 		// 2 containers + header + game rule + game (2×(text + row + 2 buttons))
 		// + props rule + 4×(section + text + thumbnail + row + 2 buttons) + footer
@@ -432,10 +428,41 @@ describe('board header emojis and game lines', () => {
 })
 
 describe('pick rules', () => {
-	it('states one game pick per game, on the winner or the total', () => {
-		expect(GAME_PICK_RULE).toBe(
-			'### Game pick\nLimited to 1 per game: winner or total',
+	it.each([
+		[1, '### Game pick\nLimited 1 Outcome Per Game'],
+		[2, '### Game pick\nLimited 2 Outcomes Per Game'],
+		[null, '### Game pick'],
+		[undefined, '### Game pick'],
+		[0, '### Game pick'],
+		[1.5, '### Game pick'],
+	])('states the game pick limit %j as %j', (count, rule) => {
+		expect(gamePickRule(count)).toBe(rule)
+	})
+
+	it("renders the game pick limit from the server's setting", () => {
+		const payload = propBoardPayload({
+			props: [prop],
+			sport: 'nfl',
+			teams,
+			game,
+			pickLimits: { gamePicks: 2, props: 1 },
+		})
+		expect(containers(payload)[0].components[1].content).toBe(
+			'### Game pick\nLimited 2 Outcomes Per Game',
 		)
+	})
+
+	it('leaves both numbers off when the limits could not be read', () => {
+		const payload = propBoardPayload({
+			props: [prop],
+			sport: 'nfl',
+			teams,
+			game,
+			pickLimits: { gamePicks: null, props: null },
+		})
+		const [gamePick, playerProps] = containers(payload)
+		expect(gamePick.components[1].content).toBe('### Game pick')
+		expect(playerProps.components[0].content).toBe('### Player props')
 	})
 
 	it.each([
@@ -454,7 +481,7 @@ describe('pick rules', () => {
 			props: [prop],
 			sport: 'nba',
 			teams,
-			propsPerGame: 2,
+			pickLimits: { gamePicks: 1, props: 2 },
 		})
 		const texts = JSON.stringify(payload)
 		expect(texts).toContain('Limited to 2 per game')

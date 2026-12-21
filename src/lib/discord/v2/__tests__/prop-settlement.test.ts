@@ -103,8 +103,8 @@ describe('settleV2BoardComponents', () => {
 		)
 		// The heading and footer are untouched.
 		expect(rows[0].content).toMatch(/^## 🎯 Accuracy Challenge\n/)
-		expect(rows[1].content).toMatch(/^### Player props\n/)
-		expect(rows[6].content).toContain('Each prop grades in place')
+		expect(rows[1].content).toBe('### Player props')
+		expect(rows[6].content).toBe('-# Tap a button to pick.')
 	})
 
 	it("uses the server's tally noun, singular for one", () => {
