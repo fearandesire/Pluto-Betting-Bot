@@ -378,7 +378,9 @@ describe('settling a board game line in place', () => {
 			const settled = settleV2BoardComponents(before, settlement)
 			expect(isPropRowSettled(settled.components, 'over-2')).toBe(true)
 			expect(isPropRowSettled(settled.components, 'over-1')).toBe(false)
-			expect(isPropRowSettled(settled.components, 'total-over')).toBe(false)
+			expect(isPropRowSettled(settled.components, 'total-over')).toBe(
+				false,
+			)
 		})
 	})
 })

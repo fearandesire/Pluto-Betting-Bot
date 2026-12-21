@@ -87,7 +87,11 @@ export function propBoardPayload(args: {
 	]
 	const containers: V2Item[][] = game
 		? [
-				[heading, text(GAME_PICK_RULE), ...gameBlock(game, teams, pairs[0])],
+				[
+					heading,
+					text(GAME_PICK_RULE),
+					...gameBlock(game, teams, pairs[0]),
+				],
 				playerProps,
 			]
 		: [[heading, ...playerProps]]
