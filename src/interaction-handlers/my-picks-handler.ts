@@ -214,7 +214,7 @@ export class MyPicksHandler extends InteractionHandler {
 			return
 		}
 		await interaction.editReply({
-			...myPicksResetConfirmPayload({ picks }),
+			...myPicksResetConfirmPayload({ eventId, picks }),
 			flags: v2EditFlags(),
 		})
 	}
@@ -224,20 +224,42 @@ export class MyPicksHandler extends InteractionHandler {
 		eventId: string,
 	): Promise<void> {
 		const scope: PickScope = { kind: 'event', eventId }
-		try {
-			await this.predictionApi.removePredictionByEvent({
-				eventId,
-				userId: interaction.user.id,
-			})
-			await this.renderView(interaction, scope, CANCELLED_GAME_NOTICE)
-		} catch (error) {
-			const khronosError = await toKhronosApiError(error)
-			const notice =
-				khronosError.details?.code === 'PREDICTION_NOT_FOUND'
-					? 'No active picks were found for this game.'
-					: await pickDeleteRefusal(error)
-			await this.renderView(interaction, scope, notice)
+		// Cancel exactly the picks the confirm counted (this server only);
+		// Khronos's by-event route would also clear the game in other servers.
+		const picks = await this.activePicks(interaction, scope)
+		if (picks.length === 0) {
+			await this.renderView(
+				interaction,
+				scope,
+				'No active picks were found for this game.',
+			)
+			return
 		}
+		const results = await Promise.allSettled(
+			picks.map((pick) =>
+				this.predictionApi.deletePredictionById({
+					predictionId: pick.id,
+					userId: interaction.user.id,
+				}),
+			),
+		)
+		const failure = results.find(
+			(result): result is PromiseRejectedResult =>
+				result.status === 'rejected',
+		)
+		if (!failure) {
+			await this.renderView(interaction, scope, CANCELLED_GAME_NOTICE)
+			return
+		}
+		const cancelled = results.filter(
+			(result) => result.status === 'fulfilled',
+		).length
+		const refusal = await pickDeleteRefusal(failure.reason)
+		const notice =
+			cancelled === 0
+				? refusal
+				: `Cancelled ${cancelled} of ${picks.length} picks for this game. ${refusal}`
+		await this.renderView(interaction, scope, notice)
 	}
 }
 

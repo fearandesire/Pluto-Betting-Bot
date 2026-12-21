@@ -230,7 +230,10 @@ describe('myPicksPayload', () => {
 describe('myPicksResetConfirmPayload', () => {
 	it('names the game, the count and the plain consequence', () => {
 		const picks = [makePick(), makePick({ id: 'pred-2' })]
-		const payload = myPicksResetConfirmPayload({ picks })
+		const payload = myPicksResetConfirmPayload({
+			eventId: 'evt-1',
+			picks,
+		})
 		assertV2Budget(payload)
 		const json = JSON.stringify(payload)
 		expect(json).toContain('Reset all picks for CHI vs. MIA?')

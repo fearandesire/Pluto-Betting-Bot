@@ -138,6 +138,7 @@ describe('replyToVote', () => {
 		await replyToVote(first as never, payload())
 		const second = makeClick('u1', 'token-2')
 		await replyToVote(second as never, payload())
+		expect(vi.getTimerCount()).toBe(1)
 
 		// The replacement deleted token-1 straight away; when both timers
 		// fire, only token-2's deletes its own reply. token-1's timer must

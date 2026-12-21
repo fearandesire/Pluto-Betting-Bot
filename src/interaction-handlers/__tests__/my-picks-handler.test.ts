@@ -5,7 +5,6 @@ const mocks = vi.hoisted(() => ({
 	getActivePredictionsForUser: vi.fn(),
 	getPredictionsForUser: vi.fn(),
 	deletePredictionById: vi.fn(),
-	removePredictionByEvent: vi.fn(),
 }))
 
 vi.mock('@sapphire/framework', () => ({
@@ -32,7 +31,6 @@ vi.mock('../../utils/api/Khronos/prediction/predictionApiWrapper.js', () => ({
 		getActivePredictionsForUser = mocks.getActivePredictionsForUser
 		getPredictionsForUser = mocks.getPredictionsForUser
 		deletePredictionById = mocks.deletePredictionById
-		removePredictionByEvent = mocks.removePredictionByEvent
 	},
 }))
 
@@ -107,7 +105,6 @@ beforeEach(() => {
 	mocks.getActivePredictionsForUser.mockResolvedValue([])
 	mocks.getPredictionsForUser.mockResolvedValue([])
 	mocks.deletePredictionById.mockResolvedValue(undefined)
-	mocks.removePredictionByEvent.mockResolvedValue(undefined)
 })
 
 describe('MyPicksHandler routes', () => {
@@ -272,29 +269,51 @@ describe('MyPicksHandler routes', () => {
 		expect(json).toContain('Reset all picks for CHI vs. MIA?')
 		expect(json).toContain('This cancels your 2 active picks')
 		expect(json).toContain('Yes, cancel them')
-		expect(mocks.removePredictionByEvent).not.toHaveBeenCalled()
+		expect(mocks.deletePredictionById).not.toHaveBeenCalled()
 	})
 
-	it('resets the game as the presser and says what that means', async () => {
-		mocks.getActivePredictionsForUser.mockResolvedValue([makePick()])
+	it('resets only the picks this server shows, as the presser', async () => {
+		mocks.getActivePredictionsForUser.mockResolvedValue([
+			makePick(),
+			makePick({ id: 'pred-2' }),
+			makePick({ id: 'pred-other-server', guild_id: 'guild-2' }),
+			makePick({ id: 'pred-other-game', event_id: 'evt-2' }),
+		])
 		const interaction = press(
 			encodePicksRoute({ action: 'reset-ok', eventId: 'evt-1' }),
 		)
 		await run({ action: 'reset-ok', eventId: 'evt-1' }, interaction)
 
-		expect(mocks.removePredictionByEvent).toHaveBeenCalledWith({
-			eventId: 'evt-1',
-			userId: 'owner-1',
-		})
+		expect(mocks.deletePredictionById.mock.calls).toEqual([
+			[{ predictionId: 'pred-1', userId: 'owner-1' }],
+			[{ predictionId: 'pred-2', userId: 'owner-1' }],
+		])
 		const json = JSON.stringify(interaction.editReply.mock.calls[0][0])
 		expect(json).toContain('Every pick for this game was cancelled')
 		expect(json).toContain('won’t count for or against you')
 	})
 
-	it('says so when the reset finds nothing left to cancel', async () => {
-		mocks.removePredictionByEvent.mockRejectedValue(
-			khronosRefusal('PREDICTION_NOT_FOUND'),
+	it('names a partial reset and why the rest stayed', async () => {
+		mocks.getActivePredictionsForUser.mockResolvedValue([
+			makePick(),
+			makePick({ id: 'pred-2' }),
+		])
+		mocks.deletePredictionById
+			.mockResolvedValueOnce(undefined)
+			.mockRejectedValueOnce(
+				khronosRefusal('PREDICTION_ALREADY_PROCESSED'),
+			)
+		const interaction = press(
+			encodePicksRoute({ action: 'reset-ok', eventId: 'evt-1' }),
 		)
+		await run({ action: 'reset-ok', eventId: 'evt-1' }, interaction)
+
+		const json = JSON.stringify(interaction.editReply.mock.calls[0][0])
+		expect(json).toContain('Cancelled 1 of 2 picks for this game.')
+		expect(json).toContain('already been graded')
+	})
+
+	it('says so when the reset finds nothing left to cancel', async () => {
 		const interaction = press(
 			encodePicksRoute({ action: 'reset-ok', eventId: 'evt-1' }),
 		)

@@ -65,9 +65,12 @@ export type PicksRoute =
 export function encodePicksRoute(route: PicksRoute): string {
 	switch (route.action) {
 		case 'view':
-			return `picks.v1.view.${scopePart(route.scope)}`
-		case 'history':
-			return `picks.v1.history.${scopePart(route.scope)}`
+		case 'history': {
+			const id = `picks.v1.${route.action}.${scopePart(route.scope)}`
+			return id.length <= CUSTOM_ID_MAX
+				? id
+				: `picks.v1.${route.action}.a`
+		}
 		case 'cancel': {
 			const id = `picks.v1.cancel.${scopePart(route.scope)}.${encodeId(route.predictionId)}`
 			// A long game id drops the scope; the view then reopens on every game.
@@ -244,9 +247,10 @@ export function myPicksPayload(args: {
 
 /** The one-tap check before a reset: names the game and the stake, plainly. */
 export function myPicksResetConfirmPayload(args: {
+	eventId: string
 	picks: AllUserPredictionsDto[]
 }): V2MessagePayload {
-	const { picks } = args
+	const { eventId, picks } = args
 	const count = picks.length
 	const game = picks[0] ? gameLabel(picks[0]) : 'this game'
 	return v2Payload({
@@ -262,7 +266,7 @@ export function myPicksResetConfirmPayload(args: {
 					.setCustomId(
 						encodePicksRoute({
 							action: 'reset-ok',
-							eventId: picks[0].event_id,
+							eventId,
 						}),
 					)
 					.setLabel('Yes, cancel them')
@@ -273,7 +277,7 @@ export function myPicksResetConfirmPayload(args: {
 							action: 'view',
 							scope: {
 								kind: 'event',
-								eventId: picks[0].event_id,
+								eventId,
 							},
 						}),
 					)

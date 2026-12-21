@@ -209,7 +209,7 @@ export function parseStartupEnv(
 		PARLAY_ENABLED: envFlag(source.PARLAY_ENABLED),
 		PARLAY_BETA_USER_IDS: source.PARLAY_BETA_USER_IDS || '',
 		PICKS_REPLY_TTL_SECONDS: Number.parseInt(
-			source.PICKS_REPLY_TTL_SECONDS ?? '300',
+			source.PICKS_REPLY_TTL_SECONDS || '300',
 			10,
 		),
 		BETTING_OPS_WEBHOOK_URL: source.BETTING_OPS_WEBHOOK_URL,

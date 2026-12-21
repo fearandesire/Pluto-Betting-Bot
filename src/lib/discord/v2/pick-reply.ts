@@ -13,7 +13,11 @@ import { type V2MessagePayload, v2EditFlags } from './kit.js'
  * The token lives 15 minutes, so an older reply (a restart, or a vote much
  * later) is swept by the TTL expiry instead.
  */
-type TrackedReply = { applicationId: string; token: string }
+type TrackedReply = {
+	applicationId: string
+	token: string
+	timer?: ReturnType<typeof setTimeout>
+}
 
 const replies = new Map<string, TrackedReply>()
 
@@ -43,6 +47,7 @@ async function dismissReply(
 
 /** Test-only: forget tracked replies between cases. */
 export function clearVoteReplyTracking(): void {
+	for (const reply of replies.values()) clearTimeout(reply.timer)
 	replies.clear()
 }
 
@@ -61,13 +66,15 @@ export async function replyToVote(
 	const key = replyKey(interaction.user.id, postId)
 	const previous = replies.get(key)
 	if (previous) {
+		clearTimeout(previous.timer)
 		replies.delete(key)
 		await dismissReply(interaction.client, previous)
 	}
-	replies.set(key, {
+	const tracked: TrackedReply = {
 		applicationId: interaction.applicationId,
 		token: interaction.token,
-	})
+	}
+	replies.set(key, tracked)
 
 	const token = interaction.token
 	const ttlSeconds = env.PICKS_REPLY_TTL_SECONDS
@@ -91,4 +98,5 @@ export async function replyToVote(
 		)
 	}, delayMs)
 	timer.unref?.()
+	tracked.timer = timer
 }
