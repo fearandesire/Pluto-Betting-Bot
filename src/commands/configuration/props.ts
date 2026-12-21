@@ -49,6 +49,15 @@ import PropsRepostWrapper, {
 	PropsRepostError,
 	type PropsRepostResult,
 } from '../../utils/api/Khronos/props/props-repost-wrapper.js'
+import {
+	loadGuildPropBrowse,
+	type PropBrowseSport,
+	type PropBrowseState,
+} from '../../utils/props/PropBrowseCache.js'
+import {
+	propBrowseNotice,
+	replyWithPropBrowse,
+} from '../../utils/props/prop-browse-reply.js'
 
 /**
  * Prop delivery (`GuildWrapper.sendToChannel`) only accepts guild text
@@ -70,6 +79,27 @@ export function missingBotPermissions(
 	return REQUIRED_BOT_PERMISSIONS.filter(
 		([, flag]) => !permissions?.has(flag),
 	).map(([name]) => name)
+}
+
+export const PROPS_BROWSE_REFUSAL_COPY =
+	'Only server admins can browse every posted prop.'
+
+/**
+ * The server's latest posted list for one sport, or both sports' lists in
+ * one when no sport is named. Null when nothing is cached.
+ */
+export async function loadStaffPropBrowse(
+	guildId: string,
+	sport: PropBrowseSport | null,
+): Promise<PropBrowseState | null> {
+	const sports: PropBrowseSport[] = sport ? [sport] : ['nba', 'nfl']
+	const lists = (
+		await Promise.all(
+			sports.map((one) => loadGuildPropBrowse(guildId, one)),
+		)
+	).filter((list): list is PropBrowseState => list !== null)
+	if (lists.length === 0) return null
+	return { title: 'All props', lines: lists.flatMap((list) => list.lines) }
 }
 
 /** Words that put a server back on the shared post schedule. */
@@ -263,6 +293,7 @@ function settingsFailureCopy(error: PropSettingsError): string {
 		{ name: 'strategy', chatInputRun: 'handleStrategy' },
 		{ name: 'settings', chatInputRun: 'handleSettings' },
 		{ name: 'repost', chatInputRun: 'handleRepost' },
+		{ name: 'browse', chatInputRun: 'handleBrowse' },
 	],
 })
 export class UserCommand extends Subcommand {
@@ -381,6 +412,24 @@ export class UserCommand extends Subcommand {
 										'Repost here this time. Your saved props channel is not changed',
 									)
 									.addChannelTypes(...PROPS_CHANNEL_TYPES),
+							),
+					)
+					.addSubcommand((subcommand) =>
+						subcommand
+							.setName('browse')
+							.setDescription(
+								'See every prop in the latest post, including ones not on a board',
+							)
+							.addStringOption((option) =>
+								option
+									.setName('sport')
+									.setDescription(
+										'Show one sport. Leave empty to see both',
+									)
+									.addChoices(
+										{ name: 'NBA', value: 'nba' },
+										{ name: 'NFL', value: 'nfl' },
+									),
 							),
 					),
 			{ idHints: [] },
@@ -596,6 +645,39 @@ export class UserCommand extends Subcommand {
 			)
 		}
 		return interaction.editReply(propsSettingsSavedPayload(saved))
+	}
+
+	public async handleBrowse(
+		interaction: Subcommand.ChatInputCommandInteraction,
+	) {
+		await interaction.deferReply({ flags: MessageFlags.Ephemeral })
+		const guildId = interaction.guildId
+		if (!guildId) {
+			return interaction.editReply(
+				propBrowseNotice('This command only works in a server.'),
+			)
+		}
+		// Server settings can open the command to other roles; the list stays
+		// with admins either way.
+		if (
+			!interaction.memberPermissions?.has(
+				PermissionFlagsBits.Administrator,
+			)
+		) {
+			return interaction.editReply(
+				propBrowseNotice(PROPS_BROWSE_REFUSAL_COPY),
+			)
+		}
+		const sport = interaction.options.getString(
+			'sport',
+		) as PropBrowseSport | null
+		await replyWithPropBrowse(interaction, {
+			scope: `pb-${guildId}-${sport ?? 'all'}`,
+			load: () => loadStaffPropBrowse(guildId, sport),
+			missingCopy: sport
+				? `No ${sport.toUpperCase()} props were posted in this server in the last 7 days.`
+				: 'No props were posted in this server in the last 7 days.',
+		})
 	}
 
 	public async handleRepost(

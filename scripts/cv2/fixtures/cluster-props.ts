@@ -183,7 +183,7 @@ const propBoard = async () =>
 				},
 			},
 		},
-		browseToken: '0123456789abcdef',
+		pickLimits: { gamePicks: 1, props: 1 },
 	})
 
 /** Khronos 409 bodies for a second prop pick on the same game. */
@@ -527,12 +527,12 @@ const fixtures: ClusterFixtures = {
 		},
 		{
 			id: 'C3b',
-			name: 'Browse more (new V2 surface)',
+			name: 'All props list (staff /props browse)',
 			after: () => {
 				const payload = renderPage({
 					scope: 'props-demo',
 					title: 'All props',
-					lines: boardBrowseLines(boardProps, 'nfl'),
+					lines: boardBrowseLines(boardProps),
 					page: 0,
 					perPage: 8,
 				})

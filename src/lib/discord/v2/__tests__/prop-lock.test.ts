@@ -45,16 +45,28 @@ const game = {
 
 const teams = { homeAbbrev: ['KC'], awayAbbrev: ['BUF'], homeColor: 0xe31837 }
 
+/** A board as posted before `/props browse`, still carrying Browse more. */
 function board(withGame: boolean) {
-	return toJsonComponents(
+	const nodes = toJsonComponents(
 		propBoardPayload({
 			props: [prop],
 			sport: 'nfl',
 			teams,
 			game: withGame ? game : undefined,
-			browseToken: '0123456789abcdef',
 		}),
 	) as unknown as ComponentJson[]
+	nodes[0].components?.splice(-1, 0, {
+		type: 1,
+		components: [
+			{
+				type: 2,
+				style: 2,
+				label: 'Browse more',
+				custom_id: 'props.browse.v1.0123456789abcdef',
+			},
+		],
+	})
+	return nodes
 }
 
 function buttons(nodes: ComponentJson[]): ComponentJson[] {
@@ -73,6 +85,7 @@ describe('lockPropBoardComponents', () => {
 			)
 
 			expect(changed).toBe(true)
+			expect(components).toHaveLength(withGame ? 2 : 1)
 			const picks = buttons(components).filter((button) =>
 				button.custom_id?.startsWith('prop_'),
 			)

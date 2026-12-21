@@ -28,10 +28,13 @@ vi.mock('../../utils/props/PropBrowseCache.js', () => ({
 	PROP_BROWSE_TTL_SECONDS: 7 * 24 * 60 * 60,
 }))
 
+const { PermissionFlagsBits, PermissionsBitField } = await import('discord.js')
 const { getPageSource, PageSourceExpiredError } = await import(
 	'../../lib/discord/v2/paginator.js'
 )
-const { PropBrowseHandler } = await import('../prop-browse-handler.js')
+const { PropBrowseHandler, PROP_BROWSE_STAFF_ONLY_COPY } = await import(
+	'../prop-browse-handler.js'
+)
 
 const TOKEN = '0123456789abcdef'
 const state = {
@@ -39,10 +42,13 @@ const state = {
 	lines: Array.from({ length: 20 }, (_, i) => `row ${i}`),
 }
 
-function makeInteraction(customId: string) {
+function makeInteraction(customId: string, admin = true) {
 	return {
 		customId,
 		user: { id: 'user-1' },
+		memberPermissions: new PermissionsBitField(
+			admin ? [PermissionFlagsBits.Administrator] : [],
+		),
 		deferReply: vi.fn(),
 		editReply: vi.fn(),
 		followUp: vi.fn(),
@@ -166,8 +172,22 @@ describe('PropBrowseHandler', () => {
 
 		const payload = interaction.editReply.mock.calls[0][0]
 		expect(firstText(payload)).toBe(
-			'This props list expired. Run the props command again.',
+			'This props list expired. Run /props browse for the latest list.',
 		)
 		expect(getPageSource(expired)).toBeUndefined()
+	})
+
+	it('tells a member the list is for admins and reads nothing', async () => {
+		const interaction = makeInteraction(`props.browse.v1.${TOKEN}`, false)
+
+		await handler.run(interaction as never, TOKEN)
+
+		expect(interaction.deferReply).toHaveBeenCalledWith({
+			flags: MessageFlags.Ephemeral,
+		})
+		expect(firstText(interaction.editReply.mock.calls[0][0])).toBe(
+			PROP_BROWSE_STAFF_ONLY_COPY,
+		)
+		expect(loadPropBrowse).not.toHaveBeenCalled()
 	})
 })

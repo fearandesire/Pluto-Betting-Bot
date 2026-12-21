@@ -10,10 +10,12 @@ import {
 	type BoardProp,
 	boardBrowseLines,
 	decodePropsBrowseCustomId,
+	gamePickRule,
 	headshotUrl,
 	injuryTag,
+	playerPropsRule,
 	propBoardPayload,
-	propsBrowseCustomId,
+	propBoardRow,
 } from '../prop-board.js'
 
 const prop = {
@@ -47,12 +49,13 @@ describe('propBoardPayload', () => {
 			sport: 'nfl',
 			teams,
 		})
-		// container + header + 2×(text + row + 2 buttons) + footer
+		// container + header + props rule + 2×(text + row + 2 buttons) + footer
 		expectV2Payload(payload, {
 			flags: MessageFlags.IsComponentsV2,
-			components: 11,
+			components: 12,
 		})
 		expect(payload.allowedMentions).toEqual({ parse: [] })
+		expect(toJsonComponents(payload)).toHaveLength(1)
 		const [container] = toJsonComponents(payload) as Array<{
 			accent_color?: number
 			components: Array<{
@@ -67,15 +70,16 @@ describe('propBoardPayload', () => {
 		}>
 		expect(container.accent_color).toBe(0xe31837)
 		expect(container.components.map((c) => c.type)).toEqual([
-			10, 10, 1, 10, 1, 10,
+			10, 10, 10, 1, 10, 1, 10,
 		])
 		expect(container.components[0].content).toMatch(
-			/^## 🎯 Accuracy Challenge\n🏈 \*\*BUF\*\* vs\. \*\*KC\*\* · @ <t:\d+:t>$/,
+			/^## 🎯 Accuracy Challenge\n\*\*BUF\*\* vs\. \*\*KC\*\* · <t:\d+:f>$/,
 		)
-		expect(container.components[1].content).toBe(
-			'**Patrick Mahomes**\nO/U `274.5` Passing Yards',
+		expect(container.components[1].content).toBe('### Player props')
+		expect(container.components[2].content).toBe(
+			'**Patrick Mahomes**\nO/U `274.5` Passing Yards\nOver -115 • Under +105',
 		)
-		expect(container.components[3].content).toContain('Josh Allen')
+		expect(container.components[4].content).toContain('Josh Allen')
 		expect(
 			container.components
 				.filter((c) => c.type === 1)
@@ -86,12 +90,10 @@ describe('propBoardPayload', () => {
 			['prop_over-1', 'prop_under-1'],
 			['prop_over-2', 'prop_under-2'],
 		])
-		expect(container.components[5].content).toContain(
-			'Each prop grades in place',
-		)
+		expect(container.components[6].content).toBe('-# Tap a button to pick.')
 	})
 
-	it('shows no prices on prop rows', () => {
+	it('shows both prices on a prop row, like the game total row', () => {
 		const payload = propBoardPayload({
 			props: [prop, second],
 			sport: 'nfl',
@@ -102,9 +104,29 @@ describe('propBoardPayload', () => {
 				components: Array<{ content?: string }>
 			}>
 		)[0].components.map((c) => c.content ?? '')
-		for (const price of ['-115', '+105', '+120', '-140']) {
-			expect(texts.join('\n')).not.toContain(price)
-		}
+		expect(texts).toContain(
+			'**Josh Allen**\nO/U `1.5` Passing Touchdowns\nOver +120 • Under -140',
+		)
+	})
+
+	it.each([
+		['missing', undefined],
+		['zero', 0],
+		['not a whole number', 1.5],
+	])('leaves the prices off a prop row when a side is %s', (_case, price) => {
+		const payload = propBoardPayload({
+			props: [
+				{
+					...prop,
+					under: { ...prop.under, price: price as number },
+				},
+			],
+			sport: 'nfl',
+			teams,
+		})
+		const texts = JSON.stringify(payload)
+		expect(texts).toContain('O/U `274.5` Passing Yards')
+		expect(texts).not.toContain('Over -115')
 	})
 
 	it('puts the headshot beside the player and tags a listed injury', () => {
@@ -128,10 +150,10 @@ describe('propBoardPayload', () => {
 				accessory?: unknown
 			}>
 		}>
-		const [, headshotRow, , plainRow] = container.components
+		const [, , headshotRow, , plainRow] = container.components
 		expect(headshotRow.type).toBe(9)
 		expect(headshotRow.components?.[0].content).toBe(
-			'**Patrick Mahomes** `Q`\nO/U `274.5` Passing Yards',
+			'**Patrick Mahomes** `Q`\nO/U `274.5` Passing Yards\nOver -115 • Under +105',
 		)
 		expect(headshotRow.accessory).toEqual({
 			type: 11,
@@ -186,7 +208,7 @@ describe('propBoardPayload', () => {
 			components: Array<{ content?: string }>
 		}>
 		expect(container.components[0].content).toBe(
-			'## 🎯 Accuracy Challenge\n🏈 **BUF** vs. **KC**',
+			'## 🎯 Accuracy Challenge\n**BUF** vs. **KC**',
 		)
 	})
 })
@@ -202,9 +224,14 @@ describe('board header emojis and game lines', () => {
 			emoji?: { id?: string; name?: string; animated?: boolean }
 		}>
 	}
+	const containers = (payload: ReturnType<typeof propBoardPayload>) =>
+		toJsonComponents(payload) as Array<{
+			type: number
+			accent_color?: number
+			components: Node[]
+		}>
 	const nodes = (payload: ReturnType<typeof propBoardPayload>) =>
-		(toJsonComponents(payload) as Array<{ components: Node[] }>)[0]
-			.components
+		containers(payload).flatMap((container) => container.components)
 	const game = {
 		h2h: {
 			away: {
@@ -244,7 +271,7 @@ describe('board header emojis and game lines', () => {
 			},
 		})
 		expect(nodes(withEmojis)[0].content).toMatch(
-			/\n🏈 <:bills:1> \*\*BUF\*\* vs\. <:chiefs:2> \*\*KC\*\* · @ <t:\d+:t>$/,
+			/\n<:bills:1> \*\*BUF\*\* vs\. <:chiefs:2> \*\*KC\*\* · <t:\d+:f>$/,
 		)
 		const oneEmoji = propBoardPayload({
 			props: [prop],
@@ -252,11 +279,11 @@ describe('board header emojis and game lines', () => {
 			teams: { ...teams, homeEmoji: '<:chiefs:2>' },
 		})
 		expect(nodes(oneEmoji)[0].content).toMatch(
-			/\n🏈 \*\*BUF\*\* vs\. <:chiefs:2> \*\*KC\*\* · @ <t:\d+:t>$/,
+			/\n\*\*BUF\*\* vs\. <:chiefs:2> \*\*KC\*\* · <t:\d+:f>$/,
 		)
 	})
 
-	it('renders the winner and total rows, priced, above the props', () => {
+	it('renders the winner and total rows, priced, in their own container above the props', () => {
 		const payload = propBoardPayload({
 			props: [prop],
 			sport: 'nfl',
@@ -266,17 +293,41 @@ describe('board header emojis and game lines', () => {
 				homeEmoji: '<:chiefs:222222222222222222>',
 			},
 			game,
+			pickLimits: { gamePicks: 1, props: 1 },
 		})
-		// container + header + 2×(text + row + 2 buttons) + divider
-		// + pair (text + row + 2 buttons) + footer
+		// 2 containers + header + game rule + 2×(text + row + 2 buttons)
+		// + props rule + pair (text + row + 2 buttons) + footer
 		expectV2Payload(payload, {
 			flags: MessageFlags.IsComponentsV2,
-			components: 16,
+			components: 18,
 		})
-		const [, winner, winnerRow, total, totalRow, , propText] =
-			nodes(payload)
+		const [gamePick, playerProps] = containers(payload)
+		expect(containers(payload)).toHaveLength(2)
+		expect(gamePick.type).toBe(17)
+		expect(playerProps.type).toBe(17)
+		expect(gamePick.accent_color).toBe(0xe31837)
+		expect(playerProps.accent_color).toBe(0xe31837)
+		const [heading, gameRule, winner, winnerRow, total, totalRow] =
+			gamePick.components
+		expect(gamePick.components).toHaveLength(6)
+		const [propsRule, propText, propRow] = playerProps.components
+		expect(propRow.components?.map((button) => button.custom_id)).toEqual([
+			'prop_over-1',
+			'prop_under-1',
+		])
+		expect(heading.content).toMatch(/^## 🎯 Accuracy Challenge\n/)
 		expect(nodes(payload).map((node) => node.type)).not.toContain(12)
-		expect(winner.content).toBe('**Game winner**\nBUF +150 • KC -180')
+		expect(nodes(payload).map((node) => node.type)).not.toContain(14)
+		expect(gameRule.content).toBe(
+			'### Game pick\nLimited 1 Outcome Per Game',
+		)
+		expect(propsRule.content).toBe(
+			'### Player props\nLimited to 1 per game',
+		)
+		expect(nodes(payload)[nodes(payload).length - 1]?.content).toBe(
+			'-# Tap a button to pick.',
+		)
+		expect(winner.content).toBe('**Winner**\nBUF +150 • KC -180')
 		expect(
 			winnerRow.components?.map((button) => [
 				button.custom_id,
@@ -296,7 +347,7 @@ describe('board header emojis and game lines', () => {
 			],
 		])
 		expect(total.content).toBe(
-			'**Game total** • O/U `47.5`\nOver -110 • Under -105',
+			'**Total** • O/U `47.5`\nOver -110 • Under -105',
 		)
 		expect(totalRow.components?.map((button) => button.custom_id)).toEqual([
 			'prop_total-over',
@@ -314,7 +365,7 @@ describe('board header emojis and game lines', () => {
 				teams: { ...teams, awayEmoji },
 				game,
 			})
-			const winnerRow = nodes(payload)[2]
+			const winnerRow = nodes(payload)[3]
 			expect(
 				winnerRow.components?.map((button) => [
 					button.label,
@@ -342,11 +393,10 @@ describe('board header emojis and game lines', () => {
 			sport: 'nfl',
 			teams,
 			game,
-			browseToken: 'a'.repeat(16),
+			pickLimits: { gamePicks: 3, props: 10 },
 		})
-		// container + header + game (2×(text + row + 2 buttons)) + divider
-		// + 4×(section + text + thumbnail + row + 2 buttons) + browse row
-		// + footer
+		// 2 containers + header + game rule + game (2×(text + row + 2 buttons))
+		// + props rule + 4×(section + text + thumbnail + row + 2 buttons) + footer
 		expectV2Payload(payload, {
 			flags: MessageFlags.IsComponentsV2,
 			components: 38,
@@ -357,7 +407,9 @@ describe('board header emojis and game lines', () => {
 			(node) => node.components?.map((button) => button.custom_id) ?? [],
 		)
 		expect(ids).toContain('prop_over-3')
-		expect(ids).toContain('props.browse.v1.aaaaaaaaaaaaaaaa')
+		expect(nodes(payload)[nodes(payload).length - 1]?.content).toMatch(
+			/^-# Tap /,
+		)
 	})
 
 	it('shows only the market it has', () => {
@@ -370,57 +422,104 @@ describe('board header emojis and game lines', () => {
 		const types = nodes(payload).map((node) => node.type)
 		expect(types).not.toContain(12)
 		expect(nodes(payload).map((node) => node.content ?? '')).not.toContain(
-			expect.stringContaining('Game winner'),
+			expect.stringContaining('Winner'),
 		)
+	})
+
+	it("renders the game pick limit from the server's setting", () => {
+		const payload = propBoardPayload({
+			props: [prop],
+			sport: 'nfl',
+			teams,
+			game,
+			pickLimits: { gamePicks: 2, props: 1 },
+		})
+		expect(containers(payload)[0].components[1].content).toBe(
+			'### Game pick\nLimited 2 Outcomes Per Game',
+		)
+	})
+
+	it('leaves both numbers off when the limits could not be read', () => {
+		const payload = propBoardPayload({
+			props: [prop],
+			sport: 'nfl',
+			teams,
+			game,
+			pickLimits: { gamePicks: null, props: null },
+		})
+		const [gamePick, playerProps] = containers(payload)
+		expect(gamePick.components[1].content).toBe('### Game pick')
+		expect(playerProps.components[0].content).toBe('### Player props')
+	})
+})
+
+describe('pick rules', () => {
+	it.each([
+		[1, '### Game pick\nLimited 1 Outcome Per Game'],
+		[2, '### Game pick\nLimited 2 Outcomes Per Game'],
+		[null, '### Game pick'],
+		[undefined, '### Game pick'],
+		[0, '### Game pick'],
+		[1.5, '### Game pick'],
+	])('states the game pick limit %j as %j', (count, rule) => {
+		expect(gamePickRule(count)).toBe(rule)
+	})
+
+	it.each([
+		[1, '### Player props\nLimited to 1 per game'],
+		[3, '### Player props\nLimited to 3 per game'],
+		[null, '### Player props'],
+		[undefined, '### Player props'],
+		[0, '### Player props'],
+		[1.5, '### Player props'],
+	])('states the player props limit %j as %j', (count, rule) => {
+		expect(playerPropsRule(count)).toBe(rule)
+	})
+
+	it('shows the rule on boards without game lines too', () => {
+		const payload = propBoardPayload({
+			props: [prop],
+			sport: 'nba',
+			teams,
+			pickLimits: { gamePicks: 1, props: 2 },
+		})
+		const texts = JSON.stringify(payload)
+		expect(texts).toContain('Limited to 2 per game')
+		expect(texts).not.toContain('Game pick')
 	})
 })
 
 describe('Browse more', () => {
-	it('adds a Browse more row only when a token is available', () => {
-		const token = '0123456789abcdef'
-		const withBrowse = propBoardPayload({
-			props: [prop],
-			sport: 'nfl',
-			teams,
-			browseToken: token,
-		})
-		const withoutBrowse = propBoardPayload({
-			props: [prop],
-			sport: 'nfl',
+	it('never puts a Browse more button on a member-facing board', () => {
+		const payload = propBoardPayload({
+			props: [prop, second],
+			sport: 'nba',
 			teams,
 		})
-		const buttonIds = (payload: unknown) =>
-			toJsonComponents(payload as never)
-				.flatMap((container) => container.components ?? [])
-				.flatMap((row) => row.components ?? [])
-				.map((button) => (button as { custom_id?: string }).custom_id)
-				.filter(Boolean)
-		expect(buttonIds(withBrowse)).toContain(propsBrowseCustomId(token))
-		expect(buttonIds(withoutBrowse)).not.toContain(
-			propsBrowseCustomId(token),
-		)
+		const ids = toJsonComponents(payload)
+			.flatMap((container) => container.components ?? [])
+			.flatMap((row) => row.components ?? [])
+			.map((button) => (button as { custom_id?: string }).custom_id)
+			.filter(Boolean)
+		expect(ids).toEqual([
+			'prop_over-1',
+			'prop_under-1',
+			'prop_over-2',
+			'prop_under-2',
+		])
+		expect(JSON.stringify(payload)).not.toContain('Browse')
 	})
 
-	it('round-trips a valid token and rejects anything else', () => {
-		const token = '0123456789abcdef'
-		expect(decodePropsBrowseCustomId(propsBrowseCustomId(token))).toBe(
-			token,
-		)
+	it('still decodes the token on boards posted before the change', () => {
+		expect(
+			decodePropsBrowseCustomId('props.browse.v1.0123456789abcdef'),
+		).toBe('0123456789abcdef')
 		expect(decodePropsBrowseCustomId('props.browse.v1.SHORT')).toBeNull()
 		expect(
 			decodePropsBrowseCustomId('props.browse.v2.0123456789abcdef'),
 		).toBeNull()
 		expect(decodePropsBrowseCustomId('pg.v1.h-owned.1.next')).toBeNull()
 	})
-
-	it.each(['SHORT', '0123456789ABCDEF', '0123456789abcdeg', ''])(
-		'refuses to encode the token %j instead of emitting a dead button id',
-		(token) => {
-			expect(() => propsBrowseCustomId(token)).toThrow(
-				'invalid props browse token',
-			)
-		},
-	)
 
 	it('lists every pair under its game in tip-off order', () => {
 		const late = {
@@ -433,13 +532,44 @@ describe('Browse more', () => {
 			over: { ...prop.over, outcome_uuid: 'over-late' },
 			under: { ...prop.under, outcome_uuid: 'under-late' },
 		} as ProcessedPropDto
-		const lines = boardBrowseLines([late, prop, second], 'nfl')
-		expect(lines[0]).toContain('Buffalo Bills vs. Kansas City Chiefs')
+		const lines = boardBrowseLines([late, prop, second])
+		expect(lines[0]).toMatch(
+			/^### Buffalo Bills vs\. Kansas City Chiefs · <t:\d+:f>$/,
+		)
 		expect(lines[1]).toContain('Josh Allen')
 		expect(lines[2]).toContain('Patrick Mahomes')
 		expect(lines[3]).toContain('Late Away vs. Late Home')
 		expect(lines[4]).toContain('Zed')
 		expect(lines[1]).toBe('**Josh Allen** · Passing Touchdowns O/U `1.5`')
+	})
+})
+
+describe('propBoardRow', () => {
+	it('renders the same text and pick row the board posts', () => {
+		const [container] = toJsonComponents(
+			propBoardPayload({ props: [prop], sport: 'nfl', teams }),
+		) as Array<{ components: unknown[] }>
+		const [rowText, rowButtons] = propBoardRow(prop, 'nfl')
+		expect(container.components.slice(2, 4)).toEqual([
+			rowText.toJSON(),
+			rowButtons.toJSON(),
+		])
+	})
+
+	it('disables both buttons on a closed line and keeps the ids', () => {
+		const [rowText, rowButtons] = propBoardRow(prop, 'nfl', {
+			closed: true,
+		})
+		expect(rowText.toJSON()).toEqual(propBoardRow(prop, 'nfl')[0].toJSON())
+		expect(
+			rowButtons.toJSON().components.map((button) => ({
+				id: 'custom_id' in button ? button.custom_id : null,
+				disabled: button.disabled,
+			})),
+		).toEqual([
+			{ id: 'prop_over-1', disabled: true },
+			{ id: 'prop_under-1', disabled: true },
+		])
 	})
 })
 

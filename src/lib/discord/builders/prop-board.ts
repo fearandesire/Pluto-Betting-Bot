@@ -9,14 +9,13 @@ import { MarketKeyTranslations } from '../../../utils/api/common/interfaces/mark
 import type { BoardGameMarkets } from '../../../utils/api/routes/shared-payload-schemas.js'
 import StringUtils from '../../../utils/common/string-utils.js'
 import {
-	divider,
 	footer,
 	section,
 	text,
 	thumbnail,
 	type V2Item,
 	type V2MessagePayload,
-	v2Payload,
+	v2ContainersPayload,
 } from '../v2/kit.js'
 import { PROP_ROW_TEXT_MAX_CHARS } from '../v2/prop-settlement.js'
 
@@ -48,8 +47,10 @@ export type PropBoardTeams = {
 }
 
 /**
- * One game's props as a Components V2 board: a heading, the optional game
- * lines, then each pair's text followed by its own Over/Under row. Every pick
+ * One game's props as a Components V2 board. With game lines it is two
+ * containers: the heading and the game pick group, then the player props
+ * group. Without them it is one container. Each pair's text is followed by its
+ * own Over/Under row. Every pick
  * button's custom ID is `prop_<outcome_uuid>`, so the prop handler and the
  * in-place settlement patch serve game lines and player props alike.
  */
@@ -59,45 +60,93 @@ export function propBoardPayload(args: {
 	teams: PropBoardTeams
 	/** Game winner and game total, on the game's first board only. */
 	game?: BoardGameMarkets
-	/** Scope token for the ephemeral Browse more list; omitted when unavailable. */
-	browseToken?: string
+	/** The server's limits per game; a null limit could not be read. */
+	pickLimits?: { gamePicks: number | null; props: number | null }
 }): V2MessagePayload {
-	const { props, sport, teams, game, browseToken } = args
+	const { props, sport, teams, game, pickLimits } = args
 	const pairs = props.slice(0, PROP_BOARD_MAX_PAIRS)
-	const sportEmoji = sport === 'nfl' ? '🏈' : '🏀'
-	const kickoff = kickoffStamp(pairs[0]?.commence_time, 't')
+	const kickoff = kickoffStamp(pairs[0]?.commence_time)
 	const away = withEmoji(teams.awayEmoji, teams.awayAbbrev)
 	const home = withEmoji(teams.homeEmoji, teams.homeAbbrev)
-	const matchup = `${sportEmoji} ${away} vs. ${home}`
+	const matchup = `${away} vs. ${home}`
 
-	const blocks: V2Item[] = [
-		text(
-			[
-				'## 🎯 Accuracy Challenge',
-				kickoff ? `${matchup} · @ ${kickoff}` : matchup,
-			].join('\n'),
-		),
-	]
-	if (game) blocks.push(...gameBlock(game, teams, pairs[0]), divider())
-	for (const prop of pairs) {
-		const headshot = headshotUrl(sport, prop.espn_athlete_id)
-		blocks.push(
-			headshot
-				? section(propLine(prop), thumbnail(headshot))
-				: text(propLine(prop)),
-			choiceRow(prop),
-		)
-	}
-	if (browseToken) blocks.push(browseRow(browseToken))
-	blocks.push(
-		footer(
-			game
-				? 'Tap a button to pick. Each row grades in place.'
-				: 'Tap Over or Under to pick. Each prop grades in place.',
-		),
+	const heading = text(
+		[
+			'## 🎯 Accuracy Challenge',
+			kickoff ? `${matchup} · ${kickoff}` : matchup,
+		].join('\n'),
 	)
+	const playerProps: V2Item[] = [
+		text(playerPropsRule(pickLimits?.props)),
+		...pairs.flatMap((prop) => propBoardRow(prop, sport)),
+		footer(PROP_BOARD_FOOTER),
+	]
+	const containers: V2Item[][] = game
+		? [
+				[
+					heading,
+					text(gamePickRule(pickLimits?.gamePicks)),
+					...gameBlock(game, teams, pairs[0]),
+				],
+				playerProps,
+			]
+		: [[heading, ...playerProps]]
 
-	return v2Payload({ blocks, accent: teams.homeColor })
+	return v2ContainersPayload({
+		containers: containers.map((blocks) => ({
+			blocks,
+			accent: teams.homeColor,
+		})),
+	})
+}
+
+/**
+ * One player prop as the board shows it: its text (with the headshot when
+ * there is one), then its own Over/Under row with `prop_<outcome_uuid>` ids.
+ * `closed` disables both buttons while the line is off the board; the text
+ * stays so members can still read what they picked.
+ */
+export function propBoardRow(
+	prop: BoardProp,
+	sport: 'nfl' | 'nba',
+	options: { closed?: boolean } = {},
+): [V2Item, ActionRowBuilder<MessageActionRowComponentBuilder>] {
+	const headshot = headshotUrl(sport, prop.espn_athlete_id)
+	return [
+		headshot
+			? section(propLine(prop), thumbnail(headshot))
+			: text(propLine(prop)),
+		choiceRow(prop, options.closed ?? false),
+	]
+}
+
+/** The open board's footer; the kickoff lock swaps it for the closed one. */
+export const PROP_BOARD_FOOTER = 'Tap a button to pick.'
+
+const isLimit = (count: number | null | undefined): count is number =>
+	typeof count === 'number' && Number.isInteger(count) && count >= 1
+
+/**
+ * The game pick heading with the server's `game_picks_per_game`, which staff
+ * change in the Khronos dashboard. Without a readable limit the heading
+ * stands alone rather than guess a number.
+ */
+export function gamePickRule(gamePicks: number | null | undefined): string {
+	if (!isLimit(gamePicks)) return '### Game pick'
+	const outcomes = gamePicks === 1 ? 'Outcome' : 'Outcomes'
+	return `### Game pick\nLimited ${gamePicks} ${outcomes} Per Game`
+}
+
+/**
+ * The player props heading with the server's `props_per_game`, which staff
+ * change in the Khronos dashboard and admins with `/props`. Without a
+ * readable limit the heading stands alone rather than guess a number.
+ */
+export function playerPropsRule(
+	propsPerGame: number | null | undefined,
+): string {
+	if (!isLimit(propsPerGame)) return '### Player props'
+	return `### Player props\nLimited to ${propsPerGame} per game`
 }
 
 /** The team in bold, behind its custom emoji when the bot can see one. */
@@ -117,7 +166,7 @@ function gameBlock(
 		items.push(
 			text(
 				[
-					'**Game winner**',
+					'**Winner**',
 					`${teams.awayAbbrev} ${formatPrice(away.price)} • ${teams.homeAbbrev} ${formatPrice(home.price)}`,
 				].join('\n'),
 			),
@@ -140,7 +189,7 @@ function gameBlock(
 		items.push(
 			text(
 				[
-					`**Game total** • O/U \`${point}\``,
+					`**Total** • O/U \`${point}\``,
 					`Over ${formatPrice(over.price)} • Under ${formatPrice(under.price)}`,
 				].join('\n'),
 			),
@@ -214,20 +263,20 @@ export function injuryTag(status: string | null | undefined): string | null {
 }
 
 /**
- * Discord timestamp so every viewer reads the start in their own zone: `t` is
- * the time alone for the board heading, `f` adds the date for the Browse list.
+ * Discord's short date and time (`f`), so every viewer reads the start in
+ * their own zone and a board posted the day before still names the day.
  */
-function kickoffStamp(
-	commenceTime: string | undefined,
-	style: 't' | 'f' = 'f',
-): string | null {
+function kickoffStamp(commenceTime: string | undefined): string | null {
 	if (!commenceTime) return null
 	const millis = Date.parse(commenceTime)
 	if (!Number.isFinite(millis)) return null
-	return `<t:${Math.floor(millis / 1000)}:${style}>`
+	return `<t:${Math.floor(millis / 1000)}:f>`
 }
 
-/** Player and injury tag, then the line. Props are free picks, so no prices. */
+/**
+ * Player and injury tag, then the line, then both prices when the payload
+ * carries them, laid out like the game total row.
+ */
 function propLine(prop: BoardProp): string {
 	const marketName = StringUtils.toTitleCase(
 		MarketKeyTranslations[prop.market_key] || prop.market_key,
@@ -237,13 +286,27 @@ function propLine(prop: BoardProp): string {
 			? ''
 			: ` \`${prop.point}\``
 	const tag = injuryTag(prop.injury_status)
+	const odds = propOdds(prop)
 	const line = [
 		`**${prop.description}**${tag ? ` \`${tag}\`` : ''}`,
 		`O/U${point} ${marketName}`,
+		...(odds ? [odds] : []),
 	].join('\n')
 	return line.length > PROP_ROW_TEXT_MAX_CHARS
 		? `${line.slice(0, PROP_ROW_TEXT_MAX_CHARS - 1)}…`
 		: line
+}
+
+/** `Over -115 • Under +105`, or null unless both sides carry an American price. */
+function propOdds(prop: BoardProp): string | null {
+	const over = prop.over?.price
+	const under = prop.under?.price
+	if (!isAmericanPrice(over) || !isAmericanPrice(under)) return null
+	return `Over ${formatPrice(over)} • Under ${formatPrice(under)}`
+}
+
+function isAmericanPrice(price: unknown): price is number {
+	return typeof price === 'number' && Number.isInteger(price) && price !== 0
 }
 
 function formatPrice(price: number): string {
@@ -252,40 +315,30 @@ function formatPrice(price: number): string {
 
 function choiceRow(
 	prop: BoardProp,
+	closed: boolean,
 ): ActionRowBuilder<MessageActionRowComponentBuilder> {
-	return new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+	const buttons = [
 		choiceButton(prop.over.outcome_uuid, 'Over', '⬆️', ButtonStyle.Success),
 		choiceButton(prop.under.outcome_uuid, 'Under', '⬇️', ButtonStyle.Danger),
+	]
+	if (closed) for (const button of buttons) button.setDisabled(true)
+	return new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+		buttons,
 	)
 }
 
-/** Opens the whole day's props as an ephemeral, paginated list. */
+/**
+ * The Browse more button that boards posted before `/props browse` still
+ * carry. New boards no longer show it.
+ */
 export const BROWSE_CUSTOM_ID_PREFIX = 'props.browse.v1.'
 
 const BROWSE_TOKEN_RE = /^[a-f0-9]{16}$/
-
-export function propsBrowseCustomId(token: string): string {
-	if (!BROWSE_TOKEN_RE.test(token))
-		throw new Error('invalid props browse token')
-	return `${BROWSE_CUSTOM_ID_PREFIX}${token}`
-}
 
 export function decodePropsBrowseCustomId(customId: string): string | null {
 	if (!customId.startsWith(BROWSE_CUSTOM_ID_PREFIX)) return null
 	const token = customId.slice(BROWSE_CUSTOM_ID_PREFIX.length)
 	return BROWSE_TOKEN_RE.test(token) ? token : null
-}
-
-function browseRow(
-	token: string,
-): ActionRowBuilder<MessageActionRowComponentBuilder> {
-	return new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
-		new ButtonBuilder()
-			.setCustomId(propsBrowseCustomId(token))
-			.setLabel('Browse more')
-			.setEmoji('📋')
-			.setStyle(ButtonStyle.Secondary),
-	)
 }
 
 function choiceButton(
@@ -302,14 +355,10 @@ function choiceButton(
 }
 
 /**
- * Every pair in the post as a per-game list for the ephemeral Browse more
+ * Every pair in the post as a per-game list for the staff `/props browse`
  * view. Games run in tip-off order and pairs by player, matching the boards.
  */
-export function boardBrowseLines(
-	props: readonly ProcessedPropDto[],
-	sport: 'nfl' | 'nba',
-): string[] {
-	const sportEmoji = sport === 'nfl' ? '🏈' : '🏀'
+export function boardBrowseLines(props: readonly ProcessedPropDto[]): string[] {
 	const byEvent = new Map<string, ProcessedPropDto[]>()
 	for (const prop of props) {
 		const group = byEvent.get(prop.event_id) ?? []
@@ -325,10 +374,7 @@ export function boardBrowseLines(
 		const first = group[0]
 		const kickoff = kickoffStamp(first.commence_time)
 		lines.push(
-			[
-				`### ${sportEmoji} ${first.away_team} vs. ${first.home_team}`,
-				kickoff ?? null,
-			]
+			[`### ${first.away_team} vs. ${first.home_team}`, kickoff ?? null]
 				.filter(Boolean)
 				.join(' · '),
 		)

@@ -4,6 +4,8 @@ import { type BoardProp, propBoardPayload } from '../../builders/prop-board.js'
 import { assertV2Budget } from '../kit.js'
 import {
 	disableSettledPropRow,
+	isPropRowSettled,
+	propRowIdentity,
 	settleV2BoardComponents,
 	toComponentJsonList,
 } from '../prop-settlement.js'
@@ -79,8 +81,8 @@ describe('settleV2BoardComponents', () => {
 		)
 		expect(touched).toBe(true)
 		const rows = containerRows(components)
-		const firstRow = rows[2]
-		const secondRow = rows[4]
+		const firstRow = rows[3]
+		const secondRow = rows[5]
 		expect(firstRow.components?.map((b) => b.disabled)).toEqual([
 			undefined,
 			undefined,
@@ -89,18 +91,20 @@ describe('settleV2BoardComponents', () => {
 			true,
 			true,
 		])
-		expect(rows[1].content).not.toContain('Result:')
-		expect(rows[3].content).toBe(
+		expect(rows[2].content).not.toContain('Result:')
+		expect(rows[4].content).toBe(
 			[
 				'**Josh Allen**',
 				'O/U `1.5` Passing Touchdowns',
+				'Over +120 • Under -140',
 				'**Result: Over ✅ — 2**',
 				'-# 📊 61% of 23 players got it right',
 			].join('\n'),
 		)
 		// The heading and footer are untouched.
 		expect(rows[0].content).toMatch(/^## 🎯 Accuracy Challenge\n/)
-		expect(rows[5].content).toContain('Each prop grades in place')
+		expect(rows[1].content).toBe('### Player props')
+		expect(rows[6].content).toBe('-# Tap a button to pick.')
 	})
 
 	it("uses the server's tally noun, singular for one", () => {
@@ -109,14 +113,14 @@ describe('settleV2BoardComponents', () => {
 			settlement,
 			'members',
 		)
-		expect(containerRows(many.components)[3].content).toContain(
+		expect(containerRows(many.components)[4].content).toContain(
 			'-# 📊 61% of 23 members got it right',
 		)
 		const one = settleV2BoardComponents(boardComponents(), {
 			...settlement,
 			tallies: { correct: 1, incorrect: 0, total: 1 },
 		})
-		expect(containerRows(one.components)[3].content).toContain(
+		expect(containerRows(one.components)[4].content).toContain(
 			'-# 📊 100% of 1 player got it right',
 		)
 	})
@@ -140,7 +144,7 @@ describe('settleV2BoardComponents', () => {
 				accessory?: unknown
 			}
 		>
-		const [, first, , headshot] = rows
+		const [, , first, , headshot] = rows
 		expect(first.components?.[0].content).not.toContain('Result:')
 		expect(headshot.type).toBe(9)
 		expect(headshot.components?.[0].content).toContain(
@@ -152,13 +156,13 @@ describe('settleV2BoardComponents', () => {
 				url: 'https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png',
 			},
 		})
-		expect(rows[4].components?.map((b) => b.disabled)).toEqual([true, true])
+		expect(rows[5].components?.map((b) => b.disabled)).toEqual([true, true])
 	})
 
 	it('replaces an earlier result instead of appending a second one', () => {
 		const first = settleV2BoardComponents(boardComponents(), settlement)
 		const retry = settleV2BoardComponents(first.components, settlement)
-		const text = (containerRows(retry.components)[3].content ?? '').split(
+		const text = (containerRows(retry.components)[4].content ?? '').split(
 			'\n',
 		)
 		expect(text.filter((line) => line.includes('**Result:'))).toHaveLength(
@@ -170,10 +174,10 @@ describe('settleV2BoardComponents', () => {
 	it('keeps a pathological row under the text budget and still shows the result', () => {
 		const components = boardComponents()
 		const rows = containerRows(components)
-		rows[3].content = 'x'.repeat(3000)
+		rows[4].content = 'x'.repeat(3000)
 
 		const settled = settleV2BoardComponents(components, settlement)
-		const content = containerRows(settled.components)[3].content ?? ''
+		const content = containerRows(settled.components)[4].content ?? ''
 
 		expect(content.length).toBeLessThanOrEqual(900)
 		expect(content).toContain('**Result: Over ✅ — 2**')
@@ -306,7 +310,7 @@ describe('settling a board game line in place', () => {
 		const nodes = (settled.components[0] as { components: Node[] })
 			.components
 		const total = nodes.find((node) =>
-			node.content?.startsWith('**Game total**'),
+			node.content?.startsWith('**Total**'),
 		)
 		expect(total?.content).toContain('**Result: Over ✅ — 51**')
 		const disabled = nodes
@@ -315,5 +319,68 @@ describe('settling a board game line in place', () => {
 			.map((button) => button.custom_id)
 		expect(disabled).toEqual(['prop_total-over', 'prop_total-under'])
 		assertV2Budget({ components: settled.components })
+	})
+	describe('on a board split into game pick and player props containers', () => {
+		const posted = () =>
+			toComponentJsonList(
+				propBoardPayload({
+					props: [prop, second],
+					sport: 'nfl',
+					teams,
+					game,
+				}).components,
+			)
+		const containerNodes = (components: unknown[], index: number) =>
+			(components[index] as { components: Node[] }).components
+
+		it('grades a player prop in the second container and leaves the first as posted', () => {
+			const before = posted()
+			expect(before).toHaveLength(2)
+			const settled = settleV2BoardComponents(before, settlement)
+			expect(settled.touched).toBe(true)
+			expect(settled.components[0]).toEqual(before[0])
+			const props = containerNodes(settled.components, 1)
+			const graded = props.find((node) =>
+				node.content?.startsWith('**Josh Allen**'),
+			)
+			expect(graded?.content).toContain('**Result: Over ✅ — 2**')
+			const disabled = props
+				.flatMap((node) => node.components ?? [])
+				.filter((button) => button.disabled)
+				.map((button) => button.custom_id)
+			expect(disabled).toEqual(['prop_over-2', 'prop_under-2'])
+			assertV2Budget({ components: settled.components })
+		})
+
+		it('grades a game line in the first container and leaves the player props as posted', () => {
+			const before = posted()
+			const settled = settleV2BoardComponents(before, {
+				...settlement,
+				outcome_uuid: 'h2h-home',
+				market_key: 'h2h',
+				winning_side_display: 'Kansas City Chiefs',
+				actual_value: null,
+				description: 'Prop outcome',
+				point: null,
+			} as never)
+			expect(settled.touched).toBe(true)
+			expect(settled.components[1]).toEqual(before[1])
+			const winner = containerNodes(settled.components, 0).find((node) =>
+				node.content?.startsWith('**Winner**'),
+			)
+			expect(winner?.content).toContain('**Result:')
+		})
+
+		it('finds a player prop row and its settled state inside the second container', () => {
+			const before = posted()
+			expect(propRowIdentity(before, 'under-2')).toBe('over-2+under-2')
+			expect(isPropRowSettled(before, 'over-2')).toBe(false)
+			const settled = settleV2BoardComponents(before, settlement)
+			expect(isPropRowSettled(settled.components, 'over-2')).toBe(true)
+			expect(isPropRowSettled(settled.components, 'over-1')).toBe(false)
+			expect(isPropRowSettled(settled.components, 'total-over')).toBe(
+				false,
+			)
+		})
 	})
 })

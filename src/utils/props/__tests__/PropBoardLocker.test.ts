@@ -50,7 +50,6 @@ function openBoard() {
 			props: [prop as never],
 			sport: 'nfl',
 			teams: { homeAbbrev: ['KC'], awayAbbrev: ['BUF'], homeColor: 1 },
-			browseToken: '0123456789abcdef',
 		}),
 	)
 }
