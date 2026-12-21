@@ -490,6 +490,90 @@ describe('NotificationService.processPropSettled', () => {
 		expect(rows[4].content).toContain('**Result: Over ❌ — 0**')
 	})
 
+	it('grades a player prop row in the second container of a board with game lines', async () => {
+		const boardProp = {
+			commence_time: '2026-10-04T20:25:00Z',
+			market_key: 'player_pass_yds',
+			description: 'Patrick Mahomes',
+			point: 274.5,
+			over: { outcome_uuid: 'over-1', outcome_name: 'Over', price: -115 },
+			under: {
+				outcome_uuid: 'under-1',
+				outcome_name: 'Under',
+				price: 105,
+			},
+		}
+		const side = (outcome_uuid: string, outcome_name: string) => ({
+			outcome_uuid,
+			outcome_name,
+			price: -110,
+		})
+		const payloadV2 = propBoardPayload({
+			props: [boardProp] as never,
+			sport: 'nfl',
+			teams: {
+				homeAbbrev: ['KC'],
+				awayAbbrev: ['BUF'],
+				homeColor: 0xe31837,
+			},
+			game: {
+				h2h: {
+					away: side('h2h-away', 'Buffalo Bills'),
+					home: side('h2h-home', 'Kansas City Chiefs'),
+				},
+				totals: {
+					point: 47.5,
+					over: side('total-over', 'Over'),
+					under: side('total-under', 'Under'),
+				},
+			},
+		})
+		expect(payloadV2.components).toHaveLength(2)
+		const message = {
+			embeds: [],
+			components: payloadV2.components,
+			flags: { has: () => true },
+			edit: vi.fn(),
+		} as any
+		message.edit.mockImplementation(
+			async (options: { components: unknown[] }) => {
+				message.components = options.components
+				return message
+			},
+		)
+		mocks.fetchChannel.mockResolvedValue({
+			guildId: 'guild-1',
+			isTextBased: () => true,
+			messages: { fetch: vi.fn().mockResolvedValue(message) },
+		})
+
+		await new NotificationService().processPropSettled({
+			...payload,
+			outcome_uuid: 'over-1',
+			result: 'won',
+			winning_side_display: 'Over',
+			actual_value: 301,
+		})
+
+		expect(message.edit).toHaveBeenCalledOnce()
+		const edit = message.edit.mock.calls[0][0] as {
+			components: Array<{ components: Array<any> }>
+		}
+		expect(edit.components).toHaveLength(2)
+		const [gamePick, playerProps] = edit.components
+		expect(
+			gamePick.components
+				.flatMap((node: any) => node.components ?? [])
+				.some((button: any) => button.disabled),
+		).toBe(false)
+		const [, propText, propRow] = playerProps.components
+		expect(propText.content).toContain('**Result: Over ✅ — 301**')
+		expect(propRow.components.map((b: any) => b.disabled)).toEqual([
+			true,
+			true,
+		])
+	})
+
 	it('refuses to start a second edit while the message lock is held', async () => {
 		vi.useFakeTimers()
 		try {

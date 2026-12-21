@@ -55,6 +55,7 @@ describe('propBoardPayload', () => {
 			components: 12,
 		})
 		expect(payload.allowedMentions).toEqual({ parse: [] })
+		expect(toJsonComponents(payload)).toHaveLength(1)
 		const [container] = toJsonComponents(payload) as Array<{
 			accent_color?: number
 			components: Array<{
@@ -227,9 +228,14 @@ describe('board header emojis and game lines', () => {
 			emoji?: { id?: string; name?: string; animated?: boolean }
 		}>
 	}
+	const containers = (payload: ReturnType<typeof propBoardPayload>) =>
+		toJsonComponents(payload) as Array<{
+			type: number
+			accent_color?: number
+			components: Node[]
+		}>
 	const nodes = (payload: ReturnType<typeof propBoardPayload>) =>
-		(toJsonComponents(payload) as Array<{ components: Node[] }>)[0]
-			.components
+		containers(payload).flatMap((container) => container.components)
 	const game = {
 		h2h: {
 			away: {
@@ -281,7 +287,7 @@ describe('board header emojis and game lines', () => {
 		)
 	})
 
-	it('renders the winner and total rows, priced, above the props', () => {
+	it('renders the winner and total rows, priced, in their own container above the props', () => {
 		const payload = propBoardPayload({
 			props: [prop],
 			sport: 'nfl',
@@ -293,28 +299,32 @@ describe('board header emojis and game lines', () => {
 			game,
 			propsPerGame: 1,
 		})
-		// container + header + game rule + 2×(text + row + 2 buttons)
-		// + divider + props rule + pair (text + row + 2 buttons) + footer
+		// 2 containers + header + game rule + 2×(text + row + 2 buttons)
+		// + props rule + pair (text + row + 2 buttons) + footer
 		expectV2Payload(payload, {
 			flags: MessageFlags.IsComponentsV2,
 			components: 18,
 		})
-		const [
-			,
-			gameRule,
-			winner,
-			winnerRow,
-			total,
-			totalRow,
-			divider,
-			propsRule,
-			propText,
-		] = nodes(payload)
+		const [gamePick, playerProps] = containers(payload)
+		expect(containers(payload)).toHaveLength(2)
+		expect(gamePick.type).toBe(17)
+		expect(playerProps.type).toBe(17)
+		expect(gamePick.accent_color).toBe(0xe31837)
+		expect(playerProps.accent_color).toBe(0xe31837)
+		const [heading, gameRule, winner, winnerRow, total, totalRow] =
+			gamePick.components
+		expect(gamePick.components).toHaveLength(6)
+		const [propsRule, propText, propRow] = playerProps.components
+		expect(propRow.components?.map((button) => button.custom_id)).toEqual([
+			'prop_over-1',
+			'prop_under-1',
+		])
+		expect(heading.content).toMatch(/^## 🎯 Accuracy Challenge\n/)
 		expect(nodes(payload).map((node) => node.type)).not.toContain(12)
+		expect(nodes(payload).map((node) => node.type)).not.toContain(14)
 		expect(gameRule.content).toBe(
 			'### Game pick\n1 per game: the winner or the total',
 		)
-		expect(divider.type).toBe(14)
 		expect(propsRule.content).toBe(
 			'### Player props\n1 per game, separate from your game pick',
 		)
@@ -389,9 +399,8 @@ describe('board header emojis and game lines', () => {
 			game,
 			propsPerGame: 10,
 		})
-		// container + header + game rule + game (2×(text + row + 2 buttons))
-		// + divider + props rule
-		// + 4×(section + text + thumbnail + row + 2 buttons) + footer
+		// 2 containers + header + game rule + game (2×(text + row + 2 buttons))
+		// + props rule + 4×(section + text + thumbnail + row + 2 buttons) + footer
 		expectV2Payload(payload, {
 			flags: MessageFlags.IsComponentsV2,
 			components: 38,

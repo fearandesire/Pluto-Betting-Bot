@@ -85,6 +85,7 @@ describe('lockPropBoardComponents', () => {
 			)
 
 			expect(changed).toBe(true)
+			expect(components).toHaveLength(withGame ? 2 : 1)
 			const picks = buttons(components).filter((button) =>
 				button.custom_id?.startsWith('prop_'),
 			)

@@ -9,14 +9,13 @@ import { MarketKeyTranslations } from '../../../utils/api/common/interfaces/mark
 import type { BoardGameMarkets } from '../../../utils/api/routes/shared-payload-schemas.js'
 import StringUtils from '../../../utils/common/string-utils.js'
 import {
-	divider,
 	footer,
 	section,
 	text,
 	thumbnail,
 	type V2Item,
 	type V2MessagePayload,
-	v2Payload,
+	v2ContainersPayload,
 } from '../v2/kit.js'
 import { PROP_ROW_TEXT_MAX_CHARS } from '../v2/prop-settlement.js'
 
@@ -48,8 +47,10 @@ export type PropBoardTeams = {
 }
 
 /**
- * One game's props as a Components V2 board: a heading, the optional game
- * lines, then each pair's text followed by its own Over/Under row. Every pick
+ * One game's props as a Components V2 board. With game lines it is two
+ * containers: the heading and the game pick group, then the player props
+ * group. Without them it is one container. Each pair's text is followed by its
+ * own Over/Under row. Every pick
  * button's custom ID is `prop_<outcome_uuid>`, so the prop handler and the
  * in-place settlement patch serve game lines and player props alike.
  */
@@ -69,34 +70,34 @@ export function propBoardPayload(args: {
 	const home = withEmoji(teams.homeEmoji, teams.homeAbbrev)
 	const matchup = `${away} vs. ${home}`
 
-	const blocks: V2Item[] = [
-		text(
-			[
-				'## 🎯 Accuracy Challenge',
-				kickoff ? `${matchup} · ${kickoff}` : matchup,
-			].join('\n'),
-		),
-	]
-	if (game) {
-		blocks.push(
-			text(GAME_PICK_RULE),
-			...gameBlock(game, teams, pairs[0]),
-			divider(),
-		)
-	}
-	blocks.push(text(playerPropsRule(propsPerGame)))
-	for (const prop of pairs) {
-		blocks.push(...propBoardRow(prop, sport))
-	}
-	blocks.push(
+	const heading = text(
+		[
+			'## 🎯 Accuracy Challenge',
+			kickoff ? `${matchup} · ${kickoff}` : matchup,
+		].join('\n'),
+	)
+	const playerProps: V2Item[] = [
+		text(playerPropsRule(propsPerGame)),
+		...pairs.flatMap((prop) => propBoardRow(prop, sport)),
 		footer(
 			game
 				? 'Tap a button to pick. One pick per player stat, Over or Under. Each row grades in place.'
 				: 'Tap Over or Under to pick, one per player stat. Each prop grades in place.',
 		),
-	)
+	]
+	const containers: V2Item[][] = game
+		? [
+				[heading, text(GAME_PICK_RULE), ...gameBlock(game, teams, pairs[0])],
+				playerProps,
+			]
+		: [[heading, ...playerProps]]
 
-	return v2Payload({ blocks, accent: teams.homeColor })
+	return v2ContainersPayload({
+		containers: containers.map((blocks) => ({
+			blocks,
+			accent: teams.homeColor,
+		})),
+	})
 }
 
 /**

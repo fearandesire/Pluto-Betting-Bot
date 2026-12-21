@@ -104,6 +104,63 @@ function blockCost(item: V2Item): { components: number; chars: number } {
 	return { components, chars }
 }
 
+type V2Budget = { components: number; chars: number }
+
+/**
+ * Add items in order while they fit the shared budget. Text is clamped to the
+ * characters left; the first item that cannot fit stops the fill, and the
+ * return value is false so later containers stop too.
+ */
+function fillContainer(
+	container: ContainerBuilder,
+	items: V2Item[],
+	budget: V2Budget,
+): boolean {
+	for (const item of items) {
+		const cost = blockCost(item)
+		if (cost.components > budget.components) return false
+		if (item instanceof ActionRowBuilder) {
+			budget.components -= cost.components
+			container.addActionRowComponents(item)
+			continue
+		}
+		if (budget.chars <= 0) return false
+		if (item instanceof TextDisplayBuilder && cost.chars > budget.chars) {
+			const content = item.data.content ?? ''
+			item.setContent(`${content.slice(0, budget.chars - 1)}…`)
+			budget.chars = 0
+		} else if (cost.chars > budget.chars) {
+			return false
+		} else {
+			budget.chars -= cost.chars
+		}
+		budget.components -= cost.components
+		if (item instanceof TextDisplayBuilder)
+			container.addTextDisplayComponents(item)
+		else if (item instanceof SeparatorBuilder)
+			container.addSeparatorComponents(item)
+		else if (item instanceof SectionBuilder)
+			container.addSectionComponents(item)
+		else container.addMediaGalleryComponents(item)
+	}
+	return true
+}
+
+function messagePayload(
+	containers: ContainerBuilder[],
+	opts: { files?: AttachmentBuilder[]; ephemeral?: boolean },
+): V2MessagePayload {
+	const payload: V2MessagePayload = {
+		components: containers,
+		flags:
+			MessageFlags.IsComponentsV2 |
+			(opts.ephemeral ? MessageFlags.Ephemeral : 0),
+		allowedMentions: { parse: [] },
+	}
+	if (opts.files?.length) payload.files = opts.files
+	return payload
+}
+
 /**
  * Build a Components V2 message: one container holding the blocks and
  * optional button rows. A row may sit between blocks so each control renders
@@ -122,58 +179,55 @@ export function v2Payload(opts: {
 
 	// Trailing actions are admitted first (controls matter) but only while
 	// they fit; blocks then fill whatever budget is left.
-	let componentsLeft = V2_MAX_COMPONENTS - 1
+	const budget: V2Budget = {
+		components: V2_MAX_COMPONENTS - 1,
+		chars: V2_MAX_TEXT_CHARS,
+	}
 	const rows: ActionRowBuilder<MessageActionRowComponentBuilder>[] = []
 	for (const r of opts.actions ?? []) {
 		const cost = 1 + r.length
-		if (cost > componentsLeft) break
-		componentsLeft -= cost
+		if (cost > budget.components) break
+		budget.components -= cost
 		rows.push(
 			new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
 				r,
 			),
 		)
 	}
-	let charsLeft = V2_MAX_TEXT_CHARS
-
-	for (const item of opts.blocks) {
-		const cost = blockCost(item)
-		if (cost.components > componentsLeft) break
-		if (item instanceof ActionRowBuilder) {
-			componentsLeft -= cost.components
-			container.addActionRowComponents(item)
-			continue
-		}
-		if (charsLeft <= 0) break
-		if (item instanceof TextDisplayBuilder && cost.chars > charsLeft) {
-			const content = item.data.content ?? ''
-			item.setContent(`${content.slice(0, charsLeft - 1)}…`)
-			charsLeft = 0
-		} else if (cost.chars > charsLeft) {
-			break
-		} else {
-			charsLeft -= cost.chars
-		}
-		componentsLeft -= cost.components
-		if (item instanceof TextDisplayBuilder)
-			container.addTextDisplayComponents(item)
-		else if (item instanceof SeparatorBuilder)
-			container.addSeparatorComponents(item)
-		else if (item instanceof SectionBuilder)
-			container.addSectionComponents(item)
-		else container.addMediaGalleryComponents(item)
-	}
+	fillContainer(container, opts.blocks, budget)
 	if (rows.length) container.addActionRowComponents(rows)
+	return messagePayload([container], opts)
+}
 
-	const payload: V2MessagePayload = {
-		components: [container],
-		flags:
-			MessageFlags.IsComponentsV2 |
-			(opts.ephemeral ? MessageFlags.Ephemeral : 0),
-		allowedMentions: { parse: [] },
+/** One container of a multi-container message. */
+export type V2ContainerSpec = { blocks: V2Item[]; accent?: number }
+
+/**
+ * Build a Components V2 message of several containers, stacked in order. The
+ * 40-component and 4000-character limits apply to the whole message, so the
+ * containers fill in order and everything past the limit is dropped, an empty
+ * container included.
+ */
+export function v2ContainersPayload(opts: {
+	containers: V2ContainerSpec[]
+	files?: AttachmentBuilder[]
+	ephemeral?: boolean
+}): V2MessagePayload {
+	const budget: V2Budget = {
+		components: V2_MAX_COMPONENTS,
+		chars: V2_MAX_TEXT_CHARS,
 	}
-	if (opts.files?.length) payload.files = opts.files
-	return payload
+	const containers: ContainerBuilder[] = []
+	for (const spec of opts.containers) {
+		if (budget.components < 2) break
+		budget.components -= 1
+		const container = new ContainerBuilder()
+		if (spec.accent !== undefined) container.setAccentColor(spec.accent)
+		const fitted = fillContainer(container, spec.blocks, budget)
+		if (container.components.length) containers.push(container)
+		if (!fitted) break
+	}
+	return messagePayload(containers, opts)
 }
 
 type JsonNode = {
