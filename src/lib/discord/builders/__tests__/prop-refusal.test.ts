@@ -194,7 +194,7 @@ describe('pickRefusalPayload', () => {
 			}),
 		)
 		expect(json).not.toContain('/parlay')
-		expect(json).toContain('Over **My picks** to cancel a pick and free the slot.')
+		expect(json).toContain('Open **My picks** to cancel a pick and free the slot.')
 	})
 
 	it('names the switch-sides step when the player stat is already held', () => {

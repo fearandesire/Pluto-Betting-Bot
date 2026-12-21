@@ -100,9 +100,16 @@ beforeEach(() => {
 describe('MyPicksHandler routes', () => {
 	it('parses only its own route family', () => {
 		const handler = new MyPicksHandler({} as never, {} as never)
-		expect(handler.parse(press('picks.v1.view.a') as never)).toBeDefined()
-		expect(handler.parse(press('prop_outcome-1') as never)).toBeNull()
-		expect(handler.parse(press('picks.v2.view.a') as never)).toBeNull()
+		expect(handler.parse(press('picks.v1.view.a') as never)).toEqual({
+			kind: 'some',
+			value: { action: 'view', scope: { kind: 'all' } },
+		})
+		expect(handler.parse(press('prop_outcome-1') as never)).toEqual({
+			kind: 'none',
+		})
+		expect(handler.parse(press('picks.v2.view.a') as never)).toEqual({
+			kind: 'none',
+		})
 	})
 
 	it('renders the member’s active picks for the refused game', async () => {

@@ -133,9 +133,20 @@ describe('replyToVote', () => {
 		const second = makeClick('u1', 'token-2')
 		await replyToVote(second as never, payload())
 
-		// token-1's timer fires after the replacement landed: it must not
-		// delete the reply the newer vote is still tracking.
+		// The replacement deleted token-1 straight away; when both timers
+		// fire, only token-2's deletes its own reply. token-1's timer must
+		// leave the reply the newer vote is still tracking alone.
 		vi.advanceTimersByTime(300 * 1000 + 5)
-		expect(second.client.rest.delete).toHaveBeenCalledTimes(1)
+		expect(second.client.rest.delete).toHaveBeenCalledTimes(2)
+		expect(second.client.rest.delete).toHaveBeenNthCalledWith(
+			1,
+			Routes.webhookMessage('app-1', 'token-1', '@original'),
+			{ auth: false },
+		)
+		expect(second.client.rest.delete).toHaveBeenNthCalledWith(
+			2,
+			Routes.webhookMessage('app-1', 'token-2', '@original'),
+			{ auth: false },
+		)
 	})
 })
