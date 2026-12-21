@@ -38,12 +38,12 @@ The other kit files cover the cases a plain send does not:
 | --- | --- | --- | --- |
 | `/profile` card and Share button | `profileCardPayload()` in `src/lib/discord/builders/profile.ts` | `src/commands/account/profile.ts` | Ephemeral |
 | Shared profile card | `profileSharedPayload()` in the same file | `src/interaction-handlers/profile-share-handler.ts` | Public |
-| `/props enable`, `disable`, `status`, `strategy`, `settings` | `src/lib/discord/builders/props-settings.ts` | `src/commands/configuration/props.ts` | Ephemeral |
+| `/props enable`, `disable`, `status`, `strategy`, `settings`, `browse` | `src/lib/discord/builders/props-settings.ts` | `src/commands/configuration/props.ts` | Ephemeral |
 | Period winners post | `periodWinnersPayload()` in `src/lib/discord/builders/period-winners.ts` | `src/utils/cron/PeriodWinnersCronService.ts` | Public, in a channel |
 | `/parlay` builder | `ParlayBuilderService.render()` in `src/services/ParlayBuilderService.ts` | `src/commands/betting/parlay.ts` and the parlay handlers | Ephemeral |
 | `/admin props pick` | `propPickerPayload()` in `src/lib/discord/builders/prop-picker.ts` | `src/utils/admin-handlers/admin-prop-picker-handler.ts` and `src/interaction-handlers/prop-picker-handler.ts` | Ephemeral |
 | Prop board (when the payload carries `boards`) | `propBoardPayload()` in `src/lib/discord/builders/prop-board.ts` | `NotificationDeliveryQueue` via `PropPostingHandler.postPropBoard()` | Public, in a channel |
-| Browse more | `renderPage()` with `boardBrowseLines()` | `src/interaction-handlers/prop-browse-handler.ts` | Ephemeral |
+| All props list (`/props browse`, admins only) | `renderPage()` with `boardBrowseLines()`, through `replyWithPropBrowse()` | `src/commands/configuration/props.ts`, and `src/interaction-handlers/prop-browse-handler.ts` for the Browse more button on boards posted before the command | Ephemeral |
 | Game-channel match post (B3) | `matchPostPayload()` in `src/lib/discord/builders/match-post.ts` | `ChannelManager` for the create path and `ChannelPresentationService` for create and edit | Public, in a game channel |
 | Error notices on V2 screens | `sendErrorNotice()` in `src/lib/discord/v2/notice.ts` | `src/listeners/chatInputCommandError.ts`, `src/utils/api/Khronos/error-handling/ApiErrorHandler.ts` | Ephemeral |
 
@@ -51,7 +51,7 @@ The parlay builder predates the kit. It builds its container by hand and does no
 
 ### Prop boards
 
-A board is one game's props in one message: a compact heading with the matchup (team names in bold) and the start as `@ <time>`, then each pair's text and its own Over/Under row. A prop row shows the player, an injury tag (`Q` or `O`) when the payload carries one, the line and the stat, with no prices; game lines keep theirs. When the payload carries an ESPN athlete id, the row is a section with the player's headshot as its thumbnail, otherwise plain text. Winner buttons carry the team's nickname and its custom emoji, or 🏆 when the emoji is missing or malformed. The settled row's tally uses the server's `tally_noun`, falling back to "players". Rows are interleaved with their text, so `v2Payload()` took a `V2Item[]` that accepts an `ActionRowBuilder` between blocks. The board and its settlement edit are new surfaces C1b and C2b:
+A board is one game's props in one message: a compact heading with the matchup (team names in bold) and the start as `@ <time>`, then two labelled groups. **Game pick** ("1 per game: the winner or the total") holds the winner and total rows; **Player props** states the server's `props_per_game` ("1 per game, separate from your game pick") and holds each pair's text and its own Over/Under row. The props label drops the number when Khronos cannot be read. The footer adds "One pick per player stat, Over or Under". The groups exist because members read the winner, total and player rows as one shared limit. A prop row shows the player, an injury tag (`Q` or `O`) when the payload carries one, the line and the stat, with no prices; game lines keep theirs. When the payload carries an ESPN athlete id, the row is a section with the player's headshot as its thumbnail, otherwise plain text. Winner buttons carry the team's nickname and its custom emoji, or 🏆 when the emoji is missing or malformed. The settled row's tally uses the server's `tally_noun`, falling back to "players". Rows are interleaved with their text, so `v2Payload()` took a `V2Item[]` that accepts an `ActionRowBuilder` between blocks. The board and its settlement edit are new surfaces C1b and C2b:
 
 | Surface | Builder | Edit |
 | --- | --- | --- |
@@ -59,13 +59,13 @@ A board is one game's props in one message: a compact heading with the matchup (
 | C2b, settled row | `settleV2BoardComponents()` in `src/lib/discord/v2/prop-settlement.ts` | rewrites only the graded pair's text and disables only its row |
 | C1c, locked board | `lockPropBoardComponents()` in `src/lib/discord/v2/prop-lock.ts` | disables every pick button and swaps the footer to "Picks are closed" once the game has started |
 
-When a board is posted, `schedulePropBoardLock()` records its message and the game's start in Redis. `PropBoardLocker` (`src/utils/props/PropBoardLocker.ts`) sweeps that schedule every 30 seconds from `src/utils/cron/index.ts`, re-reads the game's start from Khronos, and edits the posted message in place. A moved game postpones its lock; a deleted message or missing permission drops the board without a retry; other Discord failures retry each minute for six hours. A pick tapped after the start never reaches the API: the handler checks the recorded start and answers privately that the prop is closed. The Browse more button stays live.
+When a board is posted, `schedulePropBoardLock()` records its message and the game's start in Redis. `PropBoardLocker` (`src/utils/props/PropBoardLocker.ts`) sweeps that schedule every 30 seconds from `src/utils/cron/index.ts`, re-reads the game's start from Khronos, and edits the posted message in place. A moved game postpones its lock; a deleted message or missing permission drops the board without a retry; other Discord failures retry each minute for six hours. A pick tapped after the start never reaches the API: the handler checks the recorded start and answers privately that the prop is closed. A Browse more button on a board posted before `/props browse` stays live.
 
-When the payload carries `boards`, the delivery queue posts one board per entry and guild, records a receipt for every pair on the shared message, and caches the whole post's list for the board's **Browse more** button. Without `boards`, Pluto keeps posting one pair per message. Every settlement edit holds a per-message Redis lock, because two graded pairs on one board fetch the same message and the second write would otherwise erase the first row's result.
+When the payload carries `boards`, the delivery queue posts one board per entry and guild, records a receipt for every pair on the shared message, and caches the whole post's list per server and sport for `/props browse`. Boards no longer carry a **Browse more** button; on older boards it still opens the list for admins and tells other members the list is for admins. Without `boards`, Pluto keeps posting one pair per message. Every settlement edit holds a per-message Redis lock, because two graded pairs on one board fetch the same message and the second write would otherwise erase the first row's result.
 
 ![C1b prop board](screens/props/C1b-after.png)
 
-![C3b Browse more](screens/props/C3b-after.png)
+![C3b All props list](screens/props/C3b-after.png)
 
 ## Lay out a screen
 

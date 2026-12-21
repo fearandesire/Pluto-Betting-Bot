@@ -59,16 +59,15 @@ export function propBoardPayload(args: {
 	teams: PropBoardTeams
 	/** Game winner and game total, on the game's first board only. */
 	game?: BoardGameMarkets
-	/** Scope token for the ephemeral Browse more list; omitted when unavailable. */
-	browseToken?: string
+	/** The server's player props per game; null when it could not be read. */
+	propsPerGame?: number | null
 }): V2MessagePayload {
-	const { props, sport, teams, game, browseToken } = args
+	const { props, sport, teams, game, propsPerGame } = args
 	const pairs = props.slice(0, PROP_BOARD_MAX_PAIRS)
-	const sportEmoji = sport === 'nfl' ? '🏈' : '🏀'
 	const kickoff = kickoffStamp(pairs[0]?.commence_time, 't')
 	const away = withEmoji(teams.awayEmoji, teams.awayAbbrev)
 	const home = withEmoji(teams.homeEmoji, teams.homeAbbrev)
-	const matchup = `${sportEmoji} ${away} vs. ${home}`
+	const matchup = `${away} vs. ${home}`
 
 	const blocks: V2Item[] = [
 		text(
@@ -78,7 +77,14 @@ export function propBoardPayload(args: {
 			].join('\n'),
 		),
 	]
-	if (game) blocks.push(...gameBlock(game, teams, pairs[0]), divider())
+	if (game) {
+		blocks.push(
+			text(GAME_PICK_RULE),
+			...gameBlock(game, teams, pairs[0]),
+			divider(),
+		)
+	}
+	blocks.push(text(playerPropsRule(propsPerGame)))
 	for (const prop of pairs) {
 		const headshot = headshotUrl(sport, prop.espn_athlete_id)
 		blocks.push(
@@ -88,16 +94,33 @@ export function propBoardPayload(args: {
 			choiceRow(prop),
 		)
 	}
-	if (browseToken) blocks.push(browseRow(browseToken))
 	blocks.push(
 		footer(
 			game
-				? 'Tap a button to pick. Each row grades in place.'
-				: 'Tap Over or Under to pick. Each prop grades in place.',
+				? 'Tap a button to pick. One pick per player stat, Over or Under. Each row grades in place.'
+				: 'Tap Over or Under to pick, one per player stat. Each prop grades in place.',
 		),
 	)
 
 	return v2Payload({ blocks, accent: teams.homeColor })
+}
+
+/** Khronos allows one game pick per game, on either the winner or the total. */
+export const GAME_PICK_RULE =
+	'**Game pick** · 1 per game: the winner or the total'
+
+/**
+ * The player props rule, with the server's limit when it is known. Player
+ * props have their own limit, so a game pick never uses one up.
+ */
+export function playerPropsRule(propsPerGame: number | null | undefined): string {
+	if (!propsPerGame || !Number.isInteger(propsPerGame) || propsPerGame < 1) {
+		return '**Player props** · separate from your game pick'
+	}
+	if (propsPerGame === 1) {
+		return '**Player props** · 1 per game, separate from your game pick'
+	}
+	return `**Player props** · up to ${propsPerGame} per game, separate from your game pick`
 }
 
 /** The team in bold, behind its custom emoji when the bot can see one. */
@@ -117,7 +140,7 @@ function gameBlock(
 		items.push(
 			text(
 				[
-					'**Game winner**',
+					'**Winner**',
 					`${teams.awayAbbrev} ${formatPrice(away.price)} • ${teams.homeAbbrev} ${formatPrice(home.price)}`,
 				].join('\n'),
 			),
@@ -140,7 +163,7 @@ function gameBlock(
 		items.push(
 			text(
 				[
-					`**Game total** • O/U \`${point}\``,
+					`**Total** • O/U \`${point}\``,
 					`Over ${formatPrice(over.price)} • Under ${formatPrice(under.price)}`,
 				].join('\n'),
 			),
@@ -259,33 +282,18 @@ function choiceRow(
 	)
 }
 
-/** Opens the whole day's props as an ephemeral, paginated list. */
+/**
+ * The Browse more button that boards posted before `/props browse` still
+ * carry. New boards no longer show it.
+ */
 export const BROWSE_CUSTOM_ID_PREFIX = 'props.browse.v1.'
 
 const BROWSE_TOKEN_RE = /^[a-f0-9]{16}$/
-
-export function propsBrowseCustomId(token: string): string {
-	if (!BROWSE_TOKEN_RE.test(token))
-		throw new Error('invalid props browse token')
-	return `${BROWSE_CUSTOM_ID_PREFIX}${token}`
-}
 
 export function decodePropsBrowseCustomId(customId: string): string | null {
 	if (!customId.startsWith(BROWSE_CUSTOM_ID_PREFIX)) return null
 	const token = customId.slice(BROWSE_CUSTOM_ID_PREFIX.length)
 	return BROWSE_TOKEN_RE.test(token) ? token : null
-}
-
-function browseRow(
-	token: string,
-): ActionRowBuilder<MessageActionRowComponentBuilder> {
-	return new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
-		new ButtonBuilder()
-			.setCustomId(propsBrowseCustomId(token))
-			.setLabel('Browse more')
-			.setEmoji('📋')
-			.setStyle(ButtonStyle.Secondary),
-	)
 }
 
 function choiceButton(
@@ -302,14 +310,10 @@ function choiceButton(
 }
 
 /**
- * Every pair in the post as a per-game list for the ephemeral Browse more
+ * Every pair in the post as a per-game list for the staff `/props browse`
  * view. Games run in tip-off order and pairs by player, matching the boards.
  */
-export function boardBrowseLines(
-	props: readonly ProcessedPropDto[],
-	sport: 'nfl' | 'nba',
-): string[] {
-	const sportEmoji = sport === 'nfl' ? '🏈' : '🏀'
+export function boardBrowseLines(props: readonly ProcessedPropDto[]): string[] {
 	const byEvent = new Map<string, ProcessedPropDto[]>()
 	for (const prop of props) {
 		const group = byEvent.get(prop.event_id) ?? []
@@ -326,7 +330,7 @@ export function boardBrowseLines(
 		const kickoff = kickoffStamp(first.commence_time)
 		lines.push(
 			[
-				`### ${sportEmoji} ${first.away_team} vs. ${first.home_team}`,
+				`### ${first.away_team} vs. ${first.home_team}`,
 				kickoff ?? null,
 			]
 				.filter(Boolean)

@@ -16,7 +16,7 @@ import redisCache from '../cache/redis-instance.js'
 import TeamInfo, { type GetTeamInfoResponse } from '../common/TeamInfo.js'
 import { logger } from '../logging/WinstonLogger.js'
 import { schedulePropBoardLock } from './PropBoardLocker.js'
-import { savePropBrowse } from './PropBrowseCache.js'
+import { saveGuildPropBrowse } from './PropBrowseCache.js'
 
 /**
  * Result object returned after posting props to channel
@@ -256,9 +256,9 @@ export class PropPostingHandler {
 
 	/**
 	 * Posts one game's board for the durable prop-post worker. Every pair and
-	 * game line on the board shares the returned message id, and the Browse
-	 * more list is cached before the send so the button never points at
-	 * missing state.
+	 * game line on the board shares the returned message id. The whole post's
+	 * list is cached for the server's staff (`/props browse`), and the board
+	 * states the server's player props per game when Khronos answers.
 	 */
 	async postPropBoard(
 		guildId: string,
@@ -272,18 +272,14 @@ export class PropPostingHandler {
 	): Promise<PostedPropReference[]> {
 		const first = props[0]
 		if (!first) throw new Error('A prop board needs at least one pair')
-		const [homeTeamInfo, awayTeamInfo] = await Promise.all([
+		const [homeTeamInfo, awayTeamInfo, propsPerGame] = await Promise.all([
 			new TeamInfo().getTeamInfo(first.home_team),
 			new TeamInfo().getTeamInfo(first.away_team),
+			propsPerGameFor(guildId),
 		])
-		// Every board and guild of one delivery opens the same list, so the
-		// token (and its Redis entry) is shared per delivery and sport.
-		const token = createDeliveryNonce(deliveryId, `props-browse:${sport}`)
-			.replace(/[^a-f0-9]/g, '')
-			.slice(0, 16)
-		const browseSaved = await savePropBrowse(token, {
+		await saveGuildPropBrowse(guildId, sport, {
 			title: 'All props',
-			lines: boardBrowseLines(allProps, sport),
+			lines: boardBrowseLines(allProps),
 		})
 		const payload = propBoardPayload({
 			props,
@@ -296,7 +292,7 @@ export class PropPostingHandler {
 				awayEmoji: customEmoji(awayTeamInfo),
 			},
 			game,
-			browseToken: browseSaved ? token : undefined,
+			propsPerGame,
 		})
 		const message = await this.guildWrapper.sendToChannel(
 			channelId,
@@ -595,6 +591,35 @@ export class PropPostingHandler {
 		prop: ProcessedPropDto,
 	): ActionRowBuilder<ButtonBuilder> {
 		return propPostButtons(prop)
+	}
+}
+
+let sharedPropsPerGame:
+	| ((guildId: string) => Promise<number | null>)
+	| undefined
+
+/**
+ * The server's player props per game for the board's rule line. The lookup is
+ * loaded on first use and caches per server; any failure leaves the count off
+ * the board instead of delaying or failing the post.
+ */
+async function propsPerGameFor(guildId: string): Promise<number | null> {
+	try {
+		if (!sharedPropsPerGame) {
+			const { createGuildPropsPerGame } = await import(
+				'../api/Khronos/props/guild-tally-noun.js'
+			)
+			sharedPropsPerGame = createGuildPropsPerGame()
+		}
+		return await sharedPropsPerGame(guildId)
+	} catch (error) {
+		logger.warn({
+			method: 'propsPerGameFor',
+			event: 'prop.props_per_game.lookup_failed',
+			guild_id: guildId,
+			error: error instanceof Error ? error.message : String(error),
+		})
+		return null
 	}
 }
 

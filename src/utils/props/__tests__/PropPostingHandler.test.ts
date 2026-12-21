@@ -12,7 +12,12 @@ const mocks = vi.hoisted(() => ({
 	sendToChannel: vi.fn(),
 	sendToPredictionChannel: vi.fn(),
 	getTeamInfo: vi.fn(),
+	propsPerGame: vi.fn(),
 	logger: { error: vi.fn(), warn: vi.fn() },
+}))
+
+vi.mock('../../api/Khronos/props/guild-tally-noun.js', () => ({
+	createGuildPropsPerGame: () => mocks.propsPerGame,
 }))
 
 vi.mock('../../api/Khronos/guild/guild-wrapper.js', () => ({
@@ -473,11 +478,6 @@ describe('PropPostingHandler message references and idempotency', () => {
 			}
 			expect(options.flags).toBe(MessageFlags.IsComponentsV2)
 			expect(options.embeds).toBeUndefined()
-			expect(
-				buttonIds(options).some((id) =>
-					id.startsWith('props.browse.v1.'),
-				),
-			).toBe(true)
 		})
 
 		it('renders the game block and team emojis, and receipts every game outcome', async () => {
@@ -532,13 +532,13 @@ describe('PropPostingHandler message references and idempotency', () => {
 			expect(buttonIds(options)).toContain(
 				`prop_${game.h2h.home.outcome_uuid}`,
 			)
-			const [header, , winnerRow] = toJsonComponents(options)[0]
+			const [header, , , winnerRow] = toJsonComponents(options)[0]
 				.components as Array<{
 				content?: string
 				components?: Array<{ emoji?: { id?: string; name?: string } }>
 			}>
 			expect(header.content).toMatch(
-				/\n🏀 <:timberwolves:123456789012345678> \*\*MIN\*\* vs\. \*\*OKC\*\* · @ <t:\d+:t>$/,
+				/\n<:timberwolves:123456789012345678> \*\*MIN\*\* vs\. \*\*OKC\*\* · @ <t:\d+:t>$/,
 			)
 			expect(winnerRow.components?.map((button) => button.emoji)).toEqual(
 				[
@@ -551,7 +551,7 @@ describe('PropPostingHandler message references and idempotency', () => {
 			)
 		})
 
-		it('caches the whole post list for Browse more before sending', async () => {
+		it('caches the whole post list for the server staff, and posts no Browse button', async () => {
 			await new PropPostingHandler().postPropBoard(
 				'guild-1',
 				'channel-1',
@@ -563,67 +563,59 @@ describe('PropPostingHandler message references and idempotency', () => {
 			)
 
 			expect(mocks.setex).toHaveBeenCalledWith(
-				expect.stringMatching(/^props:browse:[a-f0-9]{16}$/),
+				'props:browse:guild:guild-1:nba',
 				7 * 24 * 60 * 60,
 				expect.stringContaining('Second Player'),
 			)
-			const options = mocks.sendToChannel.mock.calls[0][1] as unknown
-			const ids = buttonIds(options)
-			const browse = ids.find((id) => id.startsWith('props.browse.v1.'))
-			expect(browse).toBeDefined()
+			const ids = buttonIds(mocks.sendToChannel.mock.calls[0][1])
+			expect(ids.some((id) => id.startsWith('props.browse.'))).toBe(false)
 			expect(ids).toContain('prop_' + prop.over.outcome_uuid)
 		})
 
-		it('shares one Browse more list across boards and guilds of a delivery', async () => {
+		it('keeps one staff list per server and sport', async () => {
 			const handler = new PropPostingHandler()
-			await handler.postPropBoard(
+			for (const [guildId, sport] of [
+				['guild-1', 'nba'],
+				['guild-1', 'nba'],
+				['guild-2', 'nba'],
+				['guild-1', 'nfl'],
+			] as const)
+				await handler.postPropBoard(
+					guildId,
+					'channel-1',
+					props,
+					sport,
+					'delivery-1',
+					`prop-board:${guildId}:channel-1:0`,
+					props,
+				)
+			expect(
+				[...new Set(mocks.setex.mock.calls.map((call) => call[0]))].sort(),
+			).toEqual([
+				'props:browse:guild:guild-1:nba',
+				'props:browse:guild:guild-1:nfl',
+				'props:browse:guild:guild-2:nba',
+			])
+		})
+
+		it("states the server's player props per game on the board", async () => {
+			mocks.propsPerGame.mockResolvedValueOnce(3)
+			await new PropPostingHandler().postPropBoard(
 				'guild-1',
 				'channel-1',
 				props,
 				'nba',
 				'delivery-1',
 				'prop-board:guild-1:channel-1:0',
-				[...props, second],
+				props,
 			)
-			await handler.postPropBoard(
-				'guild-2',
-				'channel-2',
-				[second],
-				'nba',
-				'delivery-1',
-				'prop-board:guild-2:channel-2:1',
-				[...props, second],
+			expect(mocks.propsPerGame).toHaveBeenCalledWith('guild-1')
+			expect(JSON.stringify(mocks.sendToChannel.mock.calls[0][1])).toContain(
+				'**Player props** · up to 3 per game, separate from your game pick',
 			)
-
-			const keys = new Set(mocks.setex.mock.calls.map((call) => call[0]))
-			expect(keys.size).toBe(1)
-			const [first, other] = mocks.sendToChannel.mock.calls.map((call) =>
-				buttonIds(call[1]).find((id) =>
-					id.startsWith('props.browse.v1.'),
-				),
-			)
-			expect(first).toBeDefined()
-			expect(first).toBe(other)
 		})
 
-		it('keeps separate lists for different deliveries', async () => {
-			const handler = new PropPostingHandler()
-			for (const deliveryId of ['delivery-1', 'delivery-2'])
-				await handler.postPropBoard(
-					'guild-1',
-					'channel-1',
-					props,
-					'nba',
-					deliveryId,
-					'prop-board:guild-1:channel-1:0',
-					props,
-				)
-			expect(
-				new Set(mocks.setex.mock.calls.map((call) => call[0])).size,
-			).toBe(2)
-		})
-
-		it('still posts the board without Browse more when the cache is down', async () => {
+		it('still posts the board when the staff list cannot be cached', async () => {
 			mocks.setex.mockRejectedValueOnce(new Error('redis down'))
 
 			const receipt = await new PropPostingHandler().postPropBoard(
@@ -637,10 +629,7 @@ describe('PropPostingHandler message references and idempotency', () => {
 			)
 
 			expect(receipt).toHaveLength(4)
-			const ids = buttonIds(mocks.sendToChannel.mock.calls[0][1])
-			expect(ids.some((id) => id.startsWith('props.browse.v1.'))).toBe(
-				false,
-			)
+			expect(mocks.sendToChannel).toHaveBeenCalledTimes(1)
 			expect(mocks.logger.warn).toHaveBeenCalledWith(
 				expect.objectContaining({
 					event: 'props.browse.cache_write_failed',

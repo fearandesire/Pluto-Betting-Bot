@@ -6,6 +6,15 @@ const mockGetSettings = vi.fn()
 const mockSetStrategy = vi.fn()
 const mockUpdateRules = vi.fn()
 const mockRepost = vi.fn()
+const mockLoadGuildPropBrowse = vi.fn()
+
+vi.mock('../../../utils/props/PropBrowseCache.js', async (importOriginal) => {
+	const actual =
+		await importOriginal<
+			typeof import('../../../utils/props/PropBrowseCache.js')
+		>()
+	return { ...actual, loadGuildPropBrowse: mockLoadGuildPropBrowse }
+})
 
 // Mock only the Khronos HTTP edge; the wrapper's own setting mapping runs for real.
 vi.mock('@pluto-khronos/api-client', async (importOriginal) => {
@@ -279,6 +288,7 @@ describe('/props', () => {
 			'strategy',
 			'settings',
 			'repost',
+			'browse',
 		])
 		const enable = json.options?.[0] as {
 			options: Array<{
@@ -341,6 +351,23 @@ describe('/props', () => {
 			options: Array<{ name: string; required?: boolean }>
 		}
 		expect(status.options).toMatchObject([{ name: 'member_role' }])
+		const browse = json.options?.[6] as {
+			options: Array<{
+				name: string
+				required?: boolean
+				choices: Array<{ name: string; value: string }>
+			}>
+		}
+		expect(browse.options).toMatchObject([
+			{
+				name: 'sport',
+				choices: [
+					{ name: 'NBA', value: 'nba' },
+					{ name: 'NFL', value: 'nfl' },
+				],
+			},
+		])
+		expect(browse.options[0]!.required).toBeFalsy()
 		expect(options.idHints).toEqual([])
 	})
 
@@ -1302,6 +1329,79 @@ describe('/props', () => {
 				makeInteraction({ settings: {} }) as never,
 			)
 			expect(mockRepost).toHaveBeenCalledTimes(2)
+		})
+	})
+
+	describe('browse', () => {
+		function browseInteraction(opts: { admin: boolean; sport?: string }) {
+			const interaction = makeInteraction()
+			return Object.assign(interaction, {
+				memberPermissions: new PermissionsBitField(
+					opts.admin ? [PermissionFlagsBits.Administrator] : [],
+				),
+				options: {
+					...interaction.options,
+					getString: vi.fn(() => opts.sport ?? null),
+				},
+			})
+		}
+
+		it('shows an admin every prop in the latest post, both sports by default', async () => {
+			mockLoadGuildPropBrowse.mockImplementation(
+				async (_guildId: string, sport: string) =>
+					sport === 'nba'
+						? { title: 'All props', lines: ['### NBA game', 'nba row'] }
+						: { title: 'All props', lines: ['### NFL game', 'nfl row'] },
+			)
+			const interaction = browseInteraction({ admin: true })
+
+			await command.handleBrowse(interaction as never)
+
+			expectSingleV2Reply(interaction)
+			expect(mockLoadGuildPropBrowse.mock.calls).toEqual([
+				[GUILD_ID, 'nba'],
+				[GUILD_ID, 'nfl'],
+			])
+			const text = replyText(interaction)
+			expect(text).toContain('## All props')
+			expect(text.indexOf('nba row')).toBeLessThan(text.indexOf('nfl row'))
+		})
+
+		it('reads only the sport the admin names', async () => {
+			mockLoadGuildPropBrowse.mockResolvedValue({
+				title: 'All props',
+				lines: ['nfl row'],
+			})
+			const interaction = browseInteraction({ admin: true, sport: 'nfl' })
+
+			await command.handleBrowse(interaction as never)
+
+			expect(mockLoadGuildPropBrowse.mock.calls).toEqual([[GUILD_ID, 'nfl']])
+			expect(replyText(interaction)).toContain('nfl row')
+		})
+
+		it('says nothing was posted when no list is cached', async () => {
+			mockLoadGuildPropBrowse.mockResolvedValue(null)
+			const interaction = browseInteraction({ admin: true, sport: 'nba' })
+
+			await command.handleBrowse(interaction as never)
+
+			expectSingleV2Reply(interaction)
+			expect(replyText(interaction)).toBe(
+				'No NBA props were posted in this server in the last 7 days.',
+			)
+		})
+
+		it('refuses a member without Administrator and reads nothing', async () => {
+			const interaction = browseInteraction({ admin: false })
+
+			await command.handleBrowse(interaction as never)
+
+			expectSingleV2Reply(interaction)
+			expect(replyText(interaction)).toBe(
+				'Only server admins can browse every posted prop.',
+			)
+			expect(mockLoadGuildPropBrowse).not.toHaveBeenCalled()
 		})
 	})
 

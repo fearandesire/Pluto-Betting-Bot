@@ -306,7 +306,7 @@ describe('settling a board game line in place', () => {
 		const nodes = (settled.components[0] as { components: Node[] })
 			.components
 		const total = nodes.find((node) =>
-			node.content?.startsWith('**Game total**'),
+			node.content?.startsWith('**Total**'),
 		)
 		expect(total?.content).toContain('**Result: Over ✅ — 51**')
 		const disabled = nodes

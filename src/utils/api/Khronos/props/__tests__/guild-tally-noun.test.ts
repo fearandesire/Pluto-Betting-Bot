@@ -6,7 +6,12 @@ vi.mock('../../../../logging/WinstonLogger.js', () => ({
 }))
 vi.mock('../../KhronosInstances.js', () => ({ KH_API_CONFIG: {} }))
 
-import { createGuildTallyNoun, parseTallyNoun } from '../guild-tally-noun.js'
+import {
+	createGuildPropsPerGame,
+	createGuildTallyNoun,
+	parsePropsPerGame,
+	parseTallyNoun,
+} from '../guild-tally-noun.js'
 
 const settings = (body: unknown) => ({
 	raw: new Response(JSON.stringify(body)),
@@ -97,5 +102,60 @@ describe('createGuildTallyNoun', () => {
 		} finally {
 			vi.useRealTimers()
 		}
+	})
+})
+
+describe('parsePropsPerGame', () => {
+	it.each([
+		[{ props_per_game: 1 }, 1],
+		[{ props_per_game: 4 }, 4],
+		[{ props_per_game: 10 }, 10],
+		[{ props_per_game: 0 }, null],
+		[{ props_per_game: 11 }, null],
+		[{ props_per_game: 2.5 }, null],
+		[{ props_per_game: '2' }, null],
+		[{ guild_id: 'g' }, null],
+		[null, null],
+	])('reads %j as %j', (body, count) => {
+		expect(parsePropsPerGame(body)).toBe(count)
+	})
+})
+
+describe('createGuildPropsPerGame', () => {
+	it("reads the server's limit once per minute", async () => {
+		let now = 0
+		const api = {
+			getPropSettingsRaw: vi
+				.fn()
+				.mockImplementation(async () => settings({ props_per_game: 3 })),
+		}
+		const lookup = createGuildPropsPerGame(api as never, () => now)
+
+		expect(await lookup('g1')).toBe(3)
+		expect(await lookup('g1')).toBe(3)
+		expect(api.getPropSettingsRaw).toHaveBeenCalledTimes(1)
+		now = 61_000
+		await lookup('g1')
+		expect(api.getPropSettingsRaw).toHaveBeenCalledTimes(2)
+	})
+
+	it('reads a server without a settings row as the default of 1', async () => {
+		const api = {
+			getPropSettingsRaw: vi
+				.fn()
+				.mockRejectedValue(
+					new ResponseError(new Response('{}', { status: 404 })),
+				),
+		}
+		expect(await createGuildPropsPerGame(api as never)('no-row')).toBe(1)
+	})
+
+	it('answers null when Khronos cannot be read, so the board omits the count', async () => {
+		const api = {
+			getPropSettingsRaw: vi
+				.fn()
+				.mockRejectedValue(new Error('ECONNREFUSED')),
+		}
+		expect(await createGuildPropsPerGame(api as never)('down')).toBeNull()
 	})
 })
