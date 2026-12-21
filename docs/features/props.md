@@ -24,7 +24,7 @@ Before reposting, Khronos asks Pluto which posted messages still exist with `POS
 
 ## Clearing settled posts
 
-`/clearposts` removes Pluto's own Accuracy Challenge posts once every pick on them has a result, so a props channel does not fill up with finished boards. It runs only in a server and every reply is private. Discord shows it to members with Manage Messages by default, and Pluto checks again that the caller has Administrator or Manage Messages, because a server can change who sees a command.
+`/clearposts` removes Pluto's own Accuracy Challenge posts once every pick on them has a result, so a props channel does not fill up with finished boards. It runs only in a server and every reply is private. Discord shows it to members with Manage Messages by default, and Pluto checks again that the caller has Administrator or Manage Messages for the whole server, because a server can change who sees a command. A Manage Messages overwrite on a single channel is not enough.
 
 | Subcommand | What it does |
 | --- | --- |
@@ -39,7 +39,7 @@ A post is removed only when Pluto wrote it and it is an Accuracy Challenge post 
 
 Pluto needs View Channel and Read Message History in the channel. With Manage Messages it bulk-deletes posts younger than 14 days, and it deletes older posts, or every post without that permission, one at a time. Deleting its own messages needs no extra permission. One run checks at most the newest 10,000 messages (`PROP_CLEANUP_MAX_SCAN_MESSAGES`), and the reply says so when it stops at that limit.
 
-Automatic cleanup runs every server at 07:30 UTC unless the server picked another time or turned it off. That is 30 minutes before Khronos's shared daily props post at 08:00 UTC, so the channel is clear before the next board. A server with its own Khronos post time, or a deployment that overrides the props cron, should set a matching cleanup time. The setting lives in Pluto's Redis, in the hash `props:cleanup:schedule` (field: guild id, value: `HH:MM` or `off`, missing means the default). The scheduler checks every 30 seconds once the Discord client is ready, catches up a time that passed while Pluto was down that day, and claims `props:cleanup:run:<guild>:<YYYY-MM-DD>` with `SET NX` (48 hour expiry) so each server is cleaned at most once a day across replicas.
+Automatic cleanup runs every server at 07:30 UTC unless the server picked another time or turned it off. That is 30 minutes before Khronos's shared daily props post at 08:00 UTC, so the channel is clear before the next board. A server with its own Khronos post time, or a deployment that overrides the props cron, should set a matching cleanup time. The setting lives in Pluto's Redis, in the hash `props:cleanup:schedule` (field: guild id, value: `HH:MM` or `off`, missing means the default). The scheduler checks every 30 seconds once the Discord client is ready. A server is due any time after its UTC time on a day it has not run, so a slow tick or a restart never skips a day. It claims `props:cleanup:run:<guild>:<YYYY-MM-DD>` with `SET NX` (48 hour expiry), so each server is cleaned at most once a day across replicas. A run that Discord rate-limits, or that fails because Discord or Khronos is unavailable, gives the claim back and is tried again after 10 minutes. Missing permissions or a missing channel wait for the next day.
 
 ## Daily posting
 
