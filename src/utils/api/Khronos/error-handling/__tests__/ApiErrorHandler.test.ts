@@ -76,7 +76,7 @@ describe('ApiErrorHandler duplicate-pick refusal', () => {
 			}),
 		)
 		expect(message).toBe(
-			"You've used your 1 prop for MIN vs OKC (Gobert Over 10.5). This server allows 1 per game.",
+			"You've used your 1 player prop for MIN vs OKC: Rudy Gobert Over 10.5 Rebounds. This server allows 1 player prop per game.",
 		)
 	})
 
