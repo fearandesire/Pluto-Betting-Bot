@@ -8,6 +8,17 @@ const mocks = vi.hoisted(() => ({
 	removePredictionByEvent: vi.fn(),
 }))
 
+vi.mock('@sapphire/framework', () => ({
+	InteractionHandler: class {
+		public none() {
+			return { kind: 'none' }
+		}
+		public some(value: unknown) {
+			return { kind: 'some', value }
+		}
+	},
+	InteractionHandlerTypes: { Button: 'button' },
+}))
 vi.mock('@pluto-config', () => ({
 	betFooter: vi.fn().mockReturnValue(''),
 	helpfooter: '',
