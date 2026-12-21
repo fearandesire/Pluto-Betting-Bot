@@ -119,6 +119,7 @@ describe('/predictions', () => {
 		expect(json.contexts).toEqual([0])
 		expect(json.options?.map((option) => option.name)).toEqual([
 			'history',
+			'picks',
 			'stats',
 			'leaderboard',
 		])
@@ -370,5 +371,45 @@ describe('/predictions', () => {
 		expect(interaction.editReply).toHaveBeenCalledWith({
 			content: "You haven't made any predictions yet.",
 		})
+	})
+
+	it('renders the member’s active picks with their cancel controls', async () => {
+		mockGetActivePredictionsForUser.mockResolvedValue([
+			{
+				id: 'pred-1',
+				guild_id: 'guild-1',
+				event_id: 'evt-1',
+				match_string: 'CHI vs. MIA',
+				market_key: 'player_rebounds',
+				choice: 'Over',
+				offered_line: 12.5,
+				description: 'Giannis Antetokounmpo',
+				status: 'pending',
+				created_at: '2026-12-21T20:00:00Z',
+			},
+		])
+
+		const interaction = makeInteraction()
+		await command.handlePicks(interaction as never)
+
+		const [payload] = interaction.editReply.mock.calls[0]
+		const json = JSON.stringify(payload)
+		expect(json).toContain('My picks')
+		expect(json).toContain('Giannis Antetokounmpo Over 12.5 Rebounds')
+		expect(json).toContain('Cancel pick')
+		expect(json).toContain('Reset all picks for this game')
+	})
+
+	it('keeps picks from another guild out of the view', async () => {
+		mockGetActivePredictionsForUser.mockResolvedValue([
+			{ id: 'pred-1', guild_id: 'guild-2', event_id: 'evt-1' },
+		])
+
+		const interaction = makeInteraction()
+		await command.handlePicks(interaction as never)
+
+		const [payload] = interaction.editReply.mock.calls[0]
+		const json = JSON.stringify(payload)
+		expect(json).toContain('You have no active picks')
 	})
 })

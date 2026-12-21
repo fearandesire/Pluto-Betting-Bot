@@ -10,6 +10,7 @@ import {
 	type GetPredictionsForUserRequest,
 	PredictionApi,
 	type RemovePredictionByIdRequest,
+	type RemovePredictionByEventRequest,
 	type RemovePredictionRequest,
 } from '@pluto-khronos/api-client'
 import { KH_API_CONFIG } from '../KhronosInstances.js'
@@ -125,6 +126,16 @@ export default class PredictionApiWrapper {
 			console.error('Error deleting prediction by ID:', error)
 			throw error
 		}
+	}
+
+	/**
+	 * Clear a member's pending picks for one event through the current
+	 * by-event route; settled picks stay and started games are refused.
+	 */
+	async removePredictionByEvent(
+		params: RemovePredictionByEventRequest,
+	): Promise<void> {
+		await this.predictionApi.removePredictionByEvent(params)
 	}
 
 	/**

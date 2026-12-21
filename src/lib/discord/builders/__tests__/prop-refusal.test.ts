@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { predictionLimitRefusal } from '../prop-refusal.js'
+import {
+	isPickLimitRefusal,
+	pickRefusalPayload,
+	pickRefusalScope,
+	predictionLimitRefusal,
+} from '../prop-refusal.js'
+import { assertV2Budget } from '../../v2/kit.js'
 
 const used = {
 	prediction_id: 'pred-1',
@@ -20,49 +26,76 @@ const details = {
 	used,
 }
 
+const gameUsed = {
+	...used,
+	game_label: 'CHI vs MIA',
+	player: null,
+	stat: null,
+	market_key: 'h2h',
+	point: null,
+	side: 'Chicago Bulls',
+}
+
 describe('predictionLimitRefusal', () => {
-	it('names the limit and the prop pick that used it', () => {
+	it('names the limit, the prop pick that used it and the per-server rule', () => {
 		expect(predictionLimitRefusal(details)).toBe(
-			"You've used your 1 prop for MIN vs OKC (Gobert Over 10.5). This server allows 1 per game.",
+			"You've used your 1 player prop for MIN vs OKC: Rudy Gobert Over 10.5 Rebounds. This server allows 1 player prop per game.",
 		)
 	})
 
 	it('reads a per-server limit above one', () => {
 		expect(predictionLimitRefusal({ ...details, limit: 2 })).toBe(
-			"You've used your 2 props for MIN vs OKC (Gobert Over 10.5). This server allows 2 per game.",
+			"You've used all 2 player props for MIN vs OKC; the latest is Rudy Gobert Over 10.5 Rebounds. This server allows 2 player props per game.",
 		)
 	})
 
-	it('drops name suffixes and falls back to the stat without a player', () => {
-		expect(
-			predictionLimitRefusal({
-				...details,
-				used: { ...used, player: 'Gary Payton II', side: 'Under' },
-			}),
-		).toContain('(Payton Under 10.5)')
+	it('falls back to the stat when the player is unknown', () => {
 		expect(
 			predictionLimitRefusal({
 				...details,
 				used: { ...used, player: null },
 			}),
-		).toContain('(Over 10.5 Rebounds)')
+		).toContain(': Over 10.5 Rebounds.')
 	})
 
-	it('names a game-line pick by its side', () => {
+	it('explains that a game pick is the winner or the total, not both', () => {
 		expect(
 			predictionLimitRefusal({
 				...details,
 				scope: 'game',
-				used: {
-					...used,
-					player: null,
-					stat: null,
-					point: null,
-					side: 'Minnesota Timberwolves',
-				},
+				used: gameUsed,
 			}),
 		).toBe(
-			"You've used your 1 game pick for MIN vs OKC (Minnesota Timberwolves). This server allows 1 per game.",
+			"You've used your 1 game pick for CHI vs MIA: Chicago Bulls. Each game allows 1 game pick, the winner or the total.",
+		)
+	})
+
+	it('keeps the line on a game total', () => {
+		expect(
+			predictionLimitRefusal({
+				...details,
+				scope: 'game',
+				used: { ...gameUsed, point: 224.5, side: 'Over' },
+			}),
+		).toContain(': Over 224.5.')
+	})
+
+	it('reads the legacy event scope as a game pick', () => {
+		expect(
+			predictionLimitRefusal({ ...details, scope: 'event', used: gameUsed }),
+		).toContain('1 game pick for CHI vs MIA')
+	})
+
+	it('names the existing pick when a player and stat is already held', () => {
+		expect(
+			predictionLimitRefusal({
+				code: 'PROP_ALREADY_PICKED',
+				scope: 'player',
+				limit: 1,
+				used: { ...used, side: 'Under', point: 12.5 },
+			}),
+		).toBe(
+			"You already picked Rudy Gobert Under 12.5 Rebounds for MIN vs OKC. Each player and stat takes 1 pick, so you can't take both Over and Under, or the same line twice.",
 		)
 	})
 
@@ -74,17 +107,136 @@ describe('predictionLimitRefusal', () => {
 				limit: 1,
 			}),
 		).toBe(
-			"You've used your 1 prop for this game. This server allows 1 per game.",
+			"You've used your 1 player prop for this game. This server allows 1 player prop per game.",
 		)
 	})
 
 	it.each([
 		['no details', undefined],
 		['another error code', { ...details, code: 'INSUFFICIENT_BALANCE' }],
-		['the one-pick-per-game scope', { ...details, scope: 'event' }],
 		['no limit', { code: 'DUPLICATE_PREDICTION', scope: 'player', used }],
 		['a non-integer limit', { ...details, limit: '1' }],
 	])('defers to Khronos copy for %s', (_label, body) => {
 		expect(predictionLimitRefusal(body)).toBeNull()
+	})
+})
+
+describe('isPickLimitRefusal', () => {
+	it('accepts both limit codes and rejects everything else', () => {
+		expect(isPickLimitRefusal(details)).toBe(true)
+		expect(
+			isPickLimitRefusal({ ...details, code: 'PROP_ALREADY_PICKED' }),
+		).toBe(true)
+		expect(isPickLimitRefusal({ ...details, code: 'PROPS_PAUSED' })).toBe(
+			false,
+		)
+		expect(isPickLimitRefusal(undefined)).toBe(false)
+		expect(isPickLimitRefusal({ code: 'DUPLICATE_PREDICTION' })).toBe(false)
+	})
+})
+
+describe('pickRefusalScope', () => {
+	it('scopes the buttons to the refused game when the pick is known', () => {
+		expect(pickRefusalScope(details)).toEqual({
+			kind: 'event',
+			eventId: 'evt-1',
+		})
+	})
+
+	it('falls back to every game without a stored pick', () => {
+		expect(
+			pickRefusalScope({
+				code: 'DUPLICATE_PREDICTION',
+				scope: 'player',
+				limit: 1,
+			}),
+		).toEqual({ kind: 'all' })
+	})
+})
+
+describe('pickRefusalPayload', () => {
+	it('reads the limit, the pick, the next step and both buttons for the game', () => {
+		const payload = pickRefusalPayload({
+			details: { ...details, scope: 'game', used: gameUsed },
+			parlayAvailable: false,
+		})
+		assertV2Budget(payload)
+		const json = JSON.stringify(payload)
+		expect(json).toContain(
+			"You've used your 1 game pick for CHI vs MIA: Chicago Bulls. Each game allows 1 game pick, the winner or the total.",
+		)
+		expect(json).toContain(
+			'Open **My picks** to cancel a pick and free the slot.',
+		)
+		expect(json).not.toContain('/parlay')
+		expect(json).toContain('My picks')
+		expect(json).toContain('History')
+	})
+
+	it('points game-pick members at parlays when they may use them', () => {
+		const json = JSON.stringify(
+			pickRefusalPayload({
+				details: { ...details, scope: 'game', used: gameUsed },
+				parlayAvailable: true,
+			}),
+		)
+		expect(json).toContain(
+			'Or combine several picks in one slip with `/parlay`.',
+		)
+	})
+
+	it('never points a player-limit refusal at parlays', () => {
+		const json = JSON.stringify(
+			pickRefusalPayload({
+				details,
+				parlayAvailable: true,
+			}),
+		)
+		expect(json).not.toContain('/parlay')
+		expect(json).toContain('Over **My picks** to cancel a pick and free the slot.')
+	})
+
+	it('names the switch-sides step when the player stat is already held', () => {
+		const json = JSON.stringify(
+			pickRefusalPayload({
+				details: { code: 'PROP_ALREADY_PICKED', scope: 'player', limit: 1 },
+				parlayAvailable: false,
+			}),
+		)
+		expect(json).toContain(
+			'You already picked this player and stat for this game.',
+		)
+		expect(json).toContain(
+			'Open **My picks** to cancel it and switch sides.',
+		)
+	})
+
+	it('falls back to Khronos copy when the details predate the fields', () => {
+		const json = JSON.stringify(
+			pickRefusalPayload({
+				details: {
+					code: 'PROP_ALREADY_PICKED',
+					scope: 'player',
+					used,
+				} as never,
+				message: 'You already made a prediction on this game.',
+				parlayAvailable: false,
+			}),
+		)
+		expect(json).toContain('You already made a prediction on this game.')
+		expect(json).toContain('Open **My picks** to cancel it and switch sides.')
+	})
+
+	it('buttons decode back to the refused game', () => {
+		const json = JSON.stringify(
+			pickRefusalPayload({
+				details: { ...details, scope: 'game', used: gameUsed },
+				parlayAvailable: false,
+			}),
+		)
+		const view = json.match(/picks\.v1\.view\.[^"\\]+/)?.[0] ?? ''
+		const history = json.match(/picks\.v1\.history\.[^"\\]+/)?.[0] ?? ''
+		expect(view).toContain(Buffer.from('evt-1').toString('base64url'))
+		expect(history).toContain(Buffer.from('evt-1').toString('base64url'))
 	})
 })

@@ -11,9 +11,15 @@ import {
 	formatPredictionConfirmation,
 	parseDoubleDownButton,
 	parsePlaceConfirm,
-	predictionPlacedEmbed,
 } from '../lib/discord/builders/betting.js'
-import { PROP_CLOSED_COPY } from '../lib/discord/builders/prop-refusal.js'
+import {
+	isPickLimitRefusal,
+	PROP_CLOSED_COPY,
+	pickRefusalPayload,
+} from '../lib/discord/builders/prop-refusal.js'
+import { pickPlacedPayload } from '../lib/discord/builders/my-picks.js'
+import { isParlayAvailableTo } from '../lib/startup/parlay-gate.js'
+import { replyToVote } from '../lib/discord/v2/pick-reply.js'
 import { ApiModules } from '../lib/interfaces/api/api.interface.js'
 import { btnIds } from '../lib/interfaces/interaction-handlers/interaction-handlers.interface.js'
 import {
@@ -29,6 +35,7 @@ import {
 	runDoubleDown,
 } from '../utils/api/Khronos/bets/doubledown-flow.js'
 import { ApiErrorHandler } from '../utils/api/Khronos/error-handling/ApiErrorHandler.js'
+import { toKhronosApiError } from '../utils/api/Khronos/error-handling/types.js'
 import PredictionApiWrapper from '../utils/api/Khronos/prediction/predictionApiWrapper.js'
 import PropsApiWrapper from '../utils/api/Khronos/props/props-api-wrapper.js'
 import { CacheManager } from '../utils/cache/cache-manager.js'
@@ -314,16 +321,36 @@ export class ButtonHandler extends InteractionHandler {
 					prop.event_context,
 				)
 
-				const predictionEmbed =
-					predictionPlacedEmbed(formattedPrediction)
-
-				await interaction.editReply({
-					content: '',
-					embeds: [predictionEmbed],
-				})
-
-				// Ephemeral message will persist for user reference
+				// One private reply per member and post: the seam lands this
+				// one and deletes the previous vote's reply.
+				await replyToVote(
+					interaction,
+					pickPlacedPayload({
+						formatted: formattedPrediction,
+						eventId: prop.event_id,
+					}),
+				)
 			} catch (error: unknown) {
+				// A limit refusal gets its own payload: the limit, the pick
+				// that used it, the next step, and the buttons that open the
+				// member's picks for the game.
+				const khronosError = await toKhronosApiError(error)
+				if (isPickLimitRefusal(khronosError.details)) {
+					const parlayAvailable =
+						khronosError.details.scope !== 'player' &&
+						(await isParlayAvailableTo(interaction.user.id).catch(
+							() => false,
+						))
+					await replyToVote(
+						interaction,
+						pickRefusalPayload({
+							details: khronosError.details,
+							message: khronosError.message,
+							parlayAvailable,
+						}),
+					)
+					return
+				}
 				console.error({
 					method: this.constructor.name,
 					message: 'Error occurred regarding predictions',
