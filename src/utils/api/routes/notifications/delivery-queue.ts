@@ -65,6 +65,7 @@ class DiscordDeliveryDispatcher implements DeliveryDispatcher {
 			return getPropBoardRowUpdater().apply(
 				envelope.payload,
 				envelope.delivery_id,
+				envelope.occurred_at,
 			)
 		}
 

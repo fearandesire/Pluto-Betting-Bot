@@ -33,8 +33,15 @@ export interface BoardRowsUpdate {
 	components: ComponentJson[]
 	/** Rows rewritten, by the outcome UUIDs they showed before. */
 	applied: string[][]
-	/** Rows the message no longer carries, or that already show a result. */
+	/** Rows that already show the update, e.g. after a retried edit landed. */
+	current: string[][]
+	/** Rows that already show a result; they are left alone. */
 	skipped: string[][]
+	/**
+	 * Rows the message shows neither before nor after the update, such as a
+	 * later move that arrived before the earlier one landed.
+	 */
+	missing: string[][]
 	/** The game has started and the board is locked; nothing was changed. */
 	locked: boolean
 }
@@ -54,13 +61,31 @@ export function updatePropBoardRows(
 ): BoardRowsUpdate {
 	const cloned = structuredClone(components) as ComponentJson[]
 	if (containsText(cloned, PROP_BOARD_LOCKED_FOOTER)) {
-		return { components: cloned, applied: [], skipped: [], locked: true }
+		return {
+			components: cloned,
+			applied: [],
+			current: [],
+			skipped: [],
+			missing: [],
+			locked: true,
+		}
 	}
 	const applied: string[][] = []
+	const current: string[][] = []
 	const skipped: string[][] = []
+	const missing: string[][] = []
 	for (const row of rows) {
 		const found = findRow(cloned, row.shown_outcome_uuids)
-		if (!found || rowHasResult(found.nodes[found.index - 1])) {
+		if (!found) {
+			const target = [
+				row.prop.over.outcome_uuid,
+				row.prop.under.outcome_uuid,
+			]
+			if (findRow(cloned, target)) current.push(row.shown_outcome_uuids)
+			else missing.push(row.shown_outcome_uuids)
+			continue
+		}
+		if (rowHasResult(found.nodes[found.index - 1])) {
 			skipped.push(row.shown_outcome_uuids)
 			continue
 		}
@@ -80,7 +105,14 @@ export function updatePropBoardRows(
 		)
 		applied.push(row.shown_outcome_uuids)
 	}
-	return { components: cloned, applied, skipped, locked: false }
+	return {
+		components: cloned,
+		applied,
+		current,
+		skipped,
+		missing,
+		locked: false,
+	}
 }
 
 function findRow(

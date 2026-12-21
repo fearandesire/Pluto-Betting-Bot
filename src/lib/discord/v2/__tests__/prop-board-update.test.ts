@@ -202,13 +202,13 @@ describe('updatePropBoardRows', () => {
 		expect(onLocked.components).toEqual(locked)
 	})
 
-	it('skips a row the message no longer carries', () => {
+	it('reports a row the message shows neither before nor after the update', () => {
 		const result = updatePropBoardRows(
 			board(),
 			[{ ...moveRow, shown_outcome_uuids: [uuid(9), uuid(10)] }],
 			'nba',
 		)
 		expect(result.applied).toEqual([])
-		expect(result.skipped).toEqual([[uuid(9), uuid(10)]])
+		expect(result.missing).toEqual([[uuid(9), uuid(10)]])
 	})
 })

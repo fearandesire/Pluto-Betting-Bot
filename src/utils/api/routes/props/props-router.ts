@@ -134,6 +134,15 @@ PropsRouter.post('/props/daily', async (ctx) => {
  * The delivery queue applies it, so a busy or unreadable message is retried.
  */
 PropsRouter.post('/props/board-update', async (ctx) => {
+	if (ctx.state.apiKeyAuthenticated !== true) {
+		ctx.status = 401
+		ctx.body = {
+			success: false,
+			code: 'UNAUTHENTICATED_BOARD_UPDATE',
+			error: 'Authenticated service credentials are required',
+		}
+		return
+	}
 	const envelope = deliveryEnvelopeSchema.safeParse(ctx.request.body ?? {})
 	if (!envelope.success || envelope.data.kind !== 'prop_board_update') {
 		const issues = envelope.success

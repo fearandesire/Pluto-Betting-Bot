@@ -16,11 +16,29 @@ import {
 const MOVED_TTL_SECONDS = 7 * 24 * 60 * 60
 const MOVED_KEY_PREFIX = 'props:board-moved:'
 const MOVED_MARK = '1'
+const SEEN_KEY_PREFIX = 'props:board-seen:'
 
 type MovedRedis = Pick<RedisCacheClient, 'setex' | 'get'>
 
-function movedKey(ref: PropBoardRef, outcomeUuid: string): string {
-	return `${MOVED_KEY_PREFIX}${ref.guildId}:${ref.channelId}:${ref.messageId}:${outcomeUuid}`
+function outcomeKey(
+	prefix: string,
+	ref: PropBoardRef,
+	outcomeUuid: string,
+): string {
+	return `${prefix}${ref.guildId}:${ref.channelId}:${ref.messageId}:${outcomeUuid}`
+}
+
+type BoardRowUpdate = PropBoardUpdatePayload['rows'][number]
+
+/** Every outcome a row update touches: the ones shown before and after it. */
+function touchedOutcomes(row: BoardRowUpdate): string[] {
+	return [
+		...new Set([
+			...row.shown_outcome_uuids,
+			row.prop.over.outcome_uuid,
+			row.prop.under.outcome_uuid,
+		]),
+	]
 }
 
 /**
@@ -33,31 +51,46 @@ export async function wasMovedOffBoard(
 	redis: MovedRedis = redisCache,
 ): Promise<boolean> {
 	try {
-		return (await redis.get(movedKey(ref, outcomeUuid))) === MOVED_MARK
+		return (
+			(await redis.get(
+				outcomeKey(MOVED_KEY_PREFIX, ref, outcomeUuid),
+			)) === MOVED_MARK
+		)
 	} catch {
 		return false
 	}
 }
 
 export interface PropBoardRowUpdaterDeps {
-	store?: Pick<PropBoardLockStore, 'claimEditLock' | 'releaseEditLock'>
+	store?: Pick<
+		PropBoardLockStore,
+		'claimEditLock' | 'renewEditLock' | 'releaseEditLock'
+	>
 	client?: () => Client | undefined
 	redis?: MovedRedis
+}
+
+export interface PropBoardRowUpdateResult {
+	applied: number
+	current: number
+	skipped: number
+	stale: number
+	locked: boolean
 }
 
 /**
  * Applies a Khronos `prop_board_update` to a posted board message: rows move
  * to the line now on offer, close with a reason, or reopen. Holds the same
- * per-message lock as settlement and the start-of-game lock, so concurrent
- * edits never overwrite each other. Throws so the delivery queue retries a
- * busy or unreadable message; Discord codes for a deleted message or channel
- * are permanent there.
+ * per-message lock as settlement and the start-of-game lock, and renews it
+ * just before the edit so a slow fetch never writes over their result.
+ * Retries are safe: a row already showing the update counts as done, and an
+ * update older than the last one applied to its row is dropped, because the
+ * queue does not keep deliveries in order. Throws
+ * so the delivery queue retries a busy message, a row this update cannot find
+ * yet (an earlier move still on its way), or a failed moved-line mark.
  */
 export class PropBoardRowUpdater {
-	private readonly store: Pick<
-		PropBoardLockStore,
-		'claimEditLock' | 'releaseEditLock'
-	>
+	private readonly store: NonNullable<PropBoardRowUpdaterDeps['store']>
 	private readonly client: () => Client | undefined
 	private readonly redis: MovedRedis
 
@@ -70,7 +103,9 @@ export class PropBoardRowUpdater {
 	async apply(
 		payload: PropBoardUpdatePayload,
 		deliveryId: string,
-	): Promise<{ applied: number; skipped: number; locked: boolean }> {
+		occurredAt: string,
+	): Promise<PropBoardRowUpdateResult> {
+		const occurredMs = Date.parse(occurredAt)
 		const ref: PropBoardRef = {
 			guildId: payload.guild_id,
 			channelId: payload.channel_id,
@@ -88,9 +123,7 @@ export class PropBoardRowUpdater {
 		}
 		const token = randomUUID()
 		if (!(await this.store.claimEditLock(ref, token))) {
-			throw Object.assign(new Error('Prop board is being edited'), {
-				code: 'PROP_BOARD_BUSY',
-			})
+			throw busy()
 		}
 		try {
 			const channel = await client.channels.fetch(ref.channelId)
@@ -111,23 +144,42 @@ export class PropBoardRowUpdater {
 				message: ref.messageId,
 				force: true,
 			})
+			const rows: BoardRowUpdate[] = []
+			for (const row of payload.rows) {
+				if ((await this.lastSeenMs(ref, row)) <= occurredMs)
+					rows.push(row)
+			}
+			const stale = payload.rows.length - rows.length
 			const update = updatePropBoardRows(
 				toComponentJsonList(message.components),
-				payload.rows,
+				rows,
 				payload.sport,
 			)
 			if (update.applied.length > 0) {
+				if (!(await this.store.renewEditLock(ref, token))) throw busy()
 				await message.edit({
 					components: update.components as never,
 					flags: v2EditFlags(),
 				})
-				await this.rememberMovedOutcomes(ref, payload)
 			}
+			const shown = new Set(
+				[...update.applied, ...update.current].map((uuids) =>
+					uuids.join(),
+				),
+			)
+			await this.remember(
+				ref,
+				rows.filter((row) => shown.has(row.shown_outcome_uuids.join())),
+				occurredMs,
+			)
 			logger.info({
 				event: 'props.board_update.applied',
 				...fields,
 				rows_applied: update.applied.length,
+				rows_current: update.current.length,
 				rows_skipped: update.skipped.length,
+				rows_missing: update.missing.length,
+				rows_stale: stale,
 				locked: update.locked,
 				rows: payload.rows.map((row) => ({
 					state: row.state,
@@ -140,9 +192,19 @@ export class PropBoardRowUpdater {
 					reason: row.state === 'closed' ? row.reason : null,
 				})),
 			})
+			if (update.missing.length > 0) {
+				throw Object.assign(
+					new Error(
+						`${update.missing.length} board row(s) not on the message yet`,
+					),
+					{ code: 'PROP_BOARD_ROW_PENDING' },
+				)
+			}
 			return {
 				applied: update.applied.length,
+				current: update.current.length,
 				skipped: update.skipped.length,
+				stale,
 				locked: update.locked,
 			}
 		} finally {
@@ -150,33 +212,55 @@ export class PropBoardRowUpdater {
 		}
 	}
 
-	private async rememberMovedOutcomes(
+	/** When the newest update applied to any of the row's outcomes happened. */
+	private async lastSeenMs(
 		ref: PropBoardRef,
-		payload: PropBoardUpdatePayload,
+		row: BoardRowUpdate,
+	): Promise<number> {
+		const seen = await Promise.all(
+			touchedOutcomes(row).map((uuid) =>
+				this.redis.get(outcomeKey(SEEN_KEY_PREFIX, ref, uuid)),
+			),
+		)
+		return Math.max(0, ...seen.map((value) => Number(value) || 0))
+	}
+
+	/**
+	 * Records when each row was updated, and marks the outcomes a moved row
+	 * left so their settlement skips this board.
+	 */
+	private async remember(
+		ref: PropBoardRef,
+		rows: readonly BoardRowUpdate[],
+		occurredMs: number,
 	): Promise<void> {
-		for (const row of payload.rows) {
+		for (const row of rows) {
 			const now = new Set([
 				row.prop.over.outcome_uuid,
 				row.prop.under.outcome_uuid,
 			])
-			for (const uuid of row.shown_outcome_uuids) {
-				if (now.has(uuid)) continue
-				await this.redis
-					.setex(movedKey(ref, uuid), MOVED_TTL_SECONDS, MOVED_MARK)
-					.catch((error: unknown) =>
-						logger.warn({
-							event: 'props.board_update.moved_mark_failed',
-							message_id: ref.messageId,
-							outcome_uuid: uuid,
-							error:
-								error instanceof Error
-									? error.message
-									: String(error),
-						}),
+			for (const uuid of touchedOutcomes(row)) {
+				if (!now.has(uuid)) {
+					await this.redis.setex(
+						outcomeKey(MOVED_KEY_PREFIX, ref, uuid),
+						MOVED_TTL_SECONDS,
+						MOVED_MARK,
 					)
+				}
+				await this.redis.setex(
+					outcomeKey(SEEN_KEY_PREFIX, ref, uuid),
+					MOVED_TTL_SECONDS,
+					String(occurredMs),
+				)
 			}
 		}
 	}
+}
+
+function busy(): Error {
+	return Object.assign(new Error('Prop board is being edited'), {
+		code: 'PROP_BOARD_BUSY',
+	})
 }
 
 let updater: PropBoardRowUpdater | null = null

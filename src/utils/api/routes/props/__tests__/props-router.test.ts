@@ -410,8 +410,12 @@ describe('POST /props/board-update', () => {
 		}
 	})
 
-	async function request(payload: unknown) {
+	async function request(payload: unknown, authenticated = true) {
 		const app = new Koa()
+		app.use((ctx, next) => {
+			ctx.state.apiKeyAuthenticated = authenticated
+			return next()
+		})
 		app.use(bodyParser())
 		app.use(PropsRouter.routes())
 		server = createServer(app.callback())
@@ -439,6 +443,13 @@ describe('POST /props/board-update', () => {
 			kind: 'prop_board_update',
 		})
 		expect(acceptDetailed).toHaveBeenCalledWith(boardUpdate)
+	})
+
+	it('refuses an unauthenticated caller with 401', async () => {
+		const response = await request(boardUpdate, false)
+
+		expect(response.status).toBe(401)
+		expect(acceptDetailed).not.toHaveBeenCalled()
 	})
 
 	it('refuses another delivery kind with 422', async () => {

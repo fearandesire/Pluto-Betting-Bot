@@ -27,6 +27,7 @@ type LockRedis = Pick<
 	| 'setex'
 	| 'set'
 	| 'compareAndRemove'
+	| 'refreshIfOwned'
 >
 
 /**
@@ -86,6 +87,15 @@ export class PropBoardLockStore {
 			'NX',
 		)
 		return result === 'OK'
+	}
+
+	/** Extends the edit lock only while `token` still holds it. */
+	async renewEditLock(ref: PropBoardRef, token: string): Promise<boolean> {
+		return this.redis.refreshIfOwned(
+			settlementLockKey(ref),
+			token,
+			EDIT_LOCK_SECONDS,
+		)
 	}
 
 	async releaseEditLock(ref: PropBoardRef, token: string): Promise<void> {
