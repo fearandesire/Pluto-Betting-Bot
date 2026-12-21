@@ -124,24 +124,25 @@ export function propBoardRow(
 	]
 }
 
-/** Khronos allows one game pick per game, on either the winner or the total. */
+/**
+ * Khronos fixes the game pick at one per game, on either the winner or the
+ * total; it is not a server setting.
+ */
 export const GAME_PICK_RULE =
-	'### Game pick\n1 per game: the winner or the total'
+	'### Game pick\nLimited to 1 per game: winner or total'
 
 /**
- * The player props rule, with the server's limit when it is known. Player
- * props have their own limit, so a game pick never uses one up.
+ * The player props heading with the server's `props_per_game`, which staff
+ * change in the Khronos dashboard and admins with `/props`. When the limit
+ * could not be read the heading stands alone rather than guess a number.
  */
 export function playerPropsRule(
 	propsPerGame: number | null | undefined,
 ): string {
 	if (!propsPerGame || !Number.isInteger(propsPerGame) || propsPerGame < 1) {
-		return '### Player props\nSeparate from your game pick'
+		return '### Player props'
 	}
-	if (propsPerGame === 1) {
-		return '### Player props\n1 per game, separate from your game pick'
-	}
-	return `### Player props\nUp to ${propsPerGame} per game, separate from your game pick`
+	return `### Player props\nLimited to ${propsPerGame} per game`
 }
 
 /** The team in bold, behind its custom emoji when the bot can see one. */

@@ -76,7 +76,7 @@ describe('propBoardPayload', () => {
 			/^## 🎯 Accuracy Challenge\n\*\*BUF\*\* vs\. \*\*KC\*\* · <t:\d+:f>$/,
 		)
 		expect(container.components[1].content).toBe(
-			'### Player props\nSeparate from your game pick',
+			'### Player props',
 		)
 		expect(container.components[2].content).toBe(
 			'**Patrick Mahomes**\nO/U `274.5` Passing Yards\nOver -115 • Under +105',
@@ -323,10 +323,10 @@ describe('board header emojis and game lines', () => {
 		expect(nodes(payload).map((node) => node.type)).not.toContain(12)
 		expect(nodes(payload).map((node) => node.type)).not.toContain(14)
 		expect(gameRule.content).toBe(
-			'### Game pick\n1 per game: the winner or the total',
+			'### Game pick\nLimited to 1 per game: winner or total',
 		)
 		expect(propsRule.content).toBe(
-			'### Player props\n1 per game, separate from your game pick',
+			'### Player props\nLimited to 1 per game',
 		)
 		expect(nodes(payload)[nodes(payload).length - 1]?.content).toBe(
 			'-# Tap a button to pick. One pick per player stat, Over or Under. Each row grades in place.',
@@ -434,17 +434,17 @@ describe('board header emojis and game lines', () => {
 describe('pick rules', () => {
 	it('states one game pick per game, on the winner or the total', () => {
 		expect(GAME_PICK_RULE).toBe(
-			'### Game pick\n1 per game: the winner or the total',
+			'### Game pick\nLimited to 1 per game: winner or total',
 		)
 	})
 
 	it.each([
-		[1, '### Player props\n1 per game, separate from your game pick'],
-		[3, '### Player props\nUp to 3 per game, separate from your game pick'],
-		[null, '### Player props\nSeparate from your game pick'],
-		[undefined, '### Player props\nSeparate from your game pick'],
-		[0, '### Player props\nSeparate from your game pick'],
-		[1.5, '### Player props\nSeparate from your game pick'],
+		[1, '### Player props\nLimited to 1 per game'],
+		[3, '### Player props\nLimited to 3 per game'],
+		[null, '### Player props'],
+		[undefined, '### Player props'],
+		[0, '### Player props'],
+		[1.5, '### Player props'],
 	])('states the player props limit %j as %j', (count, rule) => {
 		expect(playerPropsRule(count)).toBe(rule)
 	})
@@ -457,9 +457,7 @@ describe('pick rules', () => {
 			propsPerGame: 2,
 		})
 		const texts = JSON.stringify(payload)
-		expect(texts).toContain(
-			'Up to 2 per game, separate from your game pick',
-		)
+		expect(texts).toContain('Limited to 2 per game')
 		expect(texts).not.toContain('Game pick')
 	})
 })

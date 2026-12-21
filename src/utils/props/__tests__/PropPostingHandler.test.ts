@@ -614,7 +614,7 @@ describe('PropPostingHandler message references and idempotency', () => {
 			expect(mocks.propsPerGame).toHaveBeenCalledWith('guild-1')
 			expect(
 				JSON.stringify(mocks.sendToChannel.mock.calls[0][1]),
-			).toContain('Up to 3 per game, separate from your game pick')
+			).toContain('Limited to 3 per game')
 		})
 
 		it('still posts the board when the staff list cannot be cached', async () => {
