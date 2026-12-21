@@ -75,9 +75,7 @@ describe('propBoardPayload', () => {
 		expect(container.components[0].content).toMatch(
 			/^## 🎯 Accuracy Challenge\n\*\*BUF\*\* vs\. \*\*KC\*\* · <t:\d+:f>$/,
 		)
-		expect(container.components[1].content).toBe(
-			'### Player props',
-		)
+		expect(container.components[1].content).toBe('### Player props')
 		expect(container.components[2].content).toBe(
 			'**Patrick Mahomes**\nO/U `274.5` Passing Yards\nOver -115 • Under +105',
 		)
@@ -320,7 +318,9 @@ describe('board header emojis and game lines', () => {
 		expect(heading.content).toMatch(/^## 🎯 Accuracy Challenge\n/)
 		expect(nodes(payload).map((node) => node.type)).not.toContain(12)
 		expect(nodes(payload).map((node) => node.type)).not.toContain(14)
-		expect(gameRule.content).toBe('### Game pick\nLimited 1 Outcome Per Game')
+		expect(gameRule.content).toBe(
+			'### Game pick\nLimited 1 Outcome Per Game',
+		)
 		expect(propsRule.content).toBe(
 			'### Player props\nLimited to 1 per game',
 		)
@@ -425,19 +425,6 @@ describe('board header emojis and game lines', () => {
 			expect.stringContaining('Winner'),
 		)
 	})
-})
-
-describe('pick rules', () => {
-	it.each([
-		[1, '### Game pick\nLimited 1 Outcome Per Game'],
-		[2, '### Game pick\nLimited 2 Outcomes Per Game'],
-		[null, '### Game pick'],
-		[undefined, '### Game pick'],
-		[0, '### Game pick'],
-		[1.5, '### Game pick'],
-	])('states the game pick limit %j as %j', (count, rule) => {
-		expect(gamePickRule(count)).toBe(rule)
-	})
 
 	it("renders the game pick limit from the server's setting", () => {
 		const payload = propBoardPayload({
@@ -463,6 +450,19 @@ describe('pick rules', () => {
 		const [gamePick, playerProps] = containers(payload)
 		expect(gamePick.components[1].content).toBe('### Game pick')
 		expect(playerProps.components[0].content).toBe('### Player props')
+	})
+})
+
+describe('pick rules', () => {
+	it.each([
+		[1, '### Game pick\nLimited 1 Outcome Per Game'],
+		[2, '### Game pick\nLimited 2 Outcomes Per Game'],
+		[null, '### Game pick'],
+		[undefined, '### Game pick'],
+		[0, '### Game pick'],
+		[1.5, '### Game pick'],
+	])('states the game pick limit %j as %j', (count, rule) => {
+		expect(gamePickRule(count)).toBe(rule)
 	})
 
 	it.each([

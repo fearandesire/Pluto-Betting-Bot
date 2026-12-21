@@ -107,14 +107,35 @@ describe('createGuildTallyNoun', () => {
 
 describe('parsePickLimits', () => {
 	it.each([
-		[{ props_per_game: 1, game_picks_per_game: 1 }, { gamePicks: 1, props: 1 }],
-		[{ props_per_game: 4, game_picks_per_game: 3 }, { gamePicks: 3, props: 4 }],
-		[{ props_per_game: 10, game_picks_per_game: 2 }, { gamePicks: 2, props: 10 }],
+		[
+			{ props_per_game: 1, game_picks_per_game: 1 },
+			{ gamePicks: 1, props: 1 },
+		],
+		[
+			{ props_per_game: 4, game_picks_per_game: 3 },
+			{ gamePicks: 3, props: 4 },
+		],
+		[
+			{ props_per_game: 10, game_picks_per_game: 2 },
+			{ gamePicks: 2, props: 10 },
+		],
 		[{ props_per_game: 2 }, { gamePicks: 1, props: 2 }],
-		[{ props_per_game: 0, game_picks_per_game: 0 }, { gamePicks: null, props: null }],
-		[{ props_per_game: 11, game_picks_per_game: 4 }, { gamePicks: null, props: null }],
-		[{ props_per_game: 2.5, game_picks_per_game: 1.5 }, { gamePicks: null, props: null }],
-		[{ props_per_game: '2', game_picks_per_game: '2' }, { gamePicks: null, props: null }],
+		[
+			{ props_per_game: 0, game_picks_per_game: 0 },
+			{ gamePicks: null, props: null },
+		],
+		[
+			{ props_per_game: 11, game_picks_per_game: 4 },
+			{ gamePicks: null, props: null },
+		],
+		[
+			{ props_per_game: 2.5, game_picks_per_game: 1.5 },
+			{ gamePicks: null, props: null },
+		],
+		[
+			{ props_per_game: '2', game_picks_per_game: '2' },
+			{ gamePicks: null, props: null },
+		],
 		[null, { gamePicks: null, props: null }],
 	])('reads %j as %j', (body, limits) => {
 		expect(parsePickLimits(body)).toEqual(limits)
