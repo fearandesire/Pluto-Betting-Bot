@@ -11,7 +11,10 @@ export const PROP_CLEANUP_SCHEDULE_KEY = 'props:cleanup:schedule'
 export const PROP_CLEANUP_RUN_KEY_PREFIX = 'props:cleanup:run:'
 const RUN_CLAIM_SECONDS = 48 * 60 * 60
 
-export type CleanupRedis = Pick<RedisCacheClient, 'hset' | 'hgetall' | 'set'>
+export type CleanupRedis = Pick<
+	RedisCacheClient,
+	'hset' | 'hgetall' | 'set' | 'del'
+>
 
 /**
  * Where each server's manual cleanup schedule lives. Pluto owns this store
@@ -49,5 +52,12 @@ export class PropCleanupStore {
 			'NX',
 		)
 		return result === 'OK'
+	}
+
+	/** Gives back today's claim after a run that failed for a passing reason. */
+	async releaseRun(guildId: string, utcDate: string): Promise<void> {
+		await this.redis.del(
+			`${PROP_CLEANUP_RUN_KEY_PREFIX}${guildId}:${utcDate}`,
+		)
 	}
 }

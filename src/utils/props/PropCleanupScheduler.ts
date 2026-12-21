@@ -12,6 +12,9 @@ import { PropCleanupStore } from './prop-cleanup-store.js'
 
 export const PROP_CLEANUP_TICK_MS = 30_000
 
+/** How long a server waits before retrying a run that failed for a passing reason. */
+export const PROP_CLEANUP_RETRY_MS = 10 * 60_000
+
 export interface CleanupRun {
 	guildId: string
 	result: CleanupResult
@@ -19,7 +22,7 @@ export interface CleanupRun {
 
 export interface PropCleanupSchedulerDeps {
 	client?: () => Client | undefined
-	store?: Pick<PropCleanupStore, 'allSchedules' | 'claimRun'>
+	store?: Pick<PropCleanupStore, 'allSchedules' | 'claimRun' | 'releaseRun'>
 	service?: Pick<PropCleanupService, 'cleanConfiguredChannel'>
 	now?: () => Date
 	intervalMs?: number
@@ -36,13 +39,19 @@ function errorMessage(error: unknown): string {
  */
 export class PropCleanupScheduler {
 	private readonly client: () => Client | undefined
-	private readonly store: Pick<PropCleanupStore, 'allSchedules' | 'claimRun'>
+	private readonly store: Pick<
+		PropCleanupStore,
+		'allSchedules' | 'claimRun' | 'releaseRun'
+	>
 	private readonly service: Pick<PropCleanupService, 'cleanConfiguredChannel'>
 	private readonly now: () => Date
 	private readonly intervalMs: number
 	private timer: NodeJS.Timeout | null = null
-	private catchUpPending = false
 	private running = false
+	/** Guild to the UTC day this process already ran or saw claimed. */
+	private readonly done = new Map<string, string>()
+	/** Guild to the time its next retry is allowed after a passing failure. */
+	private readonly retryAt = new Map<string, number>()
 
 	constructor(deps: PropCleanupSchedulerDeps = {}) {
 		this.client = deps.client ?? (() => container.client)
@@ -54,14 +63,14 @@ export class PropCleanupScheduler {
 
 	start(intervalMs = this.intervalMs): void {
 		if (this.timer) return
-		this.tick(this.now(), true).catch((error) => {
+		this.tick(this.now()).catch((error) => {
 			logger.error({
 				event: 'props.cleanup.scheduler_tick_failed',
 				error: errorMessage(error),
 			})
 		})
 		this.timer = setInterval(() => {
-			this.tick(this.now(), false).catch((error) => {
+			this.tick(this.now()).catch((error) => {
 				logger.error({
 					event: 'props.cleanup.scheduler_tick_failed',
 					error: errorMessage(error),
@@ -78,18 +87,15 @@ export class PropCleanupScheduler {
 	}
 
 	/**
-	 * Runs cleanup for every due server. `catchUp` includes a server whose
-	 * scheduled time already passed today, used once the bot is ready after a
-	 * restart. Returns every guild that was attempted.
+	 * Runs cleanup for every server whose time has passed today and that has not
+	 * run today. Waits for the Discord client, so the first ready tick after a
+	 * restart picks up a time that passed while Pluto was down. Returns every
+	 * guild that was attempted.
 	 */
-	async tick(now: Date = this.now(), catchUp = false): Promise<CleanupRun[]> {
+	async tick(now: Date = this.now()): Promise<CleanupRun[]> {
 		if (this.running) return []
 		const client = this.client()
-		if (!client?.isReady()) {
-			if (catchUp) this.catchUpPending = true
-			return []
-		}
-		const allowCatchUp = catchUp || this.catchUpPending
+		if (!client?.isReady()) return []
 		this.running = true
 		try {
 			let schedules: Record<string, string>
@@ -102,20 +108,20 @@ export class PropCleanupScheduler {
 				})
 				return []
 			}
+			const day = utcDateKey(now)
 			const runs: CleanupRun[] = []
 			for (const guild of client.guilds.cache.values()) {
+				if (this.done.get(guild.id) === day) continue
+				if ((this.retryAt.get(guild.id) ?? 0) > now.getTime()) continue
 				const stored = schedules[guild.id]
 				if (stored?.trim().toLowerCase() === PROP_CLEANUP_OFF) continue
 				const schedule = scheduleFromStored(stored)
 				if (!schedule.enabled) continue
-				if (!isCleanupDue(schedule.time, now, allowCatchUp)) continue
+				if (!isCleanupDue(schedule.time, now)) continue
 
 				let claimed = false
 				try {
-					claimed = await this.store.claimRun(
-						guild.id,
-						utcDateKey(now),
-					)
+					claimed = await this.store.claimRun(guild.id, day)
 				} catch (error) {
 					logger.warn({
 						event: 'props.cleanup.claim_failed',
@@ -124,7 +130,10 @@ export class PropCleanupScheduler {
 					})
 					continue
 				}
-				if (!claimed) continue
+				if (!claimed) {
+					this.done.set(guild.id, day)
+					continue
+				}
 
 				let result: CleanupResult
 				try {
@@ -135,15 +144,34 @@ export class PropCleanupScheduler {
 						guild_id: guild.id,
 						error: errorMessage(error),
 					})
+					await this.retryLater(guild.id, day, now)
 					continue
 				}
 				runs.push({ guildId: guild.id, result })
 				this.logResult(guild.id, result)
+				if (isPassingFailure(result)) {
+					await this.retryLater(guild.id, day, now)
+				} else {
+					this.done.set(guild.id, day)
+					this.retryAt.delete(guild.id)
+				}
 			}
-			this.catchUpPending = false
 			return runs
 		} finally {
 			this.running = false
+		}
+	}
+
+	private async retryLater(guildId: string, day: string, now: Date) {
+		this.retryAt.set(guildId, now.getTime() + PROP_CLEANUP_RETRY_MS)
+		try {
+			await this.store.releaseRun(guildId, day)
+		} catch (error) {
+			logger.warn({
+				event: 'props.cleanup.release_failed',
+				guild_id: guildId,
+				error: errorMessage(error),
+			})
 		}
 	}
 
@@ -182,6 +210,17 @@ export class PropCleanupScheduler {
 			})
 		}
 	}
+}
+
+/** Rate limits and outages clear up on their own, so the run is tried again later today. */
+function isPassingFailure(result: CleanupResult): boolean {
+	if (result.kind === 'problem') {
+		return (
+			result.problem === 'rate_limited' ||
+			result.problem === 'unavailable'
+		)
+	}
+	return result.kind === 'cleaned' && result.failure === 'rate_limited'
 }
 
 let scheduler: PropCleanupScheduler | null = null

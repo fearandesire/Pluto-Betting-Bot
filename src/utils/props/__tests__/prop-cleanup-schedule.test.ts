@@ -68,22 +68,13 @@ describe('prop cleanup schedule rules', () => {
 		})
 	})
 
-	it('is due in its UTC minute, and at any later time when catching up', () => {
+	it('is due from its UTC minute until the end of the UTC day', () => {
 		const at = (iso: string) => new Date(iso)
+		expect(isCleanupDue('07:30', at('2026-12-22T07:29:59Z'))).toBe(false)
 		expect(isCleanupDue('07:30', at('2026-12-22T07:30:05Z'))).toBe(true)
-		expect(isCleanupDue('07:30', at('2026-12-22T07:31:00Z'))).toBe(false)
-		expect(isCleanupDue('07:30', at('2026-12-22T07:31:00Z'), true)).toBe(
-			true,
-		)
-		expect(isCleanupDue('07:30', at('2026-12-22T07:29:00Z'), true)).toBe(
-			false,
-		)
-		expect(isCleanupDue('07:30', at('2026-12-22T07:30:00Z'), true)).toBe(
-			true,
-		)
-		expect(isCleanupDue('07:30', at('2026-12-22T09:00:00Z'), true)).toBe(
-			true,
-		)
+		expect(isCleanupDue('07:30', at('2026-12-22T07:31:00Z'))).toBe(true)
+		expect(isCleanupDue('07:30', at('2026-12-22T23:59:00Z'))).toBe(true)
+		expect(isCleanupDue('07:30', at('2026-12-23T00:10:00Z'))).toBe(false)
 		expect(isCleanupDue('not-a-time', at('2026-12-22T09:00:00Z'))).toBe(
 			false,
 		)
@@ -120,5 +111,8 @@ describe('PropCleanupStore', () => {
 		expect(await store.claimRun('guild-a', '2026-12-22')).toBe(false)
 		expect(await store.claimRun('guild-b', '2026-12-22')).toBe(true)
 		expect(await store.claimRun('guild-a', '2026-12-23')).toBe(true)
+
+		await store.releaseRun('guild-a', '2026-12-22')
+		expect(await store.claimRun('guild-a', '2026-12-22')).toBe(true)
 	})
 })

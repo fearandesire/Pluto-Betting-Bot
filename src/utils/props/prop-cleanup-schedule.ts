@@ -61,18 +61,15 @@ export function parseCleanupScheduleInput(raw: string): ParsedCleanupSchedule {
 }
 
 /**
- * True in the scheduled UTC minute. `catchUp` also includes a schedule whose
- * minute already passed today, for the first tick after a restart.
+ * True once the scheduled UTC time has passed today. The per-day run claim,
+ * not the minute, keeps a server to one cleanup a day, so a slow tick or a
+ * restart never skips a day.
  */
-export function isCleanupDue(
-	time: string,
-	now: Date,
-	catchUp = false,
-): boolean {
+export function isCleanupDue(time: string, now: Date): boolean {
 	const scheduled = cleanupMinutes(time)
 	if (scheduled === null) return false
 	const current = now.getUTCHours() * 60 + now.getUTCMinutes()
-	return catchUp ? current >= scheduled : current === scheduled
+	return current >= scheduled
 }
 
 /** The UTC calendar day used to claim one scheduled cleanup per server. */

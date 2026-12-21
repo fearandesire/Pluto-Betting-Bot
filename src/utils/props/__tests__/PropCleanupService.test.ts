@@ -27,7 +27,7 @@ const { propPostButtons, propPostEmbed, propSettlementEmbed } = await import(
 	'../../../lib/discord/builders/props.js'
 )
 
-const GUILD_ID = '777353407383339038'
+const GUILD_ID = '1000000000000000099'
 const CHANNEL_ID = '1100000000000000001'
 const BOT_ID = '990000000000000001'
 const HUMAN_ID = '990000000000000002'
@@ -316,6 +316,36 @@ describe('PropCleanupService', () => {
 		expect(result).toMatchObject({
 			kind: 'cleaned',
 			counts: { settled: 2, removed: 2, keptLive: 1 },
+			failedToRemove: 0,
+		})
+	})
+
+	it('deletes a bulk chunk one by one when Discord rejects it as unknown', async () => {
+		const first = snowflakeAt(NOW - 60 * 60 * 1000, 1)
+		const second = snowflakeAt(NOW - 50 * 60 * 1000, 2)
+		const { channel, client, deletedIds } = makeChannel(
+			[
+				botMessage(first, settledBoard()),
+				botMessage(second, settledBoard()),
+			],
+			{ manageMessages: true },
+		)
+		channel.bulkDelete.mockRejectedValueOnce(
+			Object.assign(new Error('Unknown Message'), { code: 10008 }),
+		)
+		cleanup = new PropCleanupService({
+			client: () => client as never,
+			now: () => NOW,
+		})
+
+		const result = await cleanup.cleanChannel(GUILD_ID, CHANNEL_ID)
+
+		expect(channel.messages.delete).toHaveBeenCalledWith(first)
+		expect(channel.messages.delete).toHaveBeenCalledWith(second)
+		expect(deletedIds.sort()).toEqual([first, second].sort())
+		expect(result).toMatchObject({
+			kind: 'cleaned',
+			counts: { settled: 2, removed: 2 },
 			failedToRemove: 0,
 		})
 	})

@@ -448,10 +448,6 @@ export class PropCleanupService {
 					failure = 'rate_limited'
 					break
 				}
-				if (isUnknownMessage(error)) {
-					removed += chunk.length
-					continue
-				}
 				singleIds.push(...chunk)
 			}
 		}

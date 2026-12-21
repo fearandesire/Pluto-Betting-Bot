@@ -93,18 +93,38 @@ describe('PropCleanupScheduler', () => {
 		expect(cleanConfiguredChannel).toHaveBeenCalledTimes(2)
 	})
 
-	it('does not run outside the scheduled minute', async () => {
+	it('does not run before the scheduled time', async () => {
 		const { scheduler, cleanConfiguredChannel } = makeScheduler()
 		expect(await scheduler.tick(new Date('2026-12-22T07:29:59Z'))).toEqual(
 			[],
 		)
-		expect(await scheduler.tick(new Date('2026-12-22T07:31:00Z'))).toEqual(
-			[],
-		)
-		expect(await scheduler.tick(new Date('2026-12-22T08:00:00Z'))).toEqual(
-			[],
-		)
 		expect(cleanConfiguredChannel).not.toHaveBeenCalled()
+	})
+
+	it('still runs a server whose minute passed during a slow tick', async () => {
+		const { scheduler, store, cleanConfiguredChannel } = makeScheduler()
+		await store.setSchedule('guild-b', '07:31')
+
+		const first = await scheduler.tick(new Date('2026-12-22T07:30:00Z'))
+		expect(first.map((run) => run.guildId)).toEqual(['guild-a'])
+		// The next tick lands after guild-b's minute has gone by.
+		const next = await scheduler.tick(new Date('2026-12-22T07:33:00Z'))
+		expect(next.map((run) => run.guildId)).toEqual(['guild-b'])
+		expect(cleanConfiguredChannel).toHaveBeenCalledTimes(2)
+	})
+
+	it('runs a server once a day across two schedulers sharing Redis', async () => {
+		const { scheduler, store, cleanConfiguredChannel } = makeScheduler({
+			ids: ['guild-a'],
+		})
+		const other = new PropCleanupScheduler({
+			client: () => makeClient(['guild-a']).client,
+			store,
+			service: { cleanConfiguredChannel },
+		})
+		await scheduler.tick(new Date('2026-12-22T07:30:00Z'))
+		expect(await other.tick(new Date('2026-12-22T07:31:00Z'))).toEqual([])
+		expect(cleanConfiguredChannel).toHaveBeenCalledTimes(1)
 	})
 
 	it('runs a server schedule override at its own time and skips off', async () => {
@@ -125,10 +145,7 @@ describe('PropCleanupScheduler', () => {
 		const { scheduler, store, cleanConfiguredChannel } = makeScheduler()
 		await store.setSchedule('guild-b', '09:15')
 
-		const runs = await scheduler.tick(
-			new Date('2026-12-22T08:20:00Z'),
-			true,
-		)
+		const runs = await scheduler.tick(new Date('2026-12-22T08:20:00Z'))
 		expect(runs.map((run) => run.guildId)).toEqual(['guild-a'])
 		expect(cleanConfiguredChannel).toHaveBeenCalledWith('guild-a')
 		// The override is still ahead and is not run early.
@@ -141,11 +158,11 @@ describe('PropCleanupScheduler', () => {
 			ready: false,
 		})
 		const afterSchedule = new Date('2026-12-22T08:00:00Z')
-		expect(await scheduler.tick(afterSchedule, true)).toEqual([])
+		expect(await scheduler.tick(afterSchedule)).toEqual([])
 		expect(cleanConfiguredChannel).not.toHaveBeenCalled()
 
 		state.ready = true
-		const runs = await scheduler.tick(afterSchedule, false)
+		const runs = await scheduler.tick(afterSchedule)
 		expect(runs.map((run) => run.guildId)).toEqual(['guild-a'])
 	})
 
@@ -158,6 +175,56 @@ describe('PropCleanupScheduler', () => {
 		const runs = await scheduler.tick(new Date('2026-12-22T07:30:00Z'))
 		expect(runs.map((run) => run.guildId)).toEqual(['guild-b'])
 		expect(cleanConfiguredChannel).toHaveBeenCalledTimes(2)
+	})
+
+	it('retries a failed or rate-limited run after a pause, the same day', async () => {
+		const { scheduler, cleanConfiguredChannel } = makeScheduler()
+		cleanConfiguredChannel
+			.mockImplementationOnce(async () => {
+				throw new Error('khronos down')
+			})
+			.mockImplementationOnce(
+				async () =>
+					({
+						kind: 'problem',
+						channelId: 'channel-guild-b',
+						problem: 'rate_limited',
+					}) as never,
+			)
+
+		await scheduler.tick(new Date('2026-12-22T07:30:00Z'))
+		expect(await scheduler.tick(new Date('2026-12-22T07:35:00Z'))).toEqual(
+			[],
+		)
+		const retried = await scheduler.tick(new Date('2026-12-22T07:41:00Z'))
+		expect(retried.map((run) => run.guildId).sort()).toEqual([
+			'guild-a',
+			'guild-b',
+		])
+		expect(cleanConfiguredChannel).toHaveBeenCalledTimes(4)
+		expect(await scheduler.tick(new Date('2026-12-22T08:00:00Z'))).toEqual(
+			[],
+		)
+	})
+
+	it('does not retry a run that needs a person to fix permissions', async () => {
+		const { scheduler, cleanConfiguredChannel } = makeScheduler({
+			ids: ['guild-a'],
+		})
+		cleanConfiguredChannel.mockImplementation(
+			async () =>
+				({
+					kind: 'problem',
+					channelId: 'channel-guild-a',
+					problem: 'missing_permissions',
+				}) as never,
+		)
+
+		await scheduler.tick(new Date('2026-12-22T07:30:00Z'))
+		expect(await scheduler.tick(new Date('2026-12-22T09:00:00Z'))).toEqual(
+			[],
+		)
+		expect(cleanConfiguredChannel).toHaveBeenCalledTimes(1)
 	})
 
 	it('starts on its interval and stops cleanly', async () => {

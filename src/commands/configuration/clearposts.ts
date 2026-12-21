@@ -21,7 +21,11 @@ import {
 } from '../../utils/props/prop-cleanup-schedule.js'
 import { PropCleanupStore } from '../../utils/props/prop-cleanup-store.js'
 
-/** Server admins and Discord staff who may moderate messages can clear posts. */
+/**
+ * Server admins and members with server-wide Manage Messages can clear posts.
+ * Pass the member's guild permissions, not the invoking channel's, so a
+ * channel overwrite cannot reach the props channel or the server schedule.
+ */
 export function canClearPosts(
 	permissions: Readonly<PermissionsBitField> | null | undefined,
 ): boolean {
@@ -97,7 +101,7 @@ export class UserCommand extends Subcommand {
 				cleanupErrorPayload('This command only works in a server.'),
 			)
 		}
-		if (!canClearPosts(interaction.memberPermissions)) {
+		if (!canClearPosts(interaction.member.permissions)) {
 			return interaction.editReply(cleanupForbiddenPayload())
 		}
 		const guildId = interaction.guildId
@@ -137,7 +141,7 @@ export class UserCommand extends Subcommand {
 				cleanupErrorPayload('This command only works in a server.'),
 			)
 		}
-		if (!canClearPosts(interaction.memberPermissions)) {
+		if (!canClearPosts(interaction.member.permissions)) {
 			return interaction.editReply(cleanupForbiddenPayload())
 		}
 		const guildId = interaction.guildId

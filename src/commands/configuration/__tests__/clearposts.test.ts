@@ -58,7 +58,7 @@ const { toJsonComponents } = await import(
 	'../../../lib/discord/v2/__tests__/v2-assert.js'
 )
 
-const GUILD_ID = '777353407383339038'
+const GUILD_ID = '1000000000000000099'
 const CHANNEL_ID = '1100000000000000001'
 const CHANNEL_OTHER_ID = '1100000000000000002'
 
@@ -66,6 +66,7 @@ type Interaction = {
 	guildId: string
 	inCachedGuild: () => boolean
 	memberPermissions: InstanceType<typeof PermissionsBitField> | null
+	member: { permissions: InstanceType<typeof PermissionsBitField> | null }
 	deferReply: ReturnType<typeof vi.fn>
 	editReply: ReturnType<typeof vi.fn>
 	options: {
@@ -77,6 +78,7 @@ type Interaction = {
 function makeInteraction(
 	opts: {
 		permissions?: bigint[] | null
+		channelPermissions?: bigint[]
 		channel?: { id: string; guildId: string } | null
 		time?: string | null
 		inGuild?: boolean
@@ -94,7 +96,10 @@ function makeInteraction(
 	return {
 		guildId: GUILD_ID,
 		inCachedGuild: () => opts.inGuild ?? true,
-		memberPermissions: permissions,
+		memberPermissions: opts.channelPermissions
+			? new PermissionsBitField(opts.channelPermissions)
+			: permissions,
+		member: { permissions },
 		deferReply: vi.fn().mockResolvedValue(undefined),
 		editReply: vi.fn().mockResolvedValue(undefined),
 		options: {
@@ -292,6 +297,23 @@ describe('/clearposts', () => {
 			)
 		})
 
+		it('refuses Manage Messages granted only in the channel it was run in', async () => {
+			const interaction = makeInteraction({
+				permissions: [PermissionFlagsBits.ViewChannel],
+				channelPermissions: [
+					PermissionFlagsBits.ViewChannel,
+					PermissionFlagsBits.ManageMessages,
+				],
+			})
+			await command.handleNow(interaction as never)
+
+			expect(mockCleanConfiguredChannel).not.toHaveBeenCalled()
+			expect(mockCleanChannel).not.toHaveBeenCalled()
+			expect(replyText(interaction)).toContain(
+				'Administrator or Manage Messages permission',
+			)
+		})
+
 		it('allows an Administrator even without Manage Messages', async () => {
 			const interaction = makeInteraction({
 				permissions: [PermissionFlagsBits.Administrator],
@@ -402,6 +424,19 @@ describe('/clearposts', () => {
 			await command.handleSchedule(interaction as never)
 			expect(mockSetSchedule).not.toHaveBeenCalled()
 			expect(mockGetSchedule).not.toHaveBeenCalled()
+			expect(replyText(interaction)).toContain(
+				'Administrator or Manage Messages permission',
+			)
+		})
+
+		it('refuses a schedule change from a channel-only Manage Messages grant', async () => {
+			const interaction = makeInteraction({
+				permissions: [PermissionFlagsBits.ViewChannel],
+				channelPermissions: [PermissionFlagsBits.ManageMessages],
+				time: 'off',
+			})
+			await command.handleSchedule(interaction as never)
+			expect(mockSetSchedule).not.toHaveBeenCalled()
 			expect(replyText(interaction)).toContain(
 				'Administrator or Manage Messages permission',
 			)
