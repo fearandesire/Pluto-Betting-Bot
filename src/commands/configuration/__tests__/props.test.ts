@@ -8,17 +8,15 @@ const mockUpdateRules = vi.fn()
 const mockRepost = vi.fn()
 const mockLoadGuildPropBrowse = vi.fn()
 
-vi.mock('../../../utils/props/PropBrowseCache.js', async (importOriginal) => {
-	const actual =
-		await importOriginal<
-			typeof import('../../../utils/props/PropBrowseCache.js')
-		>()
-	return {
-		...actual,
-		loadGuildPropBrowse: (...args: unknown[]) =>
-			mockLoadGuildPropBrowse(...args),
-	}
-})
+vi.mock('../../../utils/props/PropBrowseCache.js', () => ({
+	PROP_BROWSE_TTL_SECONDS: 7 * 24 * 60 * 60,
+	loadGuildPropBrowse: (...args: unknown[]) =>
+		mockLoadGuildPropBrowse(...args),
+}))
+
+vi.mock('../../../utils/logging/WinstonLogger.js', () => ({
+	logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
+}))
 
 // Mock only the Khronos HTTP edge; the wrapper's own setting mapping runs for real.
 vi.mock('@pluto-khronos/api-client', async (importOriginal) => {
