@@ -343,7 +343,7 @@ export class PropCleanupService {
 		  }
 		| {
 				kind: 'failed'
-				result: CleanupResult
+				result: Extract<CleanupResult, { kind: 'problem' }>
 				discordCode: string
 				error: string
 		  }

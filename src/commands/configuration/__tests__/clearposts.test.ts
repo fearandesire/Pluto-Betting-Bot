@@ -65,7 +65,7 @@ const CHANNEL_OTHER_ID = '1100000000000000002'
 type Interaction = {
 	guildId: string
 	inCachedGuild: () => boolean
-	memberPermissions: PermissionsBitField | null
+	memberPermissions: InstanceType<typeof PermissionsBitField> | null
 	deferReply: ReturnType<typeof vi.fn>
 	editReply: ReturnType<typeof vi.fn>
 	options: {
@@ -164,6 +164,16 @@ describe('/clearposts', () => {
 		Object.defineProperty(command, 'container', {
 			configurable: true,
 			value: { logger: { error, warn: vi.fn() } },
+		})
+		Object.assign(command, {
+			cleanup: {
+				cleanChannel: mockCleanChannel,
+				cleanConfiguredChannel: mockCleanConfiguredChannel,
+			},
+			cleanupStore: {
+				getSchedule: mockGetSchedule,
+				setSchedule: mockSetSchedule,
+			},
 		})
 	})
 

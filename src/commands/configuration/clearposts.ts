@@ -42,7 +42,7 @@ export function canClearPosts(
 })
 export class UserCommand extends Subcommand {
 	private cleanup = new PropCleanupService()
-	private store = new PropCleanupStore()
+	private cleanupStore = new PropCleanupStore()
 
 	public override registerApplicationCommands(registry: Subcommand.Registry) {
 		registry.registerChatInputCommand(
@@ -144,7 +144,7 @@ export class UserCommand extends Subcommand {
 		const raw = interaction.options.getString('time')
 		if (raw === null) {
 			try {
-				const schedule = await this.store.getSchedule(guildId)
+				const schedule = await this.cleanupStore.getSchedule(guildId)
 				return interaction.editReply(cleanupSchedulePayload(schedule))
 			} catch (error) {
 				this.container.logger.error(error)
@@ -160,7 +160,7 @@ export class UserCommand extends Subcommand {
 			return interaction.editReply(cleanupScheduleInvalidPayload())
 		}
 		try {
-			await this.store.setSchedule(guildId, parsed.value)
+			await this.cleanupStore.setSchedule(guildId, parsed.value)
 		} catch (error) {
 			this.container.logger.error(error)
 			return interaction.editReply(

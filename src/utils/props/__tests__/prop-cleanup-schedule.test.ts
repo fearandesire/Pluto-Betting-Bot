@@ -2,7 +2,7 @@ vi.mock('../../../lib/startup/env.js', () => ({
 	default: { USE_MOCK_DATA: true },
 }))
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { InMemoryRedis } from '../../cache/redis-instance.js'
 import {
 	cleanupMinutes,

@@ -64,6 +64,13 @@ interface PickUnit {
 	settled: boolean
 }
 
+function accessoryOf(node: ComponentJson): ComponentJson | null {
+	const accessory = node.accessory
+	return accessory && typeof accessory === 'object'
+		? (accessory as ComponentJson)
+		: null
+}
+
 function ownTexts(node: ComponentJson): string[] {
 	const texts = (node.components ?? [])
 		.filter(
@@ -72,11 +79,10 @@ function ownTexts(node: ComponentJson): string[] {
 				typeof child.content === 'string',
 		)
 		.map((child) => child.content as string)
-	if (node.accessory?.type === TEXT_DISPLAY) {
+	const accessory = accessoryOf(node)
+	if (accessory?.type === TEXT_DISPLAY) {
 		texts.push(
-			typeof node.accessory.content === 'string'
-				? node.accessory.content
-				: '',
+			typeof accessory.content === 'string' ? accessory.content : '',
 		)
 	}
 	return texts
@@ -99,10 +105,11 @@ function collectPickUnits(
 			continue
 		}
 		if (node.type === SECTION) {
+			const accessory = accessoryOf(node)
 			const controls =
 				hasPropButton(node) ||
 				(node.components ?? []).some((child) => hasPropButton(child)) ||
-				(node.accessory ? hasPropControl(node.accessory) : false)
+				(accessory ? hasPropControl(accessory) : false)
 			if (controls) {
 				out.push({
 					settled: ownTexts(node).some((content) =>
@@ -113,7 +120,8 @@ function collectPickUnits(
 			}
 		}
 		if (node.components) collectPickUnits(node.components, out)
-		if (node.accessory?.components) collectPickUnits([node.accessory], out)
+		const accessory = accessoryOf(node)
+		if (accessory?.components) collectPickUnits([accessory], out)
 	}
 }
 
