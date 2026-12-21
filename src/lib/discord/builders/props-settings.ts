@@ -365,6 +365,8 @@ export interface PropsRepostSummary {
 /** Why a repost could not run or finish, matching the reasons `PropsRepostError` carries. */
 export type PropsRepostFailureReason =
 	| 'rejected'
+	| 'channel_not_ours'
+	| 'channel_unchecked'
 	| 'forbidden'
 	| 'not_found'
 	| 'props_disabled'
@@ -448,6 +450,10 @@ const REPOST_FAILURE_COPY: Record<PropsRepostFailureReason, string> = {
 		'This bot is not allowing this repost right now. Nothing was posted. Try again in a few minutes, and ask the Accuracy Challenge staff if it keeps happening.',
 	rejected:
 		'This bot could not accept that repost request. Nothing was posted. Try again without the channel option, or pick a different channel.',
+	channel_not_ours:
+		'That channel is not one of this server’s channels, so nothing was posted. Pick a channel of this server, or run /props repost without the channel option to use the saved one.',
+	channel_unchecked:
+		'This bot could not check that channel with Pluto just now, so nothing was posted. Your saved props channel was not changed. Try the repost again in a minute.',
 	unconfirmed:
 		'Pluto did not hear back in time, so some props may have been posted. Check the channel before you run /props repost again.',
 	unavailable:

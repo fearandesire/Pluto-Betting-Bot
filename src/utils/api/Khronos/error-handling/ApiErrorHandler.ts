@@ -8,6 +8,7 @@ import { APP_OWNER_INFO } from '../../../../lib/configs/constants.js'
 import {
 	predictionLimitRefusal,
 	propsPausedRefusal,
+	propUnservableRefusal,
 } from '../../../../lib/discord/builders/prop-refusal.js'
 import { sendErrorNotice } from '../../../../lib/discord/v2/notice.js'
 import {
@@ -144,6 +145,7 @@ export class ApiErrorHandler {
 	private resolveErrorMessage(apiError: KhronosApiError): string {
 		const refusal =
 			propsPausedRefusal(apiError.details) ??
+			propUnservableRefusal(apiError.details) ??
 			predictionLimitRefusal(apiError.details)
 		if (refusal) return refusal
 

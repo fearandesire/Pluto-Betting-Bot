@@ -66,6 +66,16 @@ describe('PropsRepostWrapper', () => {
 
 	it.each([
 		[400, null, 'rejected'],
+		[
+			400,
+			{ details: { code: 'PROPS_REPOST_CHANNEL_NOT_IN_GUILD' } },
+			'channel_not_ours',
+		],
+		[
+			400,
+			{ details: { code: 'PROPS_REPOST_CHANNEL_SCOPE_UNAVAILABLE' } },
+			'channel_unchecked',
+		],
 		[401, null, 'forbidden'],
 		[403, null, 'forbidden'],
 		[404, null, 'not_found'],
