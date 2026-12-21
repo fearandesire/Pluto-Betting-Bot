@@ -307,9 +307,13 @@ function choiceRow(
 	prop: BoardProp,
 	closed: boolean,
 ): ActionRowBuilder<MessageActionRowComponentBuilder> {
+	const buttons = [
+		choiceButton(prop.over.outcome_uuid, 'Over', '⬆️', ButtonStyle.Success),
+		choiceButton(prop.under.outcome_uuid, 'Under', '⬇️', ButtonStyle.Danger),
+	]
+	if (closed) for (const button of buttons) button.setDisabled(true)
 	return new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
-		choiceButton(prop.over.outcome_uuid, 'Over', '⬆️', ButtonStyle.Success).setDisabled(closed),
-		choiceButton(prop.under.outcome_uuid, 'Under', '⬇️', ButtonStyle.Danger).setDisabled(closed),
+		buttons,
 	)
 }
 

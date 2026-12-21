@@ -523,7 +523,9 @@ describe('propBoardRow', () => {
 	})
 
 	it('disables both buttons on a closed line and keeps the ids', () => {
-		const [rowText, rowButtons] = propBoardRow(prop, 'nfl', { closed: true })
+		const [rowText, rowButtons] = propBoardRow(prop, 'nfl', {
+			closed: true,
+		})
 		expect(rowText.toJSON()).toEqual(propBoardRow(prop, 'nfl')[0].toJSON())
 		expect(
 			rowButtons.toJSON().components.map((button) => ({
