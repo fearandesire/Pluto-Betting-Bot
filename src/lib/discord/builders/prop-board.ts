@@ -73,7 +73,7 @@ export function propBoardPayload(args: {
 		text(
 			[
 				'## 🎯 Accuracy Challenge',
-				kickoff ? `${matchup} · @ ${kickoff}` : matchup,
+				kickoff ? `${matchup} · ${kickoff}` : matchup,
 			].join('\n'),
 		),
 	]
@@ -107,7 +107,7 @@ export function propBoardPayload(args: {
 
 /** Khronos allows one game pick per game, on either the winner or the total. */
 export const GAME_PICK_RULE =
-	'**Game pick** · 1 per game: the winner or the total'
+	'### Game pick\n1 per game: the winner or the total'
 
 /**
  * The player props rule, with the server's limit when it is known. Player
@@ -117,12 +117,12 @@ export function playerPropsRule(
 	propsPerGame: number | null | undefined,
 ): string {
 	if (!propsPerGame || !Number.isInteger(propsPerGame) || propsPerGame < 1) {
-		return '**Player props** · separate from your game pick'
+		return '### Player props\nSeparate from your game pick'
 	}
 	if (propsPerGame === 1) {
-		return '**Player props** · 1 per game, separate from your game pick'
+		return '### Player props\n1 per game, separate from your game pick'
 	}
-	return `**Player props** · up to ${propsPerGame} per game, separate from your game pick`
+	return `### Player props\nUp to ${propsPerGame} per game, separate from your game pick`
 }
 
 /** The team in bold, behind its custom emoji when the bot can see one. */

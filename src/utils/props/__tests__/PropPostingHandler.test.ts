@@ -538,7 +538,7 @@ describe('PropPostingHandler message references and idempotency', () => {
 				components?: Array<{ emoji?: { id?: string; name?: string } }>
 			}>
 			expect(header.content).toMatch(
-				/\n<:timberwolves:123456789012345678> \*\*MIN\*\* vs\. \*\*OKC\*\* · @ <t:\d+:f>$/,
+				/\n<:timberwolves:123456789012345678> \*\*MIN\*\* vs\. \*\*OKC\*\* · <t:\d+:f>$/,
 			)
 			expect(winnerRow.components?.map((button) => button.emoji)).toEqual(
 				[
@@ -615,7 +615,7 @@ describe('PropPostingHandler message references and idempotency', () => {
 			expect(
 				JSON.stringify(mocks.sendToChannel.mock.calls[0][1]),
 			).toContain(
-				'**Player props** · up to 3 per game, separate from your game pick',
+				'Up to 3 per game, separate from your game pick',
 			)
 		})
 

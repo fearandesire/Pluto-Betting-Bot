@@ -71,10 +71,10 @@ describe('propBoardPayload', () => {
 			10, 10, 10, 1, 10, 1, 10,
 		])
 		expect(container.components[0].content).toMatch(
-			/^## 🎯 Accuracy Challenge\n\*\*BUF\*\* vs\. \*\*KC\*\* · @ <t:\d+:f>$/,
+			/^## 🎯 Accuracy Challenge\n\*\*BUF\*\* vs\. \*\*KC\*\* · <t:\d+:f>$/,
 		)
 		expect(container.components[1].content).toBe(
-			'**Player props** · separate from your game pick',
+			'### Player props\nSeparate from your game pick',
 		)
 		expect(container.components[2].content).toBe(
 			'**Patrick Mahomes**\nO/U `274.5` Passing Yards\nOver -115 • Under +105',
@@ -268,7 +268,7 @@ describe('board header emojis and game lines', () => {
 			},
 		})
 		expect(nodes(withEmojis)[0].content).toMatch(
-			/\n<:bills:1> \*\*BUF\*\* vs\. <:chiefs:2> \*\*KC\*\* · @ <t:\d+:f>$/,
+			/\n<:bills:1> \*\*BUF\*\* vs\. <:chiefs:2> \*\*KC\*\* · <t:\d+:f>$/,
 		)
 		const oneEmoji = propBoardPayload({
 			props: [prop],
@@ -276,7 +276,7 @@ describe('board header emojis and game lines', () => {
 			teams: { ...teams, homeEmoji: '<:chiefs:2>' },
 		})
 		expect(nodes(oneEmoji)[0].content).toMatch(
-			/\n\*\*BUF\*\* vs\. <:chiefs:2> \*\*KC\*\* · @ <t:\d+:f>$/,
+			/\n\*\*BUF\*\* vs\. <:chiefs:2> \*\*KC\*\* · <t:\d+:f>$/,
 		)
 	})
 
@@ -311,11 +311,11 @@ describe('board header emojis and game lines', () => {
 		] = nodes(payload)
 		expect(nodes(payload).map((node) => node.type)).not.toContain(12)
 		expect(gameRule.content).toBe(
-			'**Game pick** · 1 per game: the winner or the total',
+			'### Game pick\n1 per game: the winner or the total',
 		)
 		expect(divider.type).toBe(14)
 		expect(propsRule.content).toBe(
-			'**Player props** · 1 per game, separate from your game pick',
+			'### Player props\n1 per game, separate from your game pick',
 		)
 		expect(nodes(payload)[nodes(payload).length - 1]?.content).toBe(
 			'-# Tap a button to pick. One pick per player stat, Over or Under. Each row grades in place.',
@@ -424,20 +424,20 @@ describe('board header emojis and game lines', () => {
 describe('pick rules', () => {
 	it('states one game pick per game, on the winner or the total', () => {
 		expect(GAME_PICK_RULE).toBe(
-			'**Game pick** · 1 per game: the winner or the total',
+			'### Game pick\n1 per game: the winner or the total',
 		)
 	})
 
 	it.each([
-		[1, '**Player props** · 1 per game, separate from your game pick'],
+		[1, '### Player props\n1 per game, separate from your game pick'],
 		[
 			3,
-			'**Player props** · up to 3 per game, separate from your game pick',
+			'### Player props\nUp to 3 per game, separate from your game pick',
 		],
-		[null, '**Player props** · separate from your game pick'],
-		[undefined, '**Player props** · separate from your game pick'],
-		[0, '**Player props** · separate from your game pick'],
-		[1.5, '**Player props** · separate from your game pick'],
+		[null, '### Player props\nSeparate from your game pick'],
+		[undefined, '### Player props\nSeparate from your game pick'],
+		[0, '### Player props\nSeparate from your game pick'],
+		[1.5, '### Player props\nSeparate from your game pick'],
 	])('states the player props limit %j as %j', (count, rule) => {
 		expect(playerPropsRule(count)).toBe(rule)
 	})
@@ -451,7 +451,7 @@ describe('pick rules', () => {
 		})
 		const texts = JSON.stringify(payload)
 		expect(texts).toContain(
-			'up to 2 per game, separate from your game pick',
+			'Up to 2 per game, separate from your game pick',
 		)
 		expect(texts).not.toContain('Game pick')
 	})

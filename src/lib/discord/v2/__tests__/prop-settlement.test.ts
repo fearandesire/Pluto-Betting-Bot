@@ -101,7 +101,7 @@ describe('settleV2BoardComponents', () => {
 		)
 		// The heading and footer are untouched.
 		expect(rows[0].content).toMatch(/^## 🎯 Accuracy Challenge\n/)
-		expect(rows[1].content).toMatch(/^\*\*Player props\*\*/)
+		expect(rows[1].content).toMatch(/^### Player props\n/)
 		expect(rows[6].content).toContain('Each prop grades in place')
 	})
 
