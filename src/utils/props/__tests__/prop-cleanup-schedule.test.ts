@@ -73,6 +73,9 @@ describe('prop cleanup schedule rules', () => {
 		expect(isCleanupDue('07:30', at('2026-12-22T07:30:05Z'))).toBe(true)
 		expect(isCleanupDue('07:30', at('2026-12-22T07:31:00Z'))).toBe(false)
 		expect(isCleanupDue('07:30', at('2026-12-22T07:31:00Z'), true)).toBe(
+			true,
+		)
+		expect(isCleanupDue('07:30', at('2026-12-22T07:29:00Z'), true)).toBe(
 			false,
 		)
 		expect(isCleanupDue('07:30', at('2026-12-22T07:30:00Z'), true)).toBe(
