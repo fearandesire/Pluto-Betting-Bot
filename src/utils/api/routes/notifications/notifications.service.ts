@@ -457,6 +457,30 @@ export default class NotificationService {
 		if (v2Board) {
 			const settled = settleV2BoardComponents(components, data, tallyNoun)
 			if (!settled.touched) {
+				const { wasUpdatedOnBoard } = await import(
+					'../../../props/PropBoardRowUpdater.js'
+				)
+				if (
+					await wasUpdatedOnBoard(
+						{
+							guildId: reference.guild_id,
+							channelId: reference.channel_id,
+							messageId: reference.message_id,
+						},
+						data.outcome_uuid,
+					)
+				) {
+					// The row moved to a newer line before this one settled;
+					// the board now shows the line members can still pick.
+					logger.info({
+						method: this.updatePropSettlementMessage.name,
+						event: 'prop.settlement.row_moved_skipped',
+						outcome_uuid: data.outcome_uuid,
+						channel_id: reference.channel_id,
+						message_id: reference.message_id,
+					})
+					return
+				}
 				throw propSettlementRowMissing(
 					`Board ${reference.message_id} has no row for outcome ${data.outcome_uuid}`,
 				)

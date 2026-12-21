@@ -362,6 +362,43 @@ function keepsBoardFields(
 	)
 }
 
+const boardRowPropSchema = fallbackDailyPropsPayloadSchema.shape.props.element
+const shownOutcomeUuidsSchema = z.array(z.string().uuid()).min(1).max(2)
+
+/**
+ * Khronos -> Pluto edit of a posted board after a prop line moved, closed or
+ * reopened. Each row names the outcomes its buttons carry now; `open` redraws
+ * it with `prop`, `closed` redraws `prop` with its buttons off and `reason`.
+ */
+export const propBoardUpdatePayloadSchema = z.object({
+	guild_id: z.string().min(1),
+	channel_id: z.string().min(1),
+	message_id: z.string().min(1),
+	sport: z.enum(['nba', 'nfl']),
+	rows: z
+		.array(
+			z.discriminatedUnion('state', [
+				z.object({
+					state: z.literal('open'),
+					shown_outcome_uuids: shownOutcomeUuidsSchema,
+					prop: boardRowPropSchema,
+				}),
+				z.object({
+					state: z.literal('closed'),
+					shown_outcome_uuids: shownOutcomeUuidsSchema,
+					prop: boardRowPropSchema,
+					reason: z.string().min(1),
+				}),
+			]),
+		)
+		.min(1)
+		.max(4),
+})
+
+export type PropBoardUpdatePayload = z.infer<
+	typeof propBoardUpdatePayloadSchema
+>
+
 export const dailyPropsPayloadSchema = keepsBoardFields(
 	sharedPayloadExports.dailyPropsPayloadSchema,
 )
