@@ -253,3 +253,48 @@ describe('pickRefusalPayload', () => {
 		expect(history).toContain(Buffer.from('evt-1').toString('base64url'))
 	})
 })
+
+describe('propUnservableRefusal', () => {
+	const unservable = (reason?: unknown) => ({
+		code: 'PROP_UNSERVABLE',
+		outcome_uuid: 'outcome-1',
+		...(reason === undefined ? {} : { reason }),
+	})
+
+	it('explains a moved line in plain words', () => {
+		expect(propUnservableRefusal(unservable('line_moved'))).toBe(
+			"The line on this prop moved after it was posted, so picks on it are closed. Your pick wasn't placed.",
+		)
+	})
+
+	it.each([
+		['line_withdrawn', 'took this line down'],
+		['player_inactive', 'listed out for the game'],
+		['player_unresolved', "couldn't confirm which player"],
+		['player_ambiguous', "couldn't confirm which player"],
+		['line_invalid', "line can't be graded"],
+		['market_unsupported', "stat can't be graded yet"],
+		['event_unmapped', "couldn't be matched to its game"],
+		['sport_disabled', 'switched off right now'],
+	])('names the cause for %s and says the pick was not placed', (reason, cause) => {
+		const copy = propUnservableRefusal(unservable(reason))
+		expect(copy).toContain(cause)
+		expect(copy).toContain("wasn't placed")
+	})
+
+	it.each([
+		['no reason', undefined],
+		['an unknown reason', 'brand_new_reason'],
+		['a prototype key', 'toString'],
+		['a non-string reason', 42],
+	])('falls back to plain copy for %s', (_label, reason) => {
+		expect(propUnservableRefusal(unservable(reason))).toBe(
+			PROP_UNSERVABLE_FALLBACK_COPY,
+		)
+	})
+
+	it('ignores every other refusal', () => {
+		expect(propUnservableRefusal(details)).toBeNull()
+		expect(propUnservableRefusal(undefined)).toBeNull()
+	})
+})

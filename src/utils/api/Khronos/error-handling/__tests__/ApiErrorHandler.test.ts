@@ -80,6 +80,32 @@ describe('ApiErrorHandler duplicate-pick refusal', () => {
 		)
 	})
 
+	it('explains an unservable prop by its reason from the 422 body', async () => {
+		const message = await new ApiErrorHandler().getErrorMessage(
+			new ResponseError(
+				new Response(
+					JSON.stringify({
+						statusCode: 422,
+						exception: 'PropUnservableException',
+						message: 'This prop is no longer available for predictions.',
+						details: {
+							code: 'PROP_UNSERVABLE',
+							outcome_uuid: 'outcome-1',
+							reason: 'line_moved',
+						},
+					}),
+					{
+						status: 422,
+						headers: { 'Content-Type': 'application/json' },
+					},
+				),
+			),
+		)
+		expect(message).toBe(
+			"The line on this prop moved after it was posted, so picks on it are closed. Your pick wasn't placed.",
+		)
+	})
+
 	it("keeps today's message when the body predates the limit fields", async () => {
 		const today =
 			'User already has a prediction for this event (one prediction per event allowed)'

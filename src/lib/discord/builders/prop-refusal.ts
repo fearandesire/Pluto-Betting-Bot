@@ -18,6 +18,49 @@ export function propsPausedRefusal(details: unknown): string | null {
 	return PROPS_PAUSED_COPY
 }
 
+/**
+ * Member copy for each reason Goracle marks a prop unservable, as Khronos
+ * relays it on a 422 (`details.code: PROP_UNSERVABLE`, `details.reason`).
+ */
+const PROP_UNSERVABLE_COPY: Record<string, string> = {
+	line_moved:
+		"The line on this prop moved after it was posted, so picks on it are closed. Your pick wasn't placed.",
+	line_withdrawn:
+		"The sportsbook took this line down after it was posted, so picks on it are closed. Your pick wasn't placed.",
+	player_inactive:
+		"This player is listed out for the game, so picks on this prop are closed. Your pick wasn't placed.",
+	player_unresolved:
+		"We couldn't confirm which player this prop is for, so it can't be graded and picks on it are closed. Your pick wasn't placed.",
+	player_ambiguous:
+		"We couldn't confirm which player this prop is for, so it can't be graded and picks on it are closed. Your pick wasn't placed.",
+	line_invalid:
+		"This prop's line can't be graded, so picks on it are closed. Your pick wasn't placed.",
+	market_unsupported:
+		"This stat can't be graded yet, so picks on this prop are closed. Your pick wasn't placed.",
+	event_unmapped:
+		"This prop couldn't be matched to its game for grading, so picks on it are closed. Your pick wasn't placed.",
+	sport_disabled:
+		"Props for this sport are switched off right now, so your pick wasn't placed.",
+}
+
+export const PROP_UNSERVABLE_FALLBACK_COPY =
+	"This prop is no longer open for picks, so your pick wasn't placed."
+
+/**
+ * Khronos refused the pick because the prop can't be graded (HTTP 422,
+ * `details.code: PROP_UNSERVABLE`). Pluto owns the copy per reason and falls
+ * back to a plain sentence for a reason it doesn't know yet.
+ */
+export function propUnservableRefusal(details: unknown): string | null {
+	if (!isRecord(details) || details.code !== 'PROP_UNSERVABLE') return null
+	const reason = stringField(details.reason)
+	return (
+		(reason && Object.prototype.hasOwnProperty.call(PROP_UNSERVABLE_COPY, reason)
+			? PROP_UNSERVABLE_COPY[reason]
+			: null) ?? PROP_UNSERVABLE_FALLBACK_COPY
+	)
+}
+
 /** The shape of Khronos's 409 `details` for either pick-limit refusal. */
 export type PickLimitRefusalDetails = {
 	code: 'DUPLICATE_PREDICTION' | 'PROP_ALREADY_PICKED'
