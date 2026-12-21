@@ -86,13 +86,7 @@ export function propBoardPayload(args: {
 	}
 	blocks.push(text(playerPropsRule(propsPerGame)))
 	for (const prop of pairs) {
-		const headshot = headshotUrl(sport, prop.espn_athlete_id)
-		blocks.push(
-			headshot
-				? section(propLine(prop), thumbnail(headshot))
-				: text(propLine(prop)),
-			choiceRow(prop),
-		)
+		blocks.push(...propBoardRow(prop, sport))
 	}
 	blocks.push(
 		footer(
@@ -103,6 +97,26 @@ export function propBoardPayload(args: {
 	)
 
 	return v2Payload({ blocks, accent: teams.homeColor })
+}
+
+/**
+ * One player prop as the board shows it: its text (with the headshot when
+ * there is one), then its own Over/Under row with `prop_<outcome_uuid>` ids.
+ * `closed` disables both buttons while the line is off the board; the text
+ * stays so members can still read what they picked.
+ */
+export function propBoardRow(
+	prop: BoardProp,
+	sport: 'nfl' | 'nba',
+	options: { closed?: boolean } = {},
+): [V2Item, ActionRowBuilder<MessageActionRowComponentBuilder>] {
+	const headshot = headshotUrl(sport, prop.espn_athlete_id)
+	return [
+		headshot
+			? section(propLine(prop), thumbnail(headshot))
+			: text(propLine(prop)),
+		choiceRow(prop, options.closed ?? false),
+	]
 }
 
 /** Khronos allows one game pick per game, on either the winner or the total. */
@@ -291,10 +305,11 @@ function formatPrice(price: number): string {
 
 function choiceRow(
 	prop: BoardProp,
+	closed: boolean,
 ): ActionRowBuilder<MessageActionRowComponentBuilder> {
 	return new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
-		choiceButton(prop.over.outcome_uuid, 'Over', '⬆️', ButtonStyle.Success),
-		choiceButton(prop.under.outcome_uuid, 'Under', '⬇️', ButtonStyle.Danger),
+		choiceButton(prop.over.outcome_uuid, 'Over', '⬆️', ButtonStyle.Success).setDisabled(closed),
+		choiceButton(prop.under.outcome_uuid, 'Under', '⬇️', ButtonStyle.Danger).setDisabled(closed),
 	)
 }
 

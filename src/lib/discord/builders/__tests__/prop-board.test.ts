@@ -15,6 +15,7 @@ import {
 	injuryTag,
 	playerPropsRule,
 	propBoardPayload,
+	propBoardRow,
 } from '../prop-board.js'
 
 const prop = {
@@ -506,6 +507,33 @@ describe('Browse more', () => {
 		expect(lines[3]).toContain('Late Away vs. Late Home')
 		expect(lines[4]).toContain('Zed')
 		expect(lines[1]).toBe('**Josh Allen** · Passing Touchdowns O/U `1.5`')
+	})
+})
+
+describe('propBoardRow', () => {
+	it('renders the same text and pick row the board posts', () => {
+		const [container] = toJsonComponents(
+			propBoardPayload({ props: [prop], sport: 'nfl', teams }),
+		) as Array<{ components: unknown[] }>
+		const [rowText, rowButtons] = propBoardRow(prop, 'nfl')
+		expect(container.components.slice(2, 4)).toEqual([
+			rowText.toJSON(),
+			rowButtons.toJSON(),
+		])
+	})
+
+	it('disables both buttons on a closed line and keeps the ids', () => {
+		const [rowText, rowButtons] = propBoardRow(prop, 'nfl', { closed: true })
+		expect(rowText.toJSON()).toEqual(propBoardRow(prop, 'nfl')[0].toJSON())
+		expect(
+			rowButtons.toJSON().components.map((button) => ({
+				id: 'custom_id' in button ? button.custom_id : null,
+				disabled: button.disabled,
+			})),
+		).toEqual([
+			{ id: 'prop_over-1', disabled: true },
+			{ id: 'prop_under-1', disabled: true },
+		])
 	})
 })
 
