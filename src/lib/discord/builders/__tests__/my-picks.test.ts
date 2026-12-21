@@ -78,7 +78,7 @@ describe('pickLine', () => {
 		)
 	})
 
-	it('names a game winner by the side alone', () => {
+	it('names a game winner as the side to win', () => {
 		expect(
 			pickLine(
 				makePick({
@@ -88,7 +88,7 @@ describe('pickLine', () => {
 					description: undefined,
 				}),
 			),
-		).toBe('Bulls')
+		).toBe('Bulls to win')
 	})
 
 	it('names a game total with its line', () => {
@@ -101,7 +101,7 @@ describe('pickLine', () => {
 					description: undefined,
 				}),
 			),
-		).toBe('Under 224.5 Game total')
+		).toBe('Game total Under 224.5')
 	})
 })
 

@@ -122,7 +122,8 @@ export function pickLine(pick: AllUserPredictionsDto): string {
 			? ''
 			: ` ${pick.offered_line}`
 	const side = `${choice}${point}`
-	if (pick.market_key === 'h2h') return side
+	if (pick.market_key === 'h2h') return `${side} to win`
+	if (pick.market_key === 'totals') return `Game total ${side}`
 	const market = marketName(pick.market_key)
 	const player = pick.description?.trim()
 	return player ? `${player} ${side} ${market}` : `${side} ${market}`
@@ -175,8 +176,8 @@ export function myPicksPayload(args: {
 	const { picks, scope, notice } = args
 	const heading =
 		scope.kind === 'event' && picks[0]
-			? `## 🎯 My picks · ${gameLabel(picks[0])}`
-			: '## 🎯 My picks'
+			? `## My picks · ${gameLabel(picks[0])}`
+			: '## My picks'
 	const blocks: V2Item[] = [text(heading)]
 	if (notice) blocks.push(text(notice))
 	if (picks.length === 0) {
@@ -276,7 +277,7 @@ export function myPicksHistoryPayload(args: {
 }): V2MessagePayload {
 	const { picks, scope } = args
 	const shown = picks.slice(0, MY_PICKS_HISTORY_MAX_SHOWN)
-	const blocks: V2Item[] = [text('## 🎯 My recent picks')]
+	const blocks: V2Item[] = [text('## My recent picks')]
 	if (shown.length === 0) {
 		blocks.push(
 			text(
