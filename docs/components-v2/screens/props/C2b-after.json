@@ -74,12 +74,13 @@
 							"style": 4
 						}
 					]
-				},
-				{
-					"type": 14,
-					"divider": true,
-					"spacing": 1
-				},
+				}
+			]
+		},
+		{
+			"type": 17,
+			"accent_color": 14882871,
+			"components": [
 				{
 					"type": 10,
 					"content": "### Player props\n1 per game, separate from your game pick"
