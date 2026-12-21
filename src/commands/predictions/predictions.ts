@@ -9,6 +9,7 @@ import {
 	MessageFlags,
 	PermissionFlagsBits,
 } from 'discord.js'
+import { myPicksPayload } from '../../lib/discord/builders/my-picks.js'
 import {
 	leaderboardScore,
 	predictionHistoryField,
@@ -19,6 +20,7 @@ import {
 	resolveStreakBadgeTier,
 } from '../../lib/discord/builders/props.js'
 import { guardCollect } from '../../lib/discord/interaction-failure.js'
+import { v2EditFlags } from '../../lib/discord/v2/kit.js'
 import { reportError } from '../../lib/telemetry/error-reporting.js'
 import LeaderboardWrapper, {
 	LEADERBOARD_PERIODS,
@@ -59,6 +61,7 @@ export {
 	],
 	subcommands: [
 		{ name: 'history', chatInputRun: 'handleHistory' },
+		{ name: 'picks', chatInputRun: 'handlePicks' },
 		{ name: 'stats', chatInputRun: 'handleStats' },
 		{ name: 'leaderboard', chatInputRun: 'handleLeaderboard' },
 	],
@@ -102,6 +105,13 @@ export class UserCommand extends Subcommand {
 											value: GetAllPredictionsFilteredStatusEnum.Completed,
 										},
 									),
+							),
+					)
+					.addSubcommand((subcommand) =>
+						subcommand
+							.setName('picks')
+							.setDescription(
+								'View and manage your active picks',
 							),
 					)
 					.addSubcommand((subcommand) =>
@@ -238,6 +248,42 @@ export class UserCommand extends Subcommand {
 			return interaction.editReply({
 				content:
 					'An error occurred while fetching the prediction history.',
+			})
+		}
+	}
+
+	/**
+	 * The member's active picks in one private view: each with its own
+	 * Cancel, each game with a Reset-all control behind a confirm step.
+	 */
+	public async handlePicks(
+		interaction: Subcommand.ChatInputCommandInteraction,
+	) {
+		await interaction.deferReply({ ephemeral: true })
+
+		const guildId = interaction.guildId
+		if (!guildId) {
+			return interaction.editReply({
+				content: 'This command can only be used in a guild.',
+			})
+		}
+
+		try {
+			const allPending =
+				await new PredictionApiWrapper().getActivePredictionsForUser({
+					userId: interaction.user.id,
+				})
+			const picks = allPending.filter(
+				(prediction) => prediction.guild_id === guildId,
+			)
+			return interaction.editReply({
+				...myPicksPayload({ picks, scope: { kind: 'all' } }),
+				flags: v2EditFlags(),
+			})
+		} catch (error) {
+			this.container.logger.error(error)
+			return interaction.editReply({
+				content: 'An error occurred while fetching your picks.',
 			})
 		}
 	}

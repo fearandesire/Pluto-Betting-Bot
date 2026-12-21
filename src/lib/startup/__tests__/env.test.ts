@@ -114,6 +114,13 @@ describe('Pluto system startup env gate', () => {
 		).toBe(true)
 	})
 
+	it('falls back to the default vote-reply expiry when PICKS_REPLY_TTL_SECONDS is blank', () => {
+		expect(
+			parseStartupEnv({ ...requiredEnv, PICKS_REPLY_TTL_SECONDS: '' })
+				.PICKS_REPLY_TTL_SECONDS,
+		).toBe(300)
+	})
+
 	it('keeps /profile off unless PROFILE_ENABLED is true', () => {
 		expect(parseStartupEnv(requiredEnv).PROFILE_ENABLED).toBe(false)
 		expect(
