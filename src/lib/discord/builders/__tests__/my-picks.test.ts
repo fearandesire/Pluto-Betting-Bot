@@ -152,6 +152,16 @@ describe('myPicksPayload', () => {
 		expect(new Set(ids).size).toBe(ids.length)
 	})
 
+	it('names the game once in a one-game view', () => {
+		const json = JSON.stringify(
+			myPicksPayload({
+				picks: [makePick()],
+				scope: { kind: 'event', eventId: 'evt-1' },
+			}),
+		)
+		expect(json.match(/CHI vs\. MIA/g)).toHaveLength(1)
+	})
+
 	it('shows the empty state with the way forward', () => {
 		const payload = myPicksPayload({
 			picks: [],

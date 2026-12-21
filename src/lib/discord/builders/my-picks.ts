@@ -202,8 +202,11 @@ export function myPicksPayload(args: {
 	for (const [, gamePicks] of groupByGame(picks)) {
 		// Game heading, at least one pick, reset row and divider.
 		if (used + GAME_COST + PICK_COST > V2_MAX_COMPONENTS) break
-		blocks.push(text(`### ${gameLabel(gamePicks[0])}`))
-		used += 1
+		// A one-game view already names the game in its heading.
+		if (scope.kind === 'all') {
+			blocks.push(text(`### ${gameLabel(gamePicks[0])}`))
+			used += 1
+		}
 		for (const pick of gamePicks) {
 			if (used + PICK_COST + 3 > V2_MAX_COMPONENTS) break
 			blocks.push(section(pickLine(pick), cancelButton(scope, pick.id)))
