@@ -32,7 +32,7 @@ vi.mock('../PropBoardLocker.js', () => ({
 	schedulePropBoardLock: mocks.schedule,
 }))
 vi.mock('../../api/Khronos/props/guild-tally-noun.js', () => ({
-	createGuildPropsPerGame: () => async () => 1,
+	createGuildPickLimits: () => async () => ({ gamePicks: 1, props: 1 }),
 }))
 
 const { PropPostingHandler } = await import('../PropPostingHandler.js')

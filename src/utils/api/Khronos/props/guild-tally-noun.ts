@@ -28,20 +28,58 @@ export function parseTallyNoun(body: unknown): string {
 	return TALLY_NOUN_RE.test(trimmed) ? trimmed : DEFAULT_TALLY_NOUN
 }
 
-/**
- * The server's player props per game (`props_per_game`), or null when the
- * body does not carry a valid one. A server without a settings row answers
- * 404, which the lookup reads as the Khronos default of 1.
- */
-export function parsePropsPerGame(body: unknown): number | null {
-	if (!body || typeof body !== 'object') return null
-	const count = (body as { props_per_game?: unknown }).props_per_game
-	return typeof count === 'number' &&
-		Number.isInteger(count) &&
-		count >= PROPS_PER_GAME_MIN &&
-		count <= PROPS_PER_GAME_MAX
-		? count
+/** How many picks a member may hold on one game in a server. Null is unknown. */
+export type GuildPickLimits = {
+	/** `game_picks_per_game`: winner, total or spread picks. */
+	gamePicks: number | null
+	/** `props_per_game`: player prop picks. */
+	props: number | null
+}
+
+/** Khronos bounds on `game_picks_per_game`. */
+const GAME_PICKS_PER_GAME_MIN = 1
+const GAME_PICKS_PER_GAME_MAX = 3
+
+/** Khronos's limits for a server without a settings row (a 404). */
+const KHRONOS_DEFAULT_PICK_LIMITS: GuildPickLimits = { gamePicks: 1, props: 1 }
+
+const UNKNOWN_PICK_LIMITS: GuildPickLimits = { gamePicks: null, props: null }
+
+function boundedCount(value: unknown, min: number, max: number): number | null {
+	return typeof value === 'number' &&
+		Number.isInteger(value) &&
+		value >= min &&
+		value <= max
+		? value
 		: null
+}
+
+/**
+ * The server's game pick and player prop limits from its settings body. A
+ * body without `game_picks_per_game` comes from a Khronos release that fixed
+ * it at 1, so it reads as 1; a value out of bounds reads as unknown.
+ */
+export function parsePickLimits(body: unknown): GuildPickLimits {
+	if (!body || typeof body !== 'object') return UNKNOWN_PICK_LIMITS
+	const { props_per_game, game_picks_per_game } = body as {
+		props_per_game?: unknown
+		game_picks_per_game?: unknown
+	}
+	return {
+		gamePicks:
+			game_picks_per_game === undefined
+				? 1
+				: boundedCount(
+						game_picks_per_game,
+						GAME_PICKS_PER_GAME_MIN,
+						GAME_PICKS_PER_GAME_MAX,
+					),
+		props: boundedCount(
+			props_per_game,
+			PROPS_PER_GAME_MIN,
+			PROPS_PER_GAME_MAX,
+		),
+	}
 }
 
 /** A per-guild lookup with a 60 s cache, so a busy slate costs one read per server. */
@@ -63,29 +101,26 @@ export function createGuildTallyNoun(
 }
 
 /**
- * The server's player props per game for a new board, cached like the tally
- * noun. Null when Khronos could not be read, so the board states the rule
- * without a number rather than a wrong one.
+ * The server's pick limits for a new board, cached like the tally noun. Both
+ * are unknown when Khronos could not be read, so the board leaves the numbers
+ * off rather than show a wrong one.
  */
-export function createGuildPropsPerGame(
+export function createGuildPickLimits(
 	api: RawPropSettingsClient = new PropsApi(KH_API_CONFIG),
 	now: () => number = Date.now,
-): (guildId: string) => Promise<number | null> {
+): (guildId: string) => Promise<GuildPickLimits> {
 	return cachedPerGuild(
 		(guildId) =>
 			readSetting(api, guildId, {
-				parse: parsePropsPerGame,
-				missing: KHRONOS_DEFAULT_PROPS_PER_GAME,
-				fallback: null,
-				event: 'prop.props_per_game.lookup_failed',
-				message: 'Posted the board without the props per game count',
+				parse: parsePickLimits,
+				missing: KHRONOS_DEFAULT_PICK_LIMITS,
+				fallback: UNKNOWN_PICK_LIMITS,
+				event: 'prop.pick_limits.lookup_failed',
+				message: 'Posted the board without the pick limits',
 			}),
 		now,
 	)
 }
-
-/** Khronos allows one player prop per game in a server without a settings row. */
-const KHRONOS_DEFAULT_PROPS_PER_GAME = 1
 
 function cachedPerGuild<T>(
 	read: (guildId: string) => Promise<T>,

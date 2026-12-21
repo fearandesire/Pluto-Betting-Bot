@@ -183,7 +183,7 @@ const propBoard = async () =>
 				},
 			},
 		},
-		propsPerGame: 1,
+		pickLimits: { gamePicks: 1, props: 1 },
 	})
 
 /** Khronos 409 bodies for a second prop pick on the same game. */

@@ -15,7 +15,7 @@
 				},
 				{
 					"type": 10,
-					"content": "### Game pick\n1 per game: the winner or the total"
+					"content": "### Game pick\nLimited 1 Outcome Per Game"
 				},
 				{
 					"type": 10,
@@ -83,7 +83,7 @@
 			"components": [
 				{
 					"type": 10,
-					"content": "### Player props\n1 per game, separate from your game pick"
+					"content": "### Player props\nLimited to 1 per game"
 				},
 				{
 					"type": 9,
@@ -238,7 +238,7 @@
 				},
 				{
 					"type": 10,
-					"content": "-# Tap a button to pick. One pick per player stat, Over or Under. Each row grades in place."
+					"content": "-# Tap a button to pick."
 				}
 			]
 		}

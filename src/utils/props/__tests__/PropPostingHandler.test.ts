@@ -12,12 +12,12 @@ const mocks = vi.hoisted(() => ({
 	sendToChannel: vi.fn(),
 	sendToPredictionChannel: vi.fn(),
 	getTeamInfo: vi.fn(),
-	propsPerGame: vi.fn(),
+	pickLimits: vi.fn(),
 	logger: { error: vi.fn(), warn: vi.fn() },
 }))
 
 vi.mock('../../api/Khronos/props/guild-tally-noun.js', () => ({
-	createGuildPropsPerGame: () => mocks.propsPerGame,
+	createGuildPickLimits: () => mocks.pickLimits,
 }))
 
 vi.mock('../../api/Khronos/guild/guild-wrapper.js', () => ({
@@ -600,8 +600,8 @@ describe('PropPostingHandler message references and idempotency', () => {
 			])
 		})
 
-		it("states the server's player props per game on the board", async () => {
-			mocks.propsPerGame.mockResolvedValueOnce(3)
+		it("states the server's pick limits on the board", async () => {
+			mocks.pickLimits.mockResolvedValueOnce({ gamePicks: 2, props: 3 })
 			await new PropPostingHandler().postPropBoard(
 				'guild-1',
 				'channel-1',
@@ -611,10 +611,10 @@ describe('PropPostingHandler message references and idempotency', () => {
 				'prop-board:guild-1:channel-1:0',
 				props,
 			)
-			expect(mocks.propsPerGame).toHaveBeenCalledWith('guild-1')
+			expect(mocks.pickLimits).toHaveBeenCalledWith('guild-1')
 			expect(
 				JSON.stringify(mocks.sendToChannel.mock.calls[0][1]),
-			).toContain('Up to 3 per game, separate from your game pick')
+			).toContain('Limited to 3 per game')
 		})
 
 		it('still posts the board when the staff list cannot be cached', async () => {
