@@ -45,8 +45,36 @@ const bamMoved = {
 
 const teams = { homeAbbrev: ['MIA'], awayAbbrev: ['CHI'], homeColor: 0x98002e }
 
-function board(props: BoardProp[] = [bam, coby]): ComponentJson[] {
-	const payload = propBoardPayload({ props, sport: 'nba', teams })
+const game = {
+	h2h: {
+		away: {
+			outcome_uuid: uuid(20),
+			outcome_name: 'Chicago Bulls',
+			price: 150,
+		},
+		home: {
+			outcome_uuid: uuid(21),
+			outcome_name: 'Miami Heat',
+			price: -180,
+		},
+	},
+	totals: {
+		point: 221.5,
+		over: { outcome_uuid: uuid(22), outcome_name: 'Over', price: -110 },
+		under: { outcome_uuid: uuid(23), outcome_name: 'Under', price: -110 },
+	},
+}
+
+function board(
+	props: BoardProp[] = [bam, coby],
+	withGame = false,
+): ComponentJson[] {
+	const payload = propBoardPayload({
+		props,
+		sport: 'nba',
+		teams,
+		...(withGame ? { game } : {}),
+	})
 	return JSON.parse(JSON.stringify(payload.components)) as ComponentJson[]
 }
 
@@ -96,6 +124,16 @@ describe('updatePropBoardRows', () => {
 			[`prop_${uuid(6)}`, false],
 		])
 		expect(result.components).toEqual(board([bamMoved, coby]))
+	})
+
+	it('finds a prop row in the player props container of a board with game lines', () => {
+		const before = board([bam, coby], true)
+		expect(before).toHaveLength(2)
+
+		const result = updatePropBoardRows(before, [moveRow], 'nba')
+
+		expect(result.applied).toEqual([[uuid(1), uuid(2)]])
+		expect(result.components).toEqual(board([bamMoved, coby], true))
 	})
 
 	it('greys a withdrawn row with a plain reason and turns it back on when it reopens', () => {
