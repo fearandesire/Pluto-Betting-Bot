@@ -22,6 +22,25 @@ Whether `smart` actually changes selection, and which guilds may use it, is deci
 
 Before reposting, Khronos asks Pluto which posted messages still exist with `POST /props/messages/verify`. The body is `{guild_id, messages: [{channel_id, message_id}]}`, up to 50 refs, and the answer is `{results: [{channel_id, message_id, state}]}` in the same order. `state` is `present` when Discord returns the message (Pluto bypasses its cache, so a deleted message is not reported present), `missing` when Discord answers Unknown Message or Unknown Channel, and `unknown` for anything else, such as missing permission, a channel that belongs to a different server than `guild_id`, or a failed call. One bad ref never fails the others. A missing or malformed `guild_id`, malformed ids, a non-list body or more than 50 refs answer `422`. The route uses the same API key as `POST /props/daily`.
 
+## Clearing settled posts
+
+`/clearposts` removes Pluto's own Accuracy Challenge posts once every pick on them has a result, so a props channel does not fill up with finished boards. It runs only in a server and every reply is private. Discord shows it to members with Manage Messages by default, and Pluto checks again that the caller has Administrator or Manage Messages for the whole server, because a server can change who sees a command. A Manage Messages overwrite on a single channel is not enough.
+
+| Subcommand | What it does |
+| --- | --- |
+| `/clearposts now [channel:<text channel>]` | Checks the server's props channel (the predictions channel saved in Khronos), or `channel` for this one run, and deletes the settled posts it finds. The reply counts the posts removed, the open posts left in place and any that could not be deleted, with the reason: Discord rate limits, missing permissions or another failure. A server with no props channel and no `channel` option is told to run `/props enable`. |
+| `/clearposts schedule [time:<HH:MM\|default\|off>]` | With no `time`, shows the server's daily cleanup time. `HH:MM` sets a daily UTC time, `default` goes back to the shared time and `off` stops automatic cleanup. Anything else is refused and nothing changes. |
+
+A post is removed only when Pluto wrote it and it is an Accuracy Challenge post whose picks are all settled:
+
+- A Components V2 board counts when it has `prop_<outcome uuid>` button rows. It is settled when the text directly above every such row has a line starting `**Result:`. A row that is locked or greyed out without a result keeps the board.
+- A legacy embed post counts when it has `prop_` buttons, and is settled when its embed has the `🎯 Result` field.
+- Every other message is left alone, including other authors, Pluto's other posts and boards with any pick still open.
+
+Pluto needs View Channel and Read Message History in the channel. With Manage Messages it bulk-deletes posts younger than 14 days, and it deletes older posts, or every post without that permission, one at a time. Deleting its own messages needs no extra permission. One run checks at most the newest 10,000 messages (`PROP_CLEANUP_MAX_SCAN_MESSAGES`), and the reply says so when it stops at that limit.
+
+Automatic cleanup runs every server at 07:30 UTC unless the server picked another time or turned it off. That is 30 minutes before Khronos's shared daily props post at 08:00 UTC, so the channel is clear before the next board. A server with its own Khronos post time, or a deployment that overrides the props cron, should set a matching cleanup time. The setting lives in Pluto's Redis, in the hash `props:cleanup:schedule` (field: guild id, value: `HH:MM` or `off`, missing means the default). The scheduler checks every 30 seconds once the Discord client is ready. A server is due any time after its UTC time on a day it has not run, so a slow tick or a restart never skips a day. It claims `props:cleanup:run:<guild>:<YYYY-MM-DD>` with `SET NX` (48 hour expiry), so each server is cleaned at most once a day across replicas. A run that Discord rate-limits, or that fails because Discord or Khronos is unavailable, gives the claim back and is tried again after 10 minutes. Missing permissions or a missing channel wait for the next day.
+
 ## Daily posting
 
 Khronos sends the day's props to `POST /props/daily` as a durable `prop_post` envelope (see [Durable notification receiver](durable-notification-receiver.md)). Pluto queues one destination per guild and over/under pair and posts each pair as its own message, an embed with Over and Under buttons. The sport is NFL when the prop's `sport_title` contains "nfl" in any letter case, and NBA otherwise. Each delivered pair returns two receipts, one per outcome, both pointing at the same message.
