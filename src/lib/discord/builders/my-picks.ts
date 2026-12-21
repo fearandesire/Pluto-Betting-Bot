@@ -11,9 +11,9 @@ import {
 	section,
 	text,
 	V2_MAX_COMPONENTS,
-	v2Payload,
 	type V2Item,
 	type V2MessagePayload,
+	v2Payload,
 } from '../v2/kit.js'
 
 /** Which picks the view lists: one game, or every game with a pick pending. */
@@ -81,9 +81,7 @@ export function decodePicksRoute(customId: string): PicksRoute | null {
 		case 'history': {
 			if (rest.length !== 2) return null
 			const scope = parseScopePart(rest[1])
-			return scope
-				? ({ action: head, scope } as PicksRoute)
-				: null
+			return scope ? ({ action: head, scope } as PicksRoute) : null
 		}
 		case 'cancel': {
 			if (rest.length !== 3) return null
@@ -155,7 +153,9 @@ const cancelButton = (scope: PickScope, predictionId: string) =>
 const resetRow = (pick: AllUserPredictionsDto) =>
 	new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
 		new ButtonBuilder()
-			.setCustomId(encodePicksRoute({ action: 'reset', eventId: pick.event_id }))
+			.setCustomId(
+				encodePicksRoute({ action: 'reset', eventId: pick.event_id }),
+			)
 			.setLabel('Reset all picks for this game')
 			.setStyle(ButtonStyle.Secondary),
 	)
@@ -256,7 +256,10 @@ export function myPicksResetConfirmPayload(args: {
 					.setCustomId(
 						encodePicksRoute({
 							action: 'view',
-							scope: { kind: 'event', eventId: picks[0].event_id },
+							scope: {
+								kind: 'event',
+								eventId: picks[0].event_id,
+							},
 						}),
 					)
 					.setLabel('Keep my picks')

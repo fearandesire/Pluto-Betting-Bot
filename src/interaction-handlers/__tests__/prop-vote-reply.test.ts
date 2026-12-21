@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
 	isPropBoardClosed: vi.fn(),
 	isParlayAvailableTo: vi.fn(),
 	replyToVote: vi.fn(),
-	apiErrorHandle: vi.fn(),
+	apiErrorMessage: vi.fn(),
 }))
 
 vi.mock('../../lib/startup/env.js', () => ({ default: {} }))
@@ -52,7 +52,7 @@ vi.mock('../../lib/discord/v2/pick-reply.js', () => ({
 }))
 vi.mock('../../utils/api/Khronos/error-handling/ApiErrorHandler.js', () => ({
 	ApiErrorHandler: class {
-		handle = mocks.apiErrorHandle
+		getErrorMessage = mocks.apiErrorMessage
 	},
 }))
 vi.mock('../../utils/api/Khronos/prediction/predictionApiWrapper.js', () => ({
@@ -130,7 +130,7 @@ beforeEach(() => {
 	mocks.getPropByUuid.mockResolvedValue(prop())
 	mocks.createPrediction.mockResolvedValue(undefined)
 	mocks.replyToVote.mockResolvedValue(undefined)
-	mocks.apiErrorHandle.mockResolvedValue({})
+	mocks.apiErrorMessage.mockResolvedValue('Something else went wrong')
 	mocks.isParlayAvailableTo.mockResolvedValue(false)
 })
 
@@ -146,7 +146,7 @@ describe('the vote reply seam', () => {
 		expect(json).toContain(
 			`picks.v1.view.e:${Buffer.from('evt-1').toString('base64url')}`,
 		)
-		expect(mocks.apiErrorHandle).not.toHaveBeenCalled()
+		expect(mocks.apiErrorMessage).not.toHaveBeenCalled()
 	})
 
 	it('answers a limit refusal with the limit, the pick, the next step and buttons', async () => {
@@ -162,7 +162,7 @@ describe('the vote reply seam', () => {
 		expect(json).toContain('Open **My picks**')
 		expect(json).toContain('My picks')
 		expect(json).toContain('History')
-		expect(mocks.apiErrorHandle).not.toHaveBeenCalled()
+		expect(mocks.apiErrorMessage).not.toHaveBeenCalled()
 	})
 
 	it('points a parlay-enabled member at /parlay on a game-pick refusal', async () => {
@@ -186,14 +186,17 @@ describe('the vote reply seam', () => {
 		).not.toContain('/parlay')
 	})
 
-	it('falls back to the error handler for anything but a limit refusal', async () => {
+	it('answers any other refusal through the same seam, so replies never stack', async () => {
 		mocks.createPrediction.mockRejectedValue({
 			exception: 'Other',
 			message: 'Something else went wrong',
 		})
 		await vote()
 
-		expect(mocks.replyToVote).not.toHaveBeenCalled()
-		expect(mocks.apiErrorHandle).toHaveBeenCalledTimes(1)
+		expect(mocks.apiErrorMessage).toHaveBeenCalledTimes(1)
+		expect(mocks.replyToVote).toHaveBeenCalledTimes(1)
+		expect(JSON.stringify(mocks.replyToVote.mock.calls[0][1])).toContain(
+			'Something else went wrong',
+		)
 	})
 })

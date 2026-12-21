@@ -12,16 +12,16 @@ import {
 	parseDoubleDownButton,
 	parsePlaceConfirm,
 } from '../lib/discord/builders/betting.js'
+import { pickPlacedPayload } from '../lib/discord/builders/my-picks.js'
 import {
 	isPickLimitRefusal,
 	PROP_CLOSED_COPY,
 	pickRefusalPayload,
+	voteNoticePayload,
 } from '../lib/discord/builders/prop-refusal.js'
-import { pickPlacedPayload } from '../lib/discord/builders/my-picks.js'
-import { isParlayAvailableTo } from '../lib/startup/parlay-gate.js'
 import { replyToVote } from '../lib/discord/v2/pick-reply.js'
-import { ApiModules } from '../lib/interfaces/api/api.interface.js'
 import { btnIds } from '../lib/interfaces/interaction-handlers/interaction-handlers.interface.js'
+import { isParlayAvailableTo } from '../lib/startup/parlay-gate.js'
 import {
 	BetsCacheService,
 	type CachedBetData,
@@ -298,10 +298,13 @@ export class ButtonHandler extends InteractionHandler {
 							),
 						},
 					})
-					return interaction.editReply({
-						content:
-							'An error occurred while processing your prediction. Please try again.',
-					})
+					await replyToVote(
+						interaction,
+						voteNoticePayload(
+							"Couldn't place your pick. Try again in a moment.",
+						),
+					)
+					return
 				}
 
 				await predictionApi.createPrediction({
@@ -358,10 +361,13 @@ export class ButtonHandler extends InteractionHandler {
 						error,
 					},
 				})
-				await new ApiErrorHandler().handle(
+				// Every other refusal also replaces the member's last reply
+				// on this post instead of stacking a new one.
+				await replyToVote(
 					interaction,
-					error,
-					ApiModules.predictions,
+					voteNoticePayload(
+						await new ApiErrorHandler().getErrorMessage(error),
+					),
 				)
 				return
 			}

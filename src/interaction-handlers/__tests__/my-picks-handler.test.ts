@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AllUserPredictionsDto } from '@pluto-khronos/api-client'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
 	getActivePredictionsForUser: vi.fn(),
@@ -97,8 +97,10 @@ async function run(route: PicksRoute, interaction: ReturnType<typeof press>) {
 	await handler.run(interaction as never, route)
 }
 
-const eventIdRoute = (action: 'view' | 'history' | 'cancel', eventId = 'evt-1') =>
-	encodePicksRoute({ action: 'view', scope: { kind: 'event', eventId } })
+const eventIdRoute = (
+	action: 'view' | 'history' | 'cancel',
+	eventId = 'evt-1',
+) => encodePicksRoute({ action: 'view', scope: { kind: 'event', eventId } })
 
 beforeEach(() => {
 	vi.clearAllMocks()
@@ -126,7 +128,11 @@ describe('MyPicksHandler routes', () => {
 	it('renders the member’s active picks for the refused game', async () => {
 		mocks.getActivePredictionsForUser.mockResolvedValue([
 			makePick(),
-			makePick({ id: 'pred-other', event_id: 'evt-2', match_string: 'LAL vs. BOS' }),
+			makePick({
+				id: 'pred-other',
+				event_id: 'evt-2',
+				match_string: 'LAL vs. BOS',
+			}),
 		])
 		const interaction = press(eventIdRoute('view'))
 		await run(
@@ -167,7 +173,7 @@ describe('MyPicksHandler routes', () => {
 		})
 		const json = JSON.stringify(interaction.editReply.mock.calls[0][0])
 		expect(json).toContain('Pick cancelled')
-		expect(json).toContain("won’t count for or against you")
+		expect(json).toContain('won’t count for or against you')
 	})
 
 	it('refuses to cancel another member’s pick', async () => {
@@ -213,12 +219,18 @@ describe('MyPicksHandler routes', () => {
 			}),
 		)
 		await run(
-			{ action: 'cancel', scope: { kind: 'all' }, predictionId: 'pred-1' },
+			{
+				action: 'cancel',
+				scope: { kind: 'all' },
+				predictionId: 'pred-1',
+			},
 			interaction,
 		)
 
 		const json = JSON.stringify(interaction.editReply.mock.calls[0][0])
-		expect(json).toContain('This game has started, so its picks are locked.')
+		expect(json).toContain(
+			'This game has started, so its picks are locked.',
+		)
 	})
 
 	it('refuses to cancel a pick that already settled', async () => {
@@ -234,7 +246,11 @@ describe('MyPicksHandler routes', () => {
 			}),
 		)
 		await run(
-			{ action: 'cancel', scope: { kind: 'all' }, predictionId: 'pred-1' },
+			{
+				action: 'cancel',
+				scope: { kind: 'all' },
+				predictionId: 'pred-1',
+			},
 			interaction,
 		)
 
@@ -272,7 +288,7 @@ describe('MyPicksHandler routes', () => {
 		})
 		const json = JSON.stringify(interaction.editReply.mock.calls[0][0])
 		expect(json).toContain('Every pick for this game was cancelled')
-		expect(json).toContain("won’t count for or against you")
+		expect(json).toContain('won’t count for or against you')
 	})
 
 	it('says so when the reset finds nothing left to cancel', async () => {

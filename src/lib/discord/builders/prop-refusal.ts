@@ -1,6 +1,6 @@
 import { ButtonBuilder, ButtonStyle } from 'discord.js'
-import { type PickScope, encodePicksRoute } from './my-picks.js'
-import { accent, text, v2Payload, type V2MessagePayload } from '../v2/kit.js'
+import { accent, text, type V2MessagePayload, v2Payload } from '../v2/kit.js'
+import { encodePicksRoute, type PickScope } from './my-picks.js'
 
 export const PROP_CLOSED_COPY =
 	"This prop is closed: the game has started, so picks are locked. Your pick wasn't placed."
@@ -131,6 +131,11 @@ export function pickRefusalPayload(args: {
 			],
 		],
 	})
+}
+
+/** A plain private notice for a vote that failed for any other reason. */
+export function voteNoticePayload(message: string): V2MessagePayload {
+	return v2Payload({ blocks: [text(message)], accent: accent('error') })
 }
 
 /** `Rudy Gobert Over 10.5 Rebounds`, `Chicago Bulls`, `Over 224.5`. */

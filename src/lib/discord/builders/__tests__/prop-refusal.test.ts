@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { assertV2Budget } from '../../v2/kit.js'
 import {
 	isPickLimitRefusal,
+	type PickLimitRefusalDetails,
 	pickRefusalPayload,
 	pickRefusalScope,
 	predictionLimitRefusal,
-	type PickLimitRefusalDetails,
 } from '../prop-refusal.js'
-import { assertV2Budget } from '../../v2/kit.js'
 
 const used = {
 	prediction_id: 'pred-1',
@@ -83,7 +83,11 @@ describe('predictionLimitRefusal', () => {
 
 	it('reads the legacy event scope as a game pick', () => {
 		expect(
-			predictionLimitRefusal({ ...details, scope: 'event', used: gameUsed }),
+			predictionLimitRefusal({
+				...details,
+				scope: 'event',
+				used: gameUsed,
+			}),
 		).toContain('1 game pick for CHI vs MIA')
 	})
 
@@ -194,13 +198,19 @@ describe('pickRefusalPayload', () => {
 			}),
 		)
 		expect(json).not.toContain('/parlay')
-		expect(json).toContain('Open **My picks** to cancel a pick and free the slot.')
+		expect(json).toContain(
+			'Open **My picks** to cancel a pick and free the slot.',
+		)
 	})
 
 	it('names the switch-sides step when the player stat is already held', () => {
 		const json = JSON.stringify(
 			pickRefusalPayload({
-				details: { code: 'PROP_ALREADY_PICKED', scope: 'player', limit: 1 },
+				details: {
+					code: 'PROP_ALREADY_PICKED',
+					scope: 'player',
+					limit: 1,
+				},
 				parlayAvailable: false,
 			}),
 		)
@@ -225,7 +235,9 @@ describe('pickRefusalPayload', () => {
 			}),
 		)
 		expect(json).toContain('You already made a prediction on this game.')
-		expect(json).toContain('Open **My picks** to cancel it and switch sides.')
+		expect(json).toContain(
+			'Open **My picks** to cancel it and switch sides.',
+		)
 	})
 
 	it('buttons decode back to the refused game', () => {

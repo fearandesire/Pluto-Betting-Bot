@@ -1,16 +1,16 @@
-import { describe, expect, it } from 'vitest'
 import type { AllUserPredictionsDto } from '@pluto-khronos/api-client'
+import { describe, expect, it } from 'vitest'
+import { assertV2Budget } from '../../v2/kit.js'
 import {
 	decodePicksRoute,
 	encodePicksRoute,
 	myPicksHistoryPayload,
 	myPicksPayload,
 	myPicksResetConfirmPayload,
+	type PicksRoute,
 	pickLine,
 	pickPlacedPayload,
-	type PicksRoute,
 } from '../my-picks.js'
-import { assertV2Budget } from '../../v2/kit.js'
 
 const makePick = (
 	overrides: Partial<AllUserPredictionsDto> = {},
@@ -116,7 +116,11 @@ describe('myPicksPayload', () => {
 				offered_line: 25.5,
 				description: 'Zach LaVine',
 			}),
-			makePick({ id: 'pred-3', event_id: 'evt-2', match_string: 'LAL vs. BOS' }),
+			makePick({
+				id: 'pred-3',
+				event_id: 'evt-2',
+				match_string: 'LAL vs. BOS',
+			}),
 		]
 		const payload = myPicksPayload({ picks, scope: { kind: 'all' } })
 		assertV2Budget(payload)
@@ -125,15 +129,23 @@ describe('myPicksPayload', () => {
 		expect(json).toContain('LAL vs. BOS')
 		expect(json).toContain('Giannis Antetokounmpo Over 12.5 Rebounds')
 		expect(json).toContain('Reset all picks for this game')
-		expect(json).toContain(`picks.v1.cancel.a.${Buffer.from('pred-1').toString('base64url')}`)
-		expect(json).toContain(`picks.v1.reset.${Buffer.from('evt-1').toString('base64url')}`)
+		expect(json).toContain(
+			`picks.v1.cancel.a.${Buffer.from('pred-1').toString('base64url')}`,
+		)
+		expect(json).toContain(
+			`picks.v1.reset.${Buffer.from('evt-1').toString('base64url')}`,
+		)
 	})
 
 	it('keeps every custom id unique across games', () => {
 		const picks = [
 			makePick(),
 			makePick({ id: 'pred-2' }),
-			makePick({ id: 'pred-3', event_id: 'evt-2', match_string: 'LAL vs. BOS' }),
+			makePick({
+				id: 'pred-3',
+				event_id: 'evt-2',
+				match_string: 'LAL vs. BOS',
+			}),
 		]
 		const payload = myPicksPayload({ picks, scope: { kind: 'all' } })
 		const ids = JSON.stringify(payload).match(/"custom_id":"[^"]+"/g) ?? []
@@ -152,7 +164,11 @@ describe('myPicksPayload', () => {
 
 	it('stops adding games when the component budget is full and says so', () => {
 		const picks = Array.from({ length: 20 }, (_, i) =>
-			makePick({ id: `pred-${i}`, event_id: `evt-${i}`, match_string: `G${i} vs. G${i + 1}` }),
+			makePick({
+				id: `pred-${i}`,
+				event_id: `evt-${i}`,
+				match_string: `G${i} vs. G${i + 1}`,
+			}),
 		)
 		const payload = myPicksPayload({ picks, scope: { kind: 'all' } })
 		assertV2Budget(payload)

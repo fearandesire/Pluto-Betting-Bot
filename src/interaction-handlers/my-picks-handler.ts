@@ -1,15 +1,15 @@
+import type { AllUserPredictionsDto } from '@pluto-khronos/api-client'
 import {
 	InteractionHandler,
 	InteractionHandlerTypes,
 } from '@sapphire/framework'
 import { type ButtonInteraction, MessageFlags } from 'discord.js'
-import type { AllUserPredictionsDto } from '@pluto-khronos/api-client'
 import {
-	type PickScope,
 	decodePicksRoute,
 	myPicksHistoryPayload,
 	myPicksPayload,
 	myPicksResetConfirmPayload,
+	type PickScope,
 	type PicksRoute,
 } from '../lib/discord/builders/my-picks.js'
 import { text, v2EditFlags, v2Payload } from '../lib/discord/v2/kit.js'
@@ -33,7 +33,7 @@ async function pickDeleteRefusal(error: unknown): Promise<string> {
 		case 'PREDICTION_ALREADY_PROCESSED':
 			return 'That pick has already been graded, so it can no longer be changed.'
 		default:
-			return "Couldn’t cancel that pick. Try again in a moment."
+			return 'Couldn’t cancel that pick. Try again in a moment.'
 	}
 }
 
@@ -71,16 +71,24 @@ export class MyPicksHandler extends InteractionHandler {
 		try {
 			switch (route.action) {
 				case 'view':
-					await interaction.deferReply({ flags: MessageFlags.Ephemeral })
+					await interaction.deferReply({
+						flags: MessageFlags.Ephemeral,
+					})
 					await this.renderView(interaction, route.scope)
 					return
 				case 'history':
-					await interaction.deferReply({ flags: MessageFlags.Ephemeral })
+					await interaction.deferReply({
+						flags: MessageFlags.Ephemeral,
+					})
 					await this.renderHistory(interaction, route.scope)
 					return
 				case 'cancel':
 					await interaction.deferUpdate()
-					await this.cancelPick(interaction, route.scope, route.predictionId)
+					await this.cancelPick(
+						interaction,
+						route.scope,
+						route.predictionId,
+					)
 					return
 				case 'reset':
 					await interaction.deferUpdate()
@@ -100,7 +108,9 @@ export class MyPicksHandler extends InteractionHandler {
 				error: error instanceof Error ? error.message : String(error),
 			})
 			const notice = v2Payload({
-				blocks: [text("Couldn’t load your picks. Try again in a moment.")],
+				blocks: [
+					text('Couldn’t load your picks. Try again in a moment.'),
+				],
 				ephemeral: true,
 			})
 			const send =
@@ -122,8 +132,11 @@ export class MyPicksHandler extends InteractionHandler {
 		})
 		return picks.filter(
 			(pick) =>
-				(!interaction.guildId || pick.guild_id === interaction.guildId) &&
-				(scope.kind === 'event' ? pick.event_id === scope.eventId : true),
+				(!interaction.guildId ||
+					pick.guild_id === interaction.guildId) &&
+				(scope.kind === 'event'
+					? pick.event_id === scope.eventId
+					: true),
 		)
 	}
 
@@ -148,8 +161,11 @@ export class MyPicksHandler extends InteractionHandler {
 		})
 		const scoped = picks.filter(
 			(pick) =>
-				(!interaction.guildId || pick.guild_id === interaction.guildId) &&
-				(scope.kind === 'event' ? pick.event_id === scope.eventId : true),
+				(!interaction.guildId ||
+					pick.guild_id === interaction.guildId) &&
+				(scope.kind === 'event'
+					? pick.event_id === scope.eventId
+					: true),
 		)
 		const recent = [...scoped].sort(
 			(left, right) =>
@@ -173,7 +189,11 @@ export class MyPicksHandler extends InteractionHandler {
 			})
 			await this.renderView(interaction, scope, CANCELLED_PICK_NOTICE)
 		} catch (error) {
-			await this.renderView(interaction, scope, await pickDeleteRefusal(error))
+			await this.renderView(
+				interaction,
+				scope,
+				await pickDeleteRefusal(error),
+			)
 		}
 	}
 

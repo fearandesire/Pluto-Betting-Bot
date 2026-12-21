@@ -9,8 +9,8 @@ import {
 	type GetPredictionByIdRequest,
 	type GetPredictionsForUserRequest,
 	PredictionApi,
-	type RemovePredictionByIdRequest,
 	type RemovePredictionByEventRequest,
+	type RemovePredictionByIdRequest,
 	type RemovePredictionRequest,
 } from '@pluto-khronos/api-client'
 import { KH_API_CONFIG } from '../KhronosInstances.js'

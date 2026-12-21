@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Routes } from 'discord.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../startup/env.js', () => ({
 	default: { PICKS_REPLY_TTL_SECONDS: 300 },
@@ -9,10 +9,7 @@ vi.mock('../../../../utils/logging/WinstonLogger.js', () => ({
 }))
 
 import { text, v2Payload } from '../kit.js'
-import {
-	clearVoteReplyTracking,
-	replyToVote,
-} from '../pick-reply.js'
+import { clearVoteReplyTracking, replyToVote } from '../pick-reply.js'
 
 type Click = {
 	user: { id: string }
@@ -36,7 +33,8 @@ const makeClick = (user: string, token: string): Click => ({
 	editReply: vi.fn(async () => ({})),
 })
 
-const payload = () => v2Payload({ blocks: [text('Pick placed')], ephemeral: true })
+const payload = () =>
+	v2Payload({ blocks: [text('Pick placed')], ephemeral: true })
 
 beforeEach(() => {
 	vi.clearAllMocks()
@@ -94,7 +92,9 @@ describe('replyToVote', () => {
 
 		const second = makeClick('u1', 'token-2')
 		second.client.rest.delete.mockRejectedValue(new Error('404'))
-		await expect(replyToVote(second as never, payload())).resolves.toBeUndefined()
+		await expect(
+			replyToVote(second as never, payload()),
+		).resolves.toBeUndefined()
 		expect(second.editReply).toHaveBeenCalledTimes(1)
 	})
 
@@ -121,6 +121,12 @@ describe('replyToVote', () => {
 
 			vi.advanceTimersByTime(3600 * 1000)
 			expect(click.client.rest.delete).not.toHaveBeenCalled()
+
+			// Past the token's life the entry is forgotten, so a later vote
+			// does not try to delete a reply it can no longer reach.
+			const later = makeClick('u1', 'token-2')
+			await replyToVote(later as never, payload())
+			expect(later.client.rest.delete).not.toHaveBeenCalled()
 		} finally {
 			env.PICKS_REPLY_TTL_SECONDS = saved
 		}

@@ -9,6 +9,7 @@ import {
 	MessageFlags,
 	PermissionFlagsBits,
 } from 'discord.js'
+import { myPicksPayload } from '../../lib/discord/builders/my-picks.js'
 import {
 	leaderboardScore,
 	predictionHistoryField,
@@ -18,9 +19,8 @@ import {
 	predictionStatsEmbed,
 	resolveStreakBadgeTier,
 } from '../../lib/discord/builders/props.js'
-import { myPicksPayload } from '../../lib/discord/builders/my-picks.js'
-import { v2EditFlags } from '../../lib/discord/v2/kit.js'
 import { guardCollect } from '../../lib/discord/interaction-failure.js'
+import { v2EditFlags } from '../../lib/discord/v2/kit.js'
 import { reportError } from '../../lib/telemetry/error-reporting.js'
 import LeaderboardWrapper, {
 	LEADERBOARD_PERIODS,
@@ -269,11 +269,10 @@ export class UserCommand extends Subcommand {
 		}
 
 		try {
-			const allPending = await new PredictionApiWrapper().getActivePredictionsForUser(
-				{
+			const allPending =
+				await new PredictionApiWrapper().getActivePredictionsForUser({
 					userId: interaction.user.id,
-				},
-			)
+				})
 			const picks = allPending.filter(
 				(prediction) => prediction.guild_id === guildId,
 			)

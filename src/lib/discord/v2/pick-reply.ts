@@ -17,6 +17,9 @@ type TrackedReply = { applicationId: string; token: string }
 
 const replies = new Map<string, TrackedReply>()
 
+/** Discord interaction tokens stop working 15 minutes after the click. */
+const TOKEN_LIFETIME_SECONDS = 15 * 60
+
 const replyKey = (userId: string, postId: string) => `${userId}:${postId}`
 
 /** Tokens expire 15 minutes after their interaction; failures are expected. */
@@ -26,7 +29,11 @@ async function dismissReply(
 ): Promise<void> {
 	try {
 		await client.rest.delete(
-			Routes.webhookMessage(reply.applicationId, reply.token, '@original'),
+			Routes.webhookMessage(
+				reply.applicationId,
+				reply.token,
+				'@original',
+			),
 			{ auth: false },
 		)
 	} catch {
@@ -62,22 +69,26 @@ export async function replyToVote(
 		token: interaction.token,
 	})
 
+	const token = interaction.token
 	const ttlSeconds = env.PICKS_REPLY_TTL_SECONDS
-	if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0) return
-	const { applicationId, token } = replies.get(key)
+	const expires = Number.isFinite(ttlSeconds) && ttlSeconds > 0
+	// Past the token's life the reply can't be touched, so tracking ends
+	// then even when expiry is off.
+	const delayMs = expires
+		? Math.min(ttlSeconds, TOKEN_LIFETIME_SECONDS) * 1000
+		: TOKEN_LIFETIME_SECONDS * 1000
 	const timer = setTimeout(() => {
 		const current = replies.get(key)
 		if (!current || current.token !== token) return
 		replies.delete(key)
-		void dismissReply(interaction.client, { applicationId, token }).then(
-			() => undefined,
-			(error) =>
-				logger.warn({
-					method: 'replyToVote',
-					event: 'picks.reply.expiry_failed',
-					error: error instanceof Error ? error.message : String(error),
-				}),
+		if (!expires) return
+		dismissReply(interaction.client, current).catch((error) =>
+			logger.warn({
+				method: 'replyToVote',
+				event: 'picks.reply.expiry_failed',
+				error: error instanceof Error ? error.message : String(error),
+			}),
 		)
-	}, ttlSeconds * 1000)
+	}, delayMs)
 	timer.unref?.()
 }
