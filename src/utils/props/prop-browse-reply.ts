@@ -14,8 +14,9 @@ import {
 
 const PER_PAGE = 8
 
+/** A one-line answer for a deferred private reply; the defer made it private. */
 export const propBrowseNotice = (content: string) =>
-	v2Payload({ blocks: [text(content)], ephemeral: true })
+	v2Payload({ blocks: [text(content)] })
 
 /**
  * Answers a deferred, private interaction with a posted props list, one page
