@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { assertV2Budget } from '../../v2/kit.js'
 import {
 	isPickLimitRefusal,
-	PROP_UNSERVABLE_FALLBACK_COPY,
 	type PickLimitRefusalDetails,
+	PROP_UNSERVABLE_FALLBACK_COPY,
 	pickRefusalPayload,
 	pickRefusalScope,
 	predictionLimitRefusal,
@@ -278,11 +278,14 @@ describe('propUnservableRefusal', () => {
 		['market_unsupported', "stat can't be graded yet"],
 		['event_unmapped', "couldn't be matched to its game"],
 		['sport_disabled', 'switched off right now'],
-	])('names the cause for %s and says the pick was not placed', (reason, cause) => {
-		const copy = propUnservableRefusal(unservable(reason))
-		expect(copy).toContain(cause)
-		expect(copy).toContain("wasn't placed")
-	})
+	])(
+		'names the cause for %s and says the pick was not placed',
+		(reason, cause) => {
+			const copy = propUnservableRefusal(unservable(reason))
+			expect(copy).toContain(cause)
+			expect(copy).toContain("wasn't placed")
+		},
+	)
 
 	it.each([
 		['no reason', undefined],

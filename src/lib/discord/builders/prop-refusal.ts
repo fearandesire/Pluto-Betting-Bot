@@ -55,7 +55,8 @@ export function propUnservableRefusal(details: unknown): string | null {
 	if (!isRecord(details) || details.code !== 'PROP_UNSERVABLE') return null
 	const reason = stringField(details.reason)
 	return (
-		(reason && Object.prototype.hasOwnProperty.call(PROP_UNSERVABLE_COPY, reason)
+		(reason &&
+		Object.prototype.hasOwnProperty.call(PROP_UNSERVABLE_COPY, reason)
 			? PROP_UNSERVABLE_COPY[reason]
 			: null) ?? PROP_UNSERVABLE_FALLBACK_COPY
 	)

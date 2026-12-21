@@ -87,7 +87,8 @@ describe('ApiErrorHandler duplicate-pick refusal', () => {
 					JSON.stringify({
 						statusCode: 422,
 						exception: 'PropUnservableException',
-						message: 'This prop is no longer available for predictions.',
+						message:
+							'This prop is no longer available for predictions.',
 						details: {
 							code: 'PROP_UNSERVABLE',
 							outcome_uuid: 'outcome-1',
