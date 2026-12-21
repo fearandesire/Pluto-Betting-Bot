@@ -401,7 +401,9 @@ describe('board header emojis and game lines', () => {
 			(node) => node.components?.map((button) => button.custom_id) ?? [],
 		)
 		expect(ids).toContain('prop_over-3')
-		expect(nodes(payload)[nodes(payload).length - 1]?.content).toMatch(/^-# Tap /)
+		expect(nodes(payload)[nodes(payload).length - 1]?.content).toMatch(
+			/^-# Tap /,
+		)
 	})
 
 	it('shows only the market it has', () => {
@@ -448,7 +450,9 @@ describe('pick rules', () => {
 			propsPerGame: 2,
 		})
 		const texts = JSON.stringify(payload)
-		expect(texts).toContain('up to 2 per game, separate from your game pick')
+		expect(texts).toContain(
+			'up to 2 per game, separate from your game pick',
+		)
 		expect(texts).not.toContain('Game pick')
 	})
 })
@@ -497,7 +501,9 @@ describe('Browse more', () => {
 			under: { ...prop.under, outcome_uuid: 'under-late' },
 		} as ProcessedPropDto
 		const lines = boardBrowseLines([late, prop, second])
-		expect(lines[0]).toMatch(/^### Buffalo Bills vs\. Kansas City Chiefs · <t:\d+:f>$/)
+		expect(lines[0]).toMatch(
+			/^### Buffalo Bills vs\. Kansas City Chiefs · <t:\d+:f>$/,
+		)
 		expect(lines[1]).toContain('Josh Allen')
 		expect(lines[2]).toContain('Patrick Mahomes')
 		expect(lines[3]).toContain('Late Away vs. Late Home')

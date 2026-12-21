@@ -13,7 +13,11 @@ vi.mock('../../../utils/props/PropBrowseCache.js', async (importOriginal) => {
 		await importOriginal<
 			typeof import('../../../utils/props/PropBrowseCache.js')
 		>()
-	return { ...actual, loadGuildPropBrowse: mockLoadGuildPropBrowse }
+	return {
+		...actual,
+		loadGuildPropBrowse: (...args: unknown[]) =>
+			mockLoadGuildPropBrowse(...args),
+	}
 })
 
 // Mock only the Khronos HTTP edge; the wrapper's own setting mapping runs for real.
@@ -1350,8 +1354,14 @@ describe('/props', () => {
 			mockLoadGuildPropBrowse.mockImplementation(
 				async (_guildId: string, sport: string) =>
 					sport === 'nba'
-						? { title: 'All props', lines: ['### NBA game', 'nba row'] }
-						: { title: 'All props', lines: ['### NFL game', 'nfl row'] },
+						? {
+								title: 'All props',
+								lines: ['### NBA game', 'nba row'],
+							}
+						: {
+								title: 'All props',
+								lines: ['### NFL game', 'nfl row'],
+							},
 			)
 			const interaction = browseInteraction({ admin: true })
 
@@ -1364,7 +1374,9 @@ describe('/props', () => {
 			])
 			const text = replyText(interaction)
 			expect(text).toContain('## All props')
-			expect(text.indexOf('nba row')).toBeLessThan(text.indexOf('nfl row'))
+			expect(text.indexOf('nba row')).toBeLessThan(
+				text.indexOf('nfl row'),
+			)
 		})
 
 		it('reads only the sport the admin names', async () => {
@@ -1376,7 +1388,9 @@ describe('/props', () => {
 
 			await command.handleBrowse(interaction as never)
 
-			expect(mockLoadGuildPropBrowse.mock.calls).toEqual([[GUILD_ID, 'nfl']])
+			expect(mockLoadGuildPropBrowse.mock.calls).toEqual([
+				[GUILD_ID, 'nfl'],
+			])
 			expect(replyText(interaction)).toContain('nfl row')
 		})
 

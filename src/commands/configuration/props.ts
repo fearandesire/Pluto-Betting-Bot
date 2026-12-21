@@ -45,6 +45,10 @@ import PropSettingsWrapper, {
 	type PropStrategy,
 	TALLY_NOUN_PATTERN,
 } from '../../utils/api/Khronos/props/prop-settings-wrapper.js'
+import PropsRepostWrapper, {
+	PropsRepostError,
+	type PropsRepostResult,
+} from '../../utils/api/Khronos/props/props-repost-wrapper.js'
 import {
 	loadGuildPropBrowse,
 	type PropBrowseSport,
@@ -54,10 +58,6 @@ import {
 	propBrowseNotice,
 	replyWithPropBrowse,
 } from '../../utils/props/prop-browse-reply.js'
-import PropsRepostWrapper, {
-	PropsRepostError,
-	type PropsRepostResult,
-} from '../../utils/api/Khronos/props/props-repost-wrapper.js'
 
 /**
  * Prop delivery (`GuildWrapper.sendToChannel`) only accepts guild text
@@ -94,7 +94,9 @@ export async function loadStaffPropBrowse(
 ): Promise<PropBrowseState | null> {
 	const sports: PropBrowseSport[] = sport ? [sport] : ['nba', 'nfl']
 	const lists = (
-		await Promise.all(sports.map((one) => loadGuildPropBrowse(guildId, one)))
+		await Promise.all(
+			sports.map((one) => loadGuildPropBrowse(guildId, one)),
+		)
 	).filter((list): list is PropBrowseState => list !== null)
 	if (lists.length === 0) return null
 	return { title: 'All props', lines: lists.flatMap((list) => list.lines) }
@@ -658,15 +660,17 @@ export class UserCommand extends Subcommand {
 		// Server settings can open the command to other roles; the list stays
 		// with admins either way.
 		if (
-			!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
+			!interaction.memberPermissions?.has(
+				PermissionFlagsBits.Administrator,
+			)
 		) {
 			return interaction.editReply(
 				propBrowseNotice(PROPS_BROWSE_REFUSAL_COPY),
 			)
 		}
-		const sport = interaction.options.getString('sport') as
-			| PropBrowseSport
-			| null
+		const sport = interaction.options.getString(
+			'sport',
+		) as PropBrowseSport | null
 		await replyWithPropBrowse(interaction, {
 			scope: `pb-${guildId}-${sport ?? 'all'}`,
 			load: () => loadStaffPropBrowse(guildId, sport),

@@ -42,7 +42,9 @@ export class PropBrowseHandler extends InteractionHandler {
 	public override async run(interaction: ButtonInteraction, token: string) {
 		await interaction.deferReply({ flags: MessageFlags.Ephemeral })
 		if (
-			!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
+			!interaction.memberPermissions?.has(
+				PermissionFlagsBits.Administrator,
+			)
 		) {
 			await interaction.editReply({
 				...propBrowseNotice(PROP_BROWSE_STAFF_ONLY_COPY),

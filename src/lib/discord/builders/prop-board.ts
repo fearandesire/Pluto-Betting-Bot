@@ -113,7 +113,9 @@ export const GAME_PICK_RULE =
  * The player props rule, with the server's limit when it is known. Player
  * props have their own limit, so a game pick never uses one up.
  */
-export function playerPropsRule(propsPerGame: number | null | undefined): string {
+export function playerPropsRule(
+	propsPerGame: number | null | undefined,
+): string {
 	if (!propsPerGame || !Number.isInteger(propsPerGame) || propsPerGame < 1) {
 		return '**Player props** · separate from your game pick'
 	}
@@ -343,10 +345,7 @@ export function boardBrowseLines(props: readonly ProcessedPropDto[]): string[] {
 		const first = group[0]
 		const kickoff = kickoffStamp(first.commence_time)
 		lines.push(
-			[
-				`### ${first.away_team} vs. ${first.home_team}`,
-				kickoff ?? null,
-			]
+			[`### ${first.away_team} vs. ${first.home_team}`, kickoff ?? null]
 				.filter(Boolean)
 				.join(' · '),
 		)

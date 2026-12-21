@@ -127,7 +127,9 @@ describe('createGuildPropsPerGame', () => {
 		const api = {
 			getPropSettingsRaw: vi
 				.fn()
-				.mockImplementation(async () => settings({ props_per_game: 3 })),
+				.mockImplementation(async () =>
+					settings({ props_per_game: 3 }),
+				),
 		}
 		const lookup = createGuildPropsPerGame(api as never, () => now)
 

@@ -590,7 +590,9 @@ describe('PropPostingHandler message references and idempotency', () => {
 					props,
 				)
 			expect(
-				[...new Set(mocks.setex.mock.calls.map((call) => call[0]))].sort(),
+				[
+					...new Set(mocks.setex.mock.calls.map((call) => call[0])),
+				].sort(),
 			).toEqual([
 				'props:browse:guild:guild-1:nba',
 				'props:browse:guild:guild-1:nfl',
@@ -610,7 +612,9 @@ describe('PropPostingHandler message references and idempotency', () => {
 				props,
 			)
 			expect(mocks.propsPerGame).toHaveBeenCalledWith('guild-1')
-			expect(JSON.stringify(mocks.sendToChannel.mock.calls[0][1])).toContain(
+			expect(
+				JSON.stringify(mocks.sendToChannel.mock.calls[0][1]),
+			).toContain(
 				'**Player props** · up to 3 per game, separate from your game pick',
 			)
 		})

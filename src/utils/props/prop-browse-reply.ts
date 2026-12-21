@@ -1,7 +1,4 @@
-import type {
-	ButtonInteraction,
-	ChatInputCommandInteraction,
-} from 'discord.js'
+import type { ButtonInteraction, ChatInputCommandInteraction } from 'discord.js'
 import { text, v2EditFlags, v2Payload } from '../../lib/discord/v2/kit.js'
 import {
 	type PageSource,
