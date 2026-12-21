@@ -1,18 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Routes } from 'discord.js'
 
-vi.mock('../../lib/startup/env.js', () => ({
+vi.mock('../../../startup/env.js', () => ({
 	default: { PICKS_REPLY_TTL_SECONDS: 300 },
 }))
-vi.mock('../../../utils/logging/WinstonLogger.js', () => ({
+vi.mock('../../../../utils/logging/WinstonLogger.js', () => ({
 	logger: { error: vi.fn(), warn: vi.fn(), debug: vi.fn(), info: vi.fn() },
 }))
 
-import { text, v2Payload } from './kit.js'
+import { text, v2Payload } from '../kit.js'
 import {
 	clearVoteReplyTracking,
 	replyToVote,
-} from './pick-reply.js'
+} from '../pick-reply.js'
 
 type Click = {
 	user: { id: string }
@@ -111,7 +111,7 @@ describe('replyToVote', () => {
 	})
 
 	it('keeps the reply when the TTL is disabled', async () => {
-		const { default: env } = await import('../../lib/startup/env.js')
+		const { default: env } = await import('../../../startup/env.js')
 		const saved = env.PICKS_REPLY_TTL_SECONDS
 		env.PICKS_REPLY_TTL_SECONDS = 0
 		try {

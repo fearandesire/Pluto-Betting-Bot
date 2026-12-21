@@ -4,6 +4,7 @@ import {
 	pickRefusalPayload,
 	pickRefusalScope,
 	predictionLimitRefusal,
+	type PickLimitRefusalDetails,
 } from '../prop-refusal.js'
 import { assertV2Budget } from '../../v2/kit.js'
 
@@ -19,7 +20,7 @@ const used = {
 	side: 'Over',
 }
 
-const details = {
+const details: PickLimitRefusalDetails = {
 	code: 'DUPLICATE_PREDICTION',
 	scope: 'player',
 	limit: 1,

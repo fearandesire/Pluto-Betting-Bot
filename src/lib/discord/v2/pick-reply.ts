@@ -1,8 +1,7 @@
 import { type ButtonInteraction, Routes } from 'discord.js'
-import { logger } from '../../utils/logging/WinstonLogger.js'
-import env from '../../lib/startup/env.js'
-import type { V2MessagePayload } from './kit.js'
-import { v2EditFlags } from './kit.js'
+import { logger } from '../../../utils/logging/WinstonLogger.js'
+import env from '../../startup/env.js'
+import { type V2MessagePayload, v2EditFlags } from './kit.js'
 
 /**
  * One live private reply per member per post. Discord's interaction model

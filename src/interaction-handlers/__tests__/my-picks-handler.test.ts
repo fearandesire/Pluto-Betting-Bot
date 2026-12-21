@@ -74,7 +74,7 @@ function press(customId: string, userId = 'owner-1', guildId = 'guild-1') {
 		deferReply: vi.fn(async () => {
 			interaction.deferred = true
 		}),
-		editReply: vi.fn(async () => ({})),
+		editReply: vi.fn(async (..._args: unknown[]) => ({})),
 	}
 	return interaction
 }
