@@ -84,21 +84,37 @@ export function predictionLimitRefusal(details: unknown): string | null {
 	const { code, scope, limit, used } = details
 	const pick = used ? usedPickText(used) : null
 	const game = used ? gameLabelOf(used) : 'this game'
+	if (code === 'PROP_ALREADY_PICKED' && scope === 'game') {
+		return `You already picked ${pick ?? 'one side of this'} for ${game}. ${oneSideRule(used?.market_key)}`
+	}
 	if (code === 'PROP_ALREADY_PICKED') {
 		return pick
 			? `You already picked ${pick} for ${game}. Each player and stat takes 1 pick, so you can't take both Over and Under, or the same line twice.`
 			: `You already picked this player and stat for ${game}. Each player and stat takes 1 pick, so you can't take both Over and Under, or the same line twice.`
 	}
 	if (scope === 'event' || scope === 'game') {
-		const rule = `Each game allows ${limit} game pick${limit === 1 ? '' : 's'}, the winner or the total.`
 		return limit === 1
-			? `You've used your 1 game pick for ${game}${pick ? `: ${pick}` : ''}. ${rule}`
-			: `You've used all ${limit} game picks for ${game}${pick ? `; the latest is ${pick}` : ''}. ${rule}`
+			? `You've used your 1 game pick for ${game}${pick ? `: ${pick}` : ''}. Each game allows 1 game pick, the winner or the total.`
+			: `You've used all ${limit} game picks for ${game}${pick ? `; the latest is ${pick}` : ''}. This server allows ${limit} game picks per game.`
 	}
 	const rule = `This server allows ${limit} player prop${limit === 1 ? '' : 's'} per game.`
 	return limit === 1
 		? `You've used your 1 player prop for ${game}${pick ? `: ${pick}` : ''}. ${rule}`
 		: `You've used all ${limit} player props for ${game}${pick ? `; the latest is ${pick}` : ''}. ${rule}`
+}
+
+/** Why the other side of a game market already picked is refused. */
+function oneSideRule(marketKey: unknown): string {
+	switch (marketKey) {
+		case 'h2h':
+			return 'You can only pick one team to win, not both.'
+		case 'totals':
+			return 'You can only take Over or Under on the total, not both.'
+		case 'spreads':
+			return 'You can only take one side of the spread, not both.'
+		default:
+			return 'You can only take one side, not both.'
+	}
 }
 
 /** True when `details` names a pick-limit refusal (either code). */
@@ -156,7 +172,11 @@ export function pickRefusalPayload(args: {
 	} else {
 		lines.push('Open **My picks** to cancel a pick and free the slot.')
 	}
-	if (parlayAvailable && details.scope !== 'player') {
+	if (
+		parlayAvailable &&
+		details.scope !== 'player' &&
+		details.code !== 'PROP_ALREADY_PICKED'
+	) {
 		lines.push('Or combine several picks in one slip with `/parlay`.')
 	}
 	return v2Payload({
