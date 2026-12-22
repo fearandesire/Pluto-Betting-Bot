@@ -83,6 +83,90 @@ describe('predictionLimitRefusal', () => {
 		).toContain(': Over 224.5.')
 	})
 
+	it.each([
+		['the winner', { ...gameUsed }, 'Chicago Bulls'],
+		[
+			'the total',
+			{ ...gameUsed, market_key: 'totals', point: 224.5, side: 'Over' },
+			'Over 224.5',
+		],
+		[
+			'the spread',
+			{
+				...gameUsed,
+				market_key: 'spreads',
+				point: -3.5,
+				side: 'Miami Heat',
+			},
+			'Miami Heat -3.5',
+		],
+	])(
+		'states the game pick limit at 1, 2 and 3 when %s used it',
+		(_market, held, pick) => {
+			const at = (limit: number) =>
+				predictionLimitRefusal({
+					...details,
+					scope: 'game',
+					limit,
+					used: held,
+				})
+			expect(at(1)).toBe(
+				`You've used your 1 game pick for CHI vs MIA: ${pick}. Each game allows 1 game pick, the winner or the total.`,
+			)
+			expect(at(2)).toBe(
+				`You've used all 2 game picks for CHI vs MIA; the latest is ${pick}. This server allows 2 game picks per game.`,
+			)
+			expect(at(3)).toBe(
+				`You've used all 3 game picks for CHI vs MIA; the latest is ${pick}. This server allows 3 game picks per game.`,
+			)
+		},
+	)
+
+	it.each([
+		[
+			'winner',
+			gameUsed,
+			'You already picked Chicago Bulls for CHI vs MIA. You can only pick one team to win, not both.',
+		],
+		[
+			'total',
+			{ ...gameUsed, market_key: 'totals', point: 224.5, side: 'Over' },
+			'You already picked Over 224.5 for CHI vs MIA. You can only take Over or Under on the total, not both.',
+		],
+		[
+			'spread',
+			{
+				...gameUsed,
+				market_key: 'spreads',
+				point: -3.5,
+				side: 'Miami Heat',
+			},
+			'You already picked Miami Heat -3.5 for CHI vs MIA. You can only take one side of the spread, not both.',
+		],
+		[
+			'market it does not know',
+			{ ...gameUsed, market_key: 'h2h_q1' },
+			'You already picked Chicago Bulls for CHI vs MIA. You can only take one side, not both.',
+		],
+		[
+			'pick that could not be loaded',
+			undefined,
+			'You already picked one side of this for this game. You can only take one side, not both.',
+		],
+	])(
+		'refuses the other side of a game %s in game terms',
+		(_market, held, copy) => {
+			expect(
+				predictionLimitRefusal({
+					code: 'PROP_ALREADY_PICKED',
+					scope: 'game',
+					limit: 1,
+					used: held,
+				}),
+			).toBe(copy)
+		},
+	)
+
 	it('reads the legacy event scope as a game pick', () => {
 		expect(
 			predictionLimitRefusal({
@@ -190,6 +274,24 @@ describe('pickRefusalPayload', () => {
 		expect(json).toContain(
 			'Or combine several picks in one slip with `/parlay`.',
 		)
+	})
+
+	it('offers to switch sides, not a parlay, for the other side of a game market', () => {
+		const json = JSON.stringify(
+			pickRefusalPayload({
+				details: {
+					code: 'PROP_ALREADY_PICKED',
+					scope: 'game',
+					limit: 1,
+					used: gameUsed,
+				},
+				parlayAvailable: true,
+			}),
+		)
+		expect(json).toContain(
+			'Open **My picks** to cancel it and switch sides.',
+		)
+		expect(json).not.toContain('/parlay')
 	})
 
 	it('never points a player-limit refusal at parlays', () => {

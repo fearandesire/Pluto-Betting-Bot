@@ -80,8 +80,10 @@ export class ButtonHandler extends InteractionHandler {
 					messageId: interaction.message.id,
 				}))
 			) {
-				// TODO(#906): send through replyToVote(interaction, voteNoticePayload(PROP_CLOSED_COPY)) once pick-reply.ts lands.
-				await interaction.editReply({ content: PROP_CLOSED_COPY })
+				await replyToVote(
+					interaction,
+					voteNoticePayload(PROP_CLOSED_COPY),
+				)
 				return this.none()
 			}
 			// ? Extract outcome UUID from button ID (format: prop_{uuid})
