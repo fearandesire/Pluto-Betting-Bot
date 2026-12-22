@@ -35,11 +35,19 @@ vi.mock('../../utils/props/prop-board-lock-store.js', () => ({
 	isPropBoardClosed: mocks.isPropBoardClosed,
 }))
 
-import { PROP_CLOSED_COPY } from '../../lib/discord/builders/prop-refusal.js'
+import { MessageFlags, Routes } from 'discord.js'
+import {
+	PROP_CLOSED_COPY,
+	voteNoticePayload,
+} from '../../lib/discord/builders/prop-refusal.js'
+import { clearVoteReplyTracking } from '../../lib/discord/v2/pick-reply.js'
 import { ButtonHandler } from '../ButtonListener.js'
 
-function propClick() {
+function propClick(token = 'token-1') {
 	return {
+		applicationId: 'app-1',
+		token,
+		client: { rest: { delete: vi.fn(async () => undefined) } },
 		customId: 'prop_over-1',
 		guildId: 'guild-1',
 		channelId: 'channel-1',
@@ -51,7 +59,10 @@ function propClick() {
 }
 
 describe('prop button on a board whose game has started', () => {
-	beforeEach(() => vi.clearAllMocks())
+	beforeEach(() => {
+		vi.clearAllMocks()
+		clearVoteReplyTracking()
+	})
 
 	it('answers privately that the prop is closed and hands nothing to the pick flow', async () => {
 		mocks.isPropBoardClosed.mockResolvedValue(true)
@@ -62,15 +73,33 @@ describe('prop button on a board whose game has started', () => {
 		)
 
 		expect(click.deferReply).toHaveBeenCalledWith({ ephemeral: true })
-		expect(click.editReply).toHaveBeenCalledWith({
-			content: PROP_CLOSED_COPY,
+		expect(click.editReply).toHaveBeenCalledExactlyOnceWith({
+			...voteNoticePayload(PROP_CLOSED_COPY),
+			flags: MessageFlags.IsComponentsV2,
 		})
+		expect(JSON.stringify(click.editReply.mock.calls)).toContain(
+			PROP_CLOSED_COPY,
+		)
 		expect(mocks.isPropBoardClosed).toHaveBeenCalledWith({
 			guildId: 'guild-1',
 			channelId: 'channel-1',
 			messageId: 'message-1',
 		})
 		expect(result.isNone()).toBe(true)
+	})
+
+	it("replaces the member's previous reply on the post when they click again", async () => {
+		mocks.isPropBoardClosed.mockResolvedValue(true)
+		const handler = new ButtonHandler({} as never, {} as never)
+		const second = propClick('token-2')
+
+		await handler.parse(propClick('token-1') as never)
+		await handler.parse(second as never)
+
+		expect(second.client.rest.delete).toHaveBeenCalledExactlyOnceWith(
+			Routes.webhookMessage('app-1', 'token-1', '@original'),
+			{ auth: false },
+		)
 	})
 
 	it('hands an open board to the pick flow', async () => {
