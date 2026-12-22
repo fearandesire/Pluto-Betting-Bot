@@ -1,5 +1,22 @@
 # Changelog
 
+## [4.30.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.29.0...v4.30.0) (2026-12-21)
+
+
+### Features
+
+* **api:** answer which guild holds a channel for Khronos ([#904](https://github.com/fearandesire/Pluto-Betting-Bot/issues/904)) ([963db46](https://github.com/fearandesire/Pluto-Betting-Bot/commit/963db462c86525c451ac26f8238c5cd1c6d6286e))
+* **predictions:** show and change picks from refusals, one vote reply ([#906](https://github.com/fearandesire/Pluto-Betting-Bot/issues/906)) ([2231890](https://github.com/fearandesire/Pluto-Betting-Bot/commit/22318904852c63a6fae6ddb8746a56d859cecd72))
+* **props:** add /clearposts and daily cleanup of settled posts ([#907](https://github.com/fearandesire/Pluto-Betting-Bot/issues/907)) ([676d3bd](https://github.com/fearandesire/Pluto-Betting-Bot/commit/676d3bd1779d41efe75da472f3bc6ea5356bde96))
+* **props:** explain game pick vs player props, add /props browse ([#905](https://github.com/fearandesire/Pluto-Betting-Bot/issues/905)) ([c8ed357](https://github.com/fearandesire/Pluto-Betting-Bot/commit/c8ed357e95c48f73775c33c237e8ac58807f14b0))
+* **props:** redraw a posted board row when its line moves or closes ([#908](https://github.com/fearandesire/Pluto-Betting-Bot/issues/908)) ([a45f689](https://github.com/fearandesire/Pluto-Betting-Bot/commit/a45f689ca9a3c586c5e2290abd274b3c8b424f88))
+
+
+### Bug Fixes
+
+* keep internal lookup to members and page the parlay leg picker ([#903](https://github.com/fearandesire/Pluto-Betting-Bot/issues/903)) ([fb88261](https://github.com/fearandesire/Pluto-Betting-Bot/commit/fb88261c1bea18240b1f07457c3c3cc93714fd02))
+* **khronos:** bump @pluto-khronos/* to 3.33.1 ([4dca8c0](https://github.com/fearandesire/Pluto-Betting-Bot/commit/4dca8c0901ff0bc41108b8e210b85af6f746e9a1))
+
 ## [4.29.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.28.1...v4.29.0) (2026-12-18)
 
 
