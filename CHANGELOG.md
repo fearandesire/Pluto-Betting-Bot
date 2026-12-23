@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.30.1](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.30.0...v4.30.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **khronos:** bump @pluto-khronos/* to 3.34.0 ([c2f4df8](https://github.com/fearandesire/Pluto-Betting-Bot/commit/c2f4df83d007a293378bd77fa4a1b3536e1ea3ad))
+* **props:** clear up game pick refusals and the closed-board notice ([#909](https://github.com/fearandesire/Pluto-Betting-Bot/issues/909)) ([a721a83](https://github.com/fearandesire/Pluto-Betting-Bot/commit/a721a8319e4aa36f2bf3eecd722813253fbb2870))
+
 ## [4.30.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.29.0...v4.30.0) (2026-12-21)
 
 
