@@ -936,6 +936,112 @@ describe('NotificationService.processPropSettled', () => {
 		)
 	})
 
+	const removedDuringEdit = () =>
+		vi
+			.fn()
+			.mockRejectedValue(
+				Object.assign(new Error('Unknown Message'), { code: 10008 }),
+			)
+
+	it('announces a correction when the post is removed during the edit', async () => {
+		const message = createMessage()
+		message.edit = removedDuringEdit()
+		const send = vi.fn().mockResolvedValue({ id: 'correction-1' })
+		mocks.fetchChannel.mockResolvedValue({
+			guildId: 'guild-1',
+			isTextBased: () => true,
+			send,
+			messages: { fetch: vi.fn().mockResolvedValue(message) },
+		})
+
+		await new NotificationService().processPropSettled({
+			...payload,
+			correction: true,
+			supersedes_result: 'lost',
+			revision: 1,
+		})
+
+		expect(send).toHaveBeenCalledOnce()
+		expect(JSON.stringify(send.mock.calls[0][0])).toContain(
+			'📝 Corrected prop result',
+		)
+	})
+
+	it('announces a correction when a board is removed during the edit', async () => {
+		const message = {
+			id: 'message-1',
+			embeds: [],
+			components: propBoardPayload({
+				props: [
+					{
+						commence_time: '2026-10-04T20:25:00Z',
+						market_key: payload.market_key,
+						description: payload.description,
+						point: payload.point,
+						over: {
+							outcome_uuid: payload.outcome_uuid,
+							outcome_name: 'Over',
+							price: -115,
+						},
+						under: {
+							outcome_uuid: 'under-1',
+							outcome_name: 'Under',
+							price: 105,
+						},
+					},
+				] as never,
+				sport: 'nba',
+				teams: {
+					homeAbbrev: ['GSW'],
+					awayAbbrev: ['LAL'],
+					homeColor: 0x1d428a,
+				},
+			}).components,
+			flags: { has: () => true },
+			edit: removedDuringEdit(),
+		}
+		const send = vi.fn().mockResolvedValue({ id: 'correction-1' })
+		mocks.fetchChannel.mockResolvedValue({
+			guildId: 'guild-1',
+			isTextBased: () => true,
+			send,
+			messages: { fetch: vi.fn().mockResolvedValue(message) },
+		})
+
+		await new NotificationService().deliverPropSettlementMessage(
+			{
+				...payload,
+				correction: true,
+				supersedes_result: 'lost',
+				revision: 1,
+			},
+			payload.messages[0],
+		)
+
+		expect(message.edit).toHaveBeenCalledOnce()
+		expect(send).toHaveBeenCalledOnce()
+	})
+
+	it('still fails a first grade whose post is removed during the edit', async () => {
+		const message = createMessage()
+		message.edit = removedDuringEdit()
+		const send = vi.fn()
+		mocks.fetchChannel.mockResolvedValue({
+			guildId: 'guild-1',
+			isTextBased: () => true,
+			send,
+			messages: { fetch: vi.fn().mockResolvedValue(message) },
+		})
+
+		await expect(
+			new NotificationService().deliverPropSettlementMessage(
+				payload,
+				payload.messages[0],
+			),
+		).rejects.toThrow('Unknown Message')
+		expect(send).not.toHaveBeenCalled()
+	})
+
 	it('does not announce an older correction after a newer one and cleanup', async () => {
 		const store = new Map<string, string>()
 		mocks.redisSet.mockImplementation(

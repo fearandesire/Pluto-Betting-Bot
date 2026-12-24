@@ -532,10 +532,14 @@ export default class NotificationService {
 				)
 			}
 			await assertLease()
-			await message.edit({
-				components: settled.components as never,
-				flags: v2EditFlags(),
-			})
+			await editUnlessRemoved(
+				() =>
+					message.edit({
+						components: settled.components as never,
+						flags: v2EditFlags(),
+					}),
+				data,
+			)
 			await this.recordAppliedRevision(reference, rowId, revision)
 			await queueGradedBoard(reference, {
 				flags: message.flags,
@@ -562,10 +566,14 @@ export default class NotificationService {
 		// retired. A legacy single-pair post therefore keeps its disabled row.
 		const settled = disableSettledPropRow(components, data.outcome_uuid)
 		await assertLease()
-		await message.edit({
-			embeds: updatedEmbeds,
-			components: settled.components as never,
-		})
+		await editUnlessRemoved(
+			() =>
+				message.edit({
+					embeds: updatedEmbeds,
+					components: settled.components as never,
+				}),
+			data,
+		)
 		await this.recordAppliedRevision(reference, rowId, revision)
 		await queueGradedBoard(reference, {
 			flags: message.flags,
@@ -1131,6 +1139,22 @@ export default class NotificationService {
 			})
 			if (options?.throwOnFailure) throw err
 		}
+	}
+}
+
+/**
+ * Cleanup or a moderator can delete a post between the read and the edit. A
+ * correction still owes its notice, so only its edit is dropped.
+ */
+async function editUnlessRemoved(
+	edit: () => Promise<unknown>,
+	data: PropSettledNotification,
+): Promise<void> {
+	try {
+		await edit()
+	} catch (error) {
+		const gone = (error as { code?: unknown })?.code === 10008
+		if (data.correction !== true || !gone) throw error
 	}
 }
 

@@ -43,7 +43,7 @@ function snowflakeAt(ms: number, sequence = 1): string {
 
 const prop = {
 	event_id: 'evt-1',
-	commence_time: '2026-10-04T20:25:00Z',
+	commence_time: '2099-10-04T20:25:00Z',
 	home_team: 'Kansas City Chiefs',
 	away_team: 'Buffalo Bills',
 	sport_title: 'NBA',
@@ -562,5 +562,158 @@ describe('PropCleanupService', () => {
 			channelId: CHANNEL_ID,
 			problem: 'unavailable',
 		})
+	})
+})
+
+const DAY = 24 * 60 * 60 * 1000
+
+function boardStarting(startMs: number) {
+	return propBoardPayload({
+		props: [
+			{ ...prop, commence_time: new Date(startMs).toISOString() },
+		] as never,
+		sport: 'nba',
+		teams,
+	}).components
+}
+
+function ungradedLegacyPost(postedMs: number) {
+	const id = snowflakeAt(postedMs)
+	return {
+		...botMessage(id, legacyPost(false).components),
+		flags: CLASSIC_FLAGS,
+		embeds: legacyPost(false).embeds,
+	}
+}
+
+describe('PropCleanupService posts whose game is long past', () => {
+	const unchanged = vi.fn(async () => null)
+
+	async function clean(
+		messages: unknown[],
+		deps: ConstructorParameters<typeof PropCleanupService>[0] = {},
+	) {
+		const made = makeChannel(messages)
+		const result = await new PropCleanupService({
+			client: () => made.client as never,
+			now: () => NOW,
+			currentStart: unchanged,
+			...deps,
+		}).cleanChannel(GUILD_ID, CHANNEL_ID)
+		return { ...made, result }
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks()
+	})
+
+	it('removes an ungraded board once its game started more than 3 days ago', async () => {
+		const { deletedIds, result } = await clean([
+			botMessage('four-days', boardStarting(NOW - 4 * DAY)),
+			botMessage('two-days', boardStarting(NOW - 2 * DAY)),
+		])
+
+		expect(deletedIds).toEqual(['four-days'])
+		expect(result).toMatchObject({
+			counts: { settled: 0, expired: 1, removed: 1, keptLive: 1 },
+			failedToRemove: 0,
+		})
+	})
+
+	it('keeps an upcoming game without asking Khronos about it', async () => {
+		const currentStart = vi.fn(async () => null)
+		const { deletedIds } = await clean(
+			[botMessage('upcoming', boardStarting(NOW + DAY))],
+			{ currentStart },
+		)
+
+		expect(deletedIds).toEqual([])
+		expect(currentStart).not.toHaveBeenCalled()
+	})
+
+	it('honours a different number of days', async () => {
+		const { deletedIds } = await clean(
+			[botMessage('four-days', boardStarting(NOW - 4 * DAY))],
+			{ staleAfterDays: 5 },
+		)
+
+		expect(deletedIds).toEqual([])
+	})
+
+	it('keeps a game that was postponed after it was posted', async () => {
+		const currentStart = vi.fn(async () => NOW + DAY)
+		const { deletedIds, result } = await clean(
+			[botMessage('moved', boardStarting(NOW - 5 * DAY))],
+			{ currentStart },
+		)
+
+		expect(currentStart).toHaveBeenCalledWith('over-1')
+		expect(deletedIds).toEqual([])
+		expect(result).toMatchObject({ counts: { keptLive: 1 } })
+	})
+
+	it('keeps the post when the current start cannot be read', async () => {
+		const { deletedIds } = await clean(
+			[botMessage('unsure', boardStarting(NOW - 5 * DAY))],
+			{
+				currentStart: async () => {
+					throw new Error('Khronos unavailable')
+				},
+			},
+		)
+
+		expect(deletedIds).toEqual([])
+	})
+
+	it('treats a post with no game time as starting a week after it was posted', async () => {
+		const old = ungradedLegacyPost(NOW - 11 * DAY)
+		const recent = ungradedLegacyPost(NOW - 9 * DAY)
+
+		const { deletedIds } = await clean([recent, old])
+
+		expect(deletedIds).toEqual([old.id])
+	})
+
+	it('asks about the outcome behind an older button id', async () => {
+		const post = ungradedLegacyPost(NOW - 30 * DAY)
+		const button = (side: string) => ({
+			type: 2,
+			style: 1,
+			custom_id: `prop_${side}_0f8fad5bd9cb469fa165708867728950`,
+		})
+		const currentStart = vi.fn(async () => null)
+
+		const { deletedIds } = await clean(
+			[
+				{
+					...post,
+					components: [
+						{
+							type: 1,
+							components: [button('over'), button('under')],
+						},
+					],
+				},
+			],
+			{ currentStart },
+		)
+
+		expect(currentStart).toHaveBeenCalledWith(
+			'0f8fad5bd9cb469fa165708867728950',
+		)
+		expect(deletedIds).toEqual([post.id])
+	})
+
+	it('leaves a freshly graded row up for the daily run wait', async () => {
+		const board = {
+			...botMessage('late-grade', boardStarting(NOW - 4 * DAY)),
+			editedTimestamp: NOW - 5 * 60 * 1000,
+		}
+
+		const { deletedIds } = await clean([board], {
+			minSettledAgeMs: 60 * 60 * 1000,
+		})
+
+		expect(deletedIds).toEqual([])
 	})
 })

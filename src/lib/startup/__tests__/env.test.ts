@@ -133,6 +133,18 @@ describe('Pluto system startup env gate', () => {
 		).toBe(90)
 	})
 
+	it('keeps a post with no result for 3 days after its game unless told otherwise', () => {
+		expect(parseStartupEnv(requiredEnv).PROP_CLEANUP_STALE_AFTER_DAYS).toBe(
+			3,
+		)
+		expect(
+			parseStartupEnv({
+				...requiredEnv,
+				PROP_CLEANUP_STALE_AFTER_DAYS: '5',
+			}).PROP_CLEANUP_STALE_AFTER_DAYS,
+		).toBe(5)
+	})
+
 	it('keeps /profile off unless PROFILE_ENABLED is true', () => {
 		expect(parseStartupEnv(requiredEnv).PROFILE_ENABLED).toBe(false)
 		expect(

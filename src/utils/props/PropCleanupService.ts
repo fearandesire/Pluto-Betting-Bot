@@ -9,18 +9,30 @@ import {
 	type PermissionsBitField,
 	type TextChannel,
 } from 'discord.js'
-import { predictionPostState } from '../../lib/discord/v2/prop-cleanup.js'
+import {
+	type CleanupMessage,
+	predictionPostOutcomeUuid,
+	predictionPostStartMs,
+	predictionPostState,
+} from '../../lib/discord/v2/prop-cleanup.js'
 import GuildWrapper, {
 	isMissingGuild,
 } from '../api/Khronos/guild/guild-wrapper.js'
 import { logger } from '../logging/WinstonLogger.js'
-import { PROP_CLEANUP_MAX_SCAN_MESSAGES } from './prop-cleanup-limits.js'
+import { readKhronosStart } from './PropBoardLocker.js'
+import {
+	PROP_CLEANUP_MAX_SCAN_MESSAGES,
+	PROP_CLEANUP_STALE_AFTER_DAYS,
+} from './prop-cleanup-limits.js'
 
 export { PROP_CLEANUP_MAX_SCAN_MESSAGES } from './prop-cleanup-limits.js'
 
 const SCAN_PAGE_SIZE = 100
 const BULK_DELETE_LIMIT = 100
 const BULK_DELETE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+/** A board is pickable for at most this long, so its game starts within it. */
+const MAX_POST_TO_START_MS = 7 * DAY_MS
 
 const REQUIRED_BOT_PERMISSIONS: ReadonlyArray<readonly [string, bigint]> = [
 	['View Channel', PermissionFlagsBits.ViewChannel],
@@ -32,7 +44,9 @@ export interface CleanupCounts {
 	scanned: number
 	/** Pluto prediction posts whose every pick has a result. */
 	settled: number
-	/** Settled posts Pluto deleted. */
+	/** Posts without a full result whose game is long past. */
+	expired?: number
+	/** Settled and expired posts Pluto deleted. */
 	removed: number
 	/** Pluto prediction posts left in place because a pick is still open. */
 	keptLive: number
@@ -80,8 +94,12 @@ export interface PropCleanupDeps {
 	now?: () => number
 	maxScanMessages?: number
 	pageSize?: number
-	/** Leaves a settled post up until its last edit is at least this old. */
+	/** Leaves a post up until its last edit is at least this old. */
 	minSettledAgeMs?: number
+	/** Removes a post this long after its game started, graded or not. */
+	staleAfterDays?: number
+	/** The game's current start, or null when Khronos no longer has it. */
+	currentStart?: (outcomeUuid: string) => Promise<number | null>
 }
 
 /** Permissions Pluto needs in the channel to find and delete its own posts. */
@@ -183,10 +201,10 @@ function messageAge(id: string): number | null {
 }
 
 /**
- * Finds and deletes Pluto's own settled Accuracy Challenge posts in a channel.
- * Reads the posts themselves, so it works for posts made before any cleanup
- * tracking existed and never touches another author's message or a post with a
- * pick still waiting on a result.
+ * Finds and deletes Pluto's own finished Accuracy Challenge posts in a channel:
+ * every pick has a result, or the game started days ago. Reads the posts
+ * themselves, so it works for posts made before any cleanup tracking existed
+ * and never touches another author's message.
  */
 export class PropCleanupService {
 	private readonly client: () => Client | undefined
@@ -195,6 +213,10 @@ export class PropCleanupService {
 	private readonly maxScanMessages: number
 	private readonly pageSize: number
 	private readonly minSettledAgeMs: number
+	private readonly staleAfterMs: number
+	private readonly currentStart: (
+		outcomeUuid: string,
+	) => Promise<number | null>
 
 	constructor(deps: PropCleanupDeps = {}) {
 		this.client = deps.client ?? (() => container.client)
@@ -205,6 +227,9 @@ export class PropCleanupService {
 			deps.maxScanMessages ?? PROP_CLEANUP_MAX_SCAN_MESSAGES
 		this.pageSize = deps.pageSize ?? SCAN_PAGE_SIZE
 		this.minSettledAgeMs = deps.minSettledAgeMs ?? 0
+		this.staleAfterMs =
+			(deps.staleAfterDays ?? PROP_CLEANUP_STALE_AFTER_DAYS) * DAY_MS
+		this.currentStart = deps.currentStart ?? readKhronosStart
 	}
 
 	async cleanConfiguredChannel(guildId: string): Promise<CleanupResult> {
@@ -311,6 +336,7 @@ export class PropCleanupService {
 			return scan.result
 		}
 
+		const settled = scan.ids.length - scan.expired
 		const deletion = await this.deleteMessages(
 			channel,
 			scan.ids,
@@ -324,7 +350,8 @@ export class PropCleanupService {
 				event: 'props.cleanup.delete_incomplete',
 				guild_id: guildId,
 				channel_id: channelId,
-				settled: scan.ids.length,
+				settled,
+				expired: scan.expired,
 				removed: deletion.removed,
 				failed: failedToRemove,
 				reason: failure,
@@ -335,7 +362,8 @@ export class PropCleanupService {
 			channelId: channel.id,
 			counts: {
 				scanned: scan.scanned,
-				settled: scan.ids.length,
+				settled,
+				...(scan.expired > 0 ? { expired: scan.expired } : {}),
 				removed: deletion.removed,
 				keptLive: scan.keptLive,
 				untouched: scan.untouched,
@@ -353,6 +381,7 @@ export class PropCleanupService {
 		| {
 				kind: 'scanned'
 				ids: string[]
+				expired: number
 				scanned: number
 				keptLive: number
 				untouched: number
@@ -366,6 +395,7 @@ export class PropCleanupService {
 		  }
 	> {
 		const ids: string[] = []
+		let expired = 0
 		let scanned = 0
 		let keptLive = 0
 		let untouched = 0
@@ -409,10 +439,18 @@ export class PropCleanupService {
 					continue
 				}
 				if (state === 'live') {
-					keptLive++
+					if (
+						!this.editedTooRecently(message) &&
+						(await this.gameLongPast(message))
+					) {
+						expired++
+						ids.push(message.id)
+					} else {
+						keptLive++
+					}
 					continue
 				}
-				if (this.gradedTooRecently(message)) {
+				if (this.editedTooRecently(message)) {
 					untouched++
 					continue
 				}
@@ -426,10 +464,52 @@ export class PropCleanupService {
 				break
 			}
 		}
-		return { kind: 'scanned', ids, scanned, keptLive, untouched, truncated }
+		return {
+			kind: 'scanned',
+			ids,
+			expired,
+			scanned,
+			keptLive,
+			untouched,
+			truncated,
+		}
 	}
 
-	private gradedTooRecently(message: {
+	/**
+	 * True when the game started long enough ago that no result is coming. The
+	 * post shows the time it was made with, so Khronos is asked too: a game
+	 * moved to a later date keeps its post, and so does one it cannot answer for.
+	 */
+	private async gameLongPast(
+		message: CleanupMessage & { id: string },
+	): Promise<boolean> {
+		const cutoff = this.now() - this.staleAfterMs
+		const postedAt = messageAge(message.id)
+		const shown =
+			predictionPostStartMs(message) ??
+			(postedAt === null ? null : postedAt + MAX_POST_TO_START_MS)
+		const outcomeUuid = predictionPostOutcomeUuid(message)
+		if (shown === null || shown >= cutoff || !outcomeUuid) return false
+		try {
+			const current = await this.currentStart(outcomeUuid)
+			if (current !== null && current >= cutoff) return false
+			logger.info({
+				event: 'props.cleanup.expired_post',
+				message_id: message.id,
+				shown_start: new Date(shown).toISOString(),
+			})
+			return true
+		} catch (error) {
+			logger.warn({
+				event: 'props.cleanup.start_unreadable',
+				message_id: message.id,
+				error: errorMessage(error),
+			})
+			return false
+		}
+	}
+
+	private editedTooRecently(message: {
 		editedTimestamp?: number | null
 		createdTimestamp?: number
 	}): boolean {

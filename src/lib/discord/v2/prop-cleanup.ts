@@ -125,6 +125,56 @@ function collectPickUnits(
 	}
 }
 
+const TIMESTAMP_PATTERN = /<t:(\d+)(?::[tTdDfFR])?>/g
+
+/**
+ * The latest game time a post shows, in epoch ms. Null for the older embed
+ * posts, whose game time has no date.
+ */
+export function predictionPostStartMs(message: CleanupMessage): number | null {
+	let latest: number | null = null
+	const visit = (node: ComponentJson) => {
+		if (node.type === TEXT_DISPLAY && typeof node.content === 'string') {
+			for (const match of node.content.matchAll(TIMESTAMP_PATTERN)) {
+				latest = Math.max(latest ?? 0, Number(match[1]) * 1000)
+			}
+		}
+		for (const child of node.components ?? []) visit(child)
+	}
+	for (const node of toComponentJsonList(message.components ?? []))
+		visit(node)
+	return latest
+}
+
+/**
+ * The outcome behind a post's first pick button, or null without one. Older
+ * buttons put the side before the id, as in `prop_over_<uuid>`.
+ */
+export function predictionPostOutcomeUuid(
+	message: CleanupMessage,
+): string | null {
+	const find = (node: ComponentJson): string | null => {
+		if (hasPropButton(node)) {
+			const id = String(node.custom_id)
+			return id.slice(id.lastIndexOf('_') + 1) || null
+		}
+		const accessory = accessoryOf(node)
+		for (const child of [
+			...(node.components ?? []),
+			...(accessory ? [accessory] : []),
+		]) {
+			const found = find(child)
+			if (found) return found
+		}
+		return null
+	}
+	for (const node of toComponentJsonList(message.components ?? [])) {
+		const found = find(node)
+		if (found) return found
+	}
+	return null
+}
+
 /**
  * Whether a message is a Pluto prediction post and, if so, whether every pick
  * on it shows a graded result. Posts whose picks are partly open are `live`;

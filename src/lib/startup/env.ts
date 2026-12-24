@@ -77,6 +77,7 @@ const envSchema = z
 			.int()
 			.positive()
 			.default(60),
+		PROP_CLEANUP_STALE_AFTER_DAYS: z.number().int().positive().default(3),
 		PLUTO_SYSTEM_MODE: z.boolean().default(false),
 		PLUTO_SYSTEM_ALLOW: z.boolean().default(false),
 		// Optional. Unset disables betting ops alerts. The value is never logged.
@@ -221,6 +222,10 @@ export function parseStartupEnv(
 			source.PROP_CLEANUP_AFTER_GRADED_MINUTES || '60',
 			10,
 		),
+		PROP_CLEANUP_STALE_AFTER_DAYS: Number.parseInt(
+			source.PROP_CLEANUP_STALE_AFTER_DAYS || '3',
+			10,
+		),
 		BETTING_OPS_WEBHOOK_URL: source.BETTING_OPS_WEBHOOK_URL,
 		PLUTO_SYSTEM_MODE: envFlag(source.PLUTO_SYSTEM_MODE),
 		PLUTO_SYSTEM_ALLOW: envFlag(source.PLUTO_SYSTEM_ALLOW),
@@ -283,6 +288,7 @@ if (shouldLogDebug) {
 		PICKS_REPLY_TTL_SECONDS: env.PICKS_REPLY_TTL_SECONDS,
 		PROP_CLEANUP_AFTER_GRADED_MINUTES:
 			env.PROP_CLEANUP_AFTER_GRADED_MINUTES,
+		PROP_CLEANUP_STALE_AFTER_DAYS: env.PROP_CLEANUP_STALE_AFTER_DAYS,
 		// Redacted sensitive fields
 		TOKEN: '[REDACTED]',
 		KH_API_TOKEN: '[REDACTED]',

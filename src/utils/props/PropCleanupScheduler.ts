@@ -207,13 +207,15 @@ export class PropCleanupScheduler {
 			})
 			return
 		}
-		if (result.counts.settled > 0 || result.counts.keptLive > 0) {
+		const expired = result.counts.expired ?? 0
+		if (result.counts.settled + expired + result.counts.keptLive > 0) {
 			logger.info({
 				event: 'props.cleanup.scheduled_completed',
 				guild_id: guildId,
 				channel_id: result.channelId,
 				scanned: result.counts.scanned,
 				settled: result.counts.settled,
+				expired,
 				removed: result.counts.removed,
 				kept_live: result.counts.keptLive,
 				untouched: result.counts.untouched,
@@ -240,10 +242,10 @@ function isPassingFailure(result: CleanupResult): boolean {
 let scheduler: PropCleanupScheduler | null = null
 
 export function getPropCleanupScheduler(
-	minSettledAgeMs = 0,
+	options: { minSettledAgeMs?: number; staleAfterDays?: number } = {},
 ): PropCleanupScheduler {
 	scheduler ??= new PropCleanupScheduler({
-		service: new PropCleanupService({ minSettledAgeMs }),
+		service: new PropCleanupService(options),
 	})
 	return scheduler
 }
