@@ -14,6 +14,7 @@ import {
 	cleanupScheduleInvalidPayload,
 	cleanupSchedulePayload,
 } from '../../lib/discord/builders/props-cleanup.js'
+import env from '../../lib/startup/env.js'
 import { PropCleanupService } from '../../utils/props/PropCleanupService.js'
 import {
 	parseCleanupScheduleInput,
@@ -77,13 +78,13 @@ export class UserCommand extends Subcommand {
 						subcommand
 							.setName('schedule')
 							.setDescription(
-								'Show or set the daily automatic cleanup time',
+								'Show or set automatic cleanup of settled posts',
 							)
 							.addStringOption((option) =>
 								option
 									.setName('time')
 									.setDescription(
-										'Daily UTC time such as 07:30, default, or off',
+										'Daily check time in UTC such as 07:30, default, or off',
 									)
 									.setMaxLength(8),
 							),
@@ -149,7 +150,11 @@ export class UserCommand extends Subcommand {
 		if (raw === null) {
 			try {
 				const schedule = await this.cleanupStore.getSchedule(guildId)
-				return interaction.editReply(cleanupSchedulePayload(schedule))
+				return interaction.editReply(
+					cleanupSchedulePayload(schedule, {
+						gradedMinutes: env.PROP_CLEANUP_AFTER_GRADED_MINUTES,
+					}),
+				)
 			} catch (error) {
 				this.container.logger.error(error)
 				return interaction.editReply(
@@ -176,6 +181,7 @@ export class UserCommand extends Subcommand {
 		return interaction.editReply(
 			cleanupSchedulePayload(scheduleFromStored(parsed.value), {
 				saved: true,
+				gradedMinutes: env.PROP_CLEANUP_AFTER_GRADED_MINUTES,
 			}),
 		)
 	}

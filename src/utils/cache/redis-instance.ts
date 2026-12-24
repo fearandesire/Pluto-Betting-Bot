@@ -45,6 +45,7 @@ export interface RedisCacheClient extends AtomicCacheOperations {
 	ttl(key: string): Promise<number>
 	hset(key: string, field: string, value: string): Promise<number>
 	hgetall(key: string): Promise<Record<string, string>>
+	hdel(key: string, ...fields: string[]): Promise<number>
 	sadd(key: string, ...members: string[]): Promise<number>
 	srem(key: string, ...members: string[]): Promise<number>
 	smembers(key: string): Promise<string[]>
@@ -275,6 +276,18 @@ export class InMemoryRedis implements RedisCacheClient {
 	async hgetall(key: string) {
 		this.purgeExpired(key)
 		return Object.fromEntries(this.hashes.get(key) ?? [])
+	}
+
+	async hdel(key: string, ...fields: string[]) {
+		this.purgeExpired(key)
+		const hash = this.hashes.get(key)
+		if (!hash) return 0
+		let removed = 0
+		for (const field of fields) {
+			if (hash.delete(field)) removed++
+		}
+		if (hash.size === 0) this.removeKey(key)
+		return removed
 	}
 
 	async sadd(key: string, ...members: string[]) {

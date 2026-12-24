@@ -121,6 +121,18 @@ describe('Pluto system startup env gate', () => {
 		).toBe(300)
 	})
 
+	it('keeps graded posts up for an hour unless told otherwise', () => {
+		expect(
+			parseStartupEnv(requiredEnv).PROP_CLEANUP_AFTER_GRADED_MINUTES,
+		).toBe(60)
+		expect(
+			parseStartupEnv({
+				...requiredEnv,
+				PROP_CLEANUP_AFTER_GRADED_MINUTES: '90',
+			}).PROP_CLEANUP_AFTER_GRADED_MINUTES,
+		).toBe(90)
+	})
+
 	it('keeps /profile off unless PROFILE_ENABLED is true', () => {
 		expect(parseStartupEnv(requiredEnv).PROFILE_ENABLED).toBe(false)
 		expect(

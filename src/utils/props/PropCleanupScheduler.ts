@@ -33,9 +33,10 @@ function errorMessage(error: unknown): string {
 }
 
 /**
- * Runs each server's automatic settled-post cleanup at its own UTC time,
- * defaulting to 30 minutes before the shared daily props post. A per-server
- * and per-day Redis key keeps two replicas and restarts from running twice.
+ * Runs each server's daily settled-post cleanup at its own UTC time,
+ * defaulting to 30 minutes before the shared daily props post. It catches what
+ * `PropGradedBoardRemover` missed. A per-server and per-day Redis key keeps
+ * two replicas and restarts from running twice.
  */
 export class PropCleanupScheduler {
 	private readonly client: () => Client | undefined
@@ -238,7 +239,11 @@ function isPassingFailure(result: CleanupResult): boolean {
 
 let scheduler: PropCleanupScheduler | null = null
 
-export function getPropCleanupScheduler(): PropCleanupScheduler {
-	scheduler ??= new PropCleanupScheduler()
+export function getPropCleanupScheduler(
+	minSettledAgeMs = 0,
+): PropCleanupScheduler {
+	scheduler ??= new PropCleanupScheduler({
+		service: new PropCleanupService({ minSettledAgeMs }),
+	})
 	return scheduler
 }

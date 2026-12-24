@@ -35,10 +35,16 @@ export function cleanupNoChannelPayload() {
 	})
 }
 
+function afterGraded(minutes: number): string {
+	if (minutes === 60) return 'about an hour after'
+	return `about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} after`
+}
+
 export function cleanupSchedulePayload(
 	schedule: CleanupSchedule,
-	opts: { saved?: boolean } = {},
+	opts: { saved?: boolean; gradedMinutes?: number } = {},
 ) {
+	const graded = afterGraded(opts.gradedMinutes ?? 60)
 	const blocks = [
 		text(
 			opts.saved
@@ -47,19 +53,19 @@ export function cleanupSchedulePayload(
 		),
 		text(
 			schedule.enabled
-				? `**Automatic cleanup:** every day at ${schedule.time} UTC`
+				? `**Automatic cleanup:** every day at ${schedule.time} UTC, and ${graded} a post's last pick is graded`
 				: '**Automatic cleanup:** off',
 		),
 		text(
 			schedule.enabled
-				? 'At that time Pluto removes settled Accuracy Challenge posts, so the channel is clear before the next daily posts go out. Only posts Pluto made where every pick has a result are removed; open posts and other messages are left alone.'
+				? 'The daily check removes any settled Accuracy Challenge post that was missed. Only posts Pluto made where every pick has a result are removed; open posts and other messages are left alone.'
 				: 'Pluto will not remove settled posts on its own. Posts stay until someone runs /clearposts now.',
 		),
 		divider(),
 		footer(
 			opts.saved
 				? 'Change it any time with /clearposts schedule.'
-				: 'Change the time with /clearposts schedule time:HH:MM UTC, or turn it off with time:off.',
+				: 'Change the daily time with /clearposts schedule time:HH:MM UTC, or turn all automatic cleanup off with time:off.',
 		),
 	]
 	return v2Payload({
