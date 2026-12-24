@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.31.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.30.2...v4.31.0) (2026-12-24)
+
+
+### Features
+
+* **props:** remove graded posts after an hour and link posts to the top ([#917](https://github.com/fearandesire/Pluto-Betting-Bot/issues/917)) ([786398c](https://github.com/fearandesire/Pluto-Betting-Bot/commit/786398c51093056fa93b107f439a35e79dc87d78))
+
 ## [4.30.2](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.30.1...v4.30.2) (2026-12-24)
 
 
