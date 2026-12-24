@@ -21,6 +21,8 @@ export interface GuildPropSettings {
 	tally_noun: string
 	/** Post the weekly and monthly winners in this server. */
 	winners_enabled: boolean
+	/** NBA props and winners posts in this server. */
+	nba_enabled: boolean
 }
 
 /** The Accuracy Challenge fields `/props settings` changes. Omitted fields keep their value. */

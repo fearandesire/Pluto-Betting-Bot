@@ -32,7 +32,6 @@ describe('resolveRecapTargets', () => {
 			},
 			['env-guild'],
 			'env-channel',
-			false,
 		)
 
 		expect(result).toEqual({
@@ -54,7 +53,6 @@ describe('resolveRecapTargets', () => {
 			},
 			['env-guild'],
 			'env-channel',
-			true,
 		)
 
 		expect(result).toEqual({ source: 'settings', targets: [] })
@@ -65,7 +63,6 @@ describe('resolveRecapTargets', () => {
 			{ getSettings: vi.fn(async () => []) },
 			['env-guild'],
 			'env-channel',
-			true,
 		)
 
 		expect(result).toEqual({
@@ -74,7 +71,7 @@ describe('resolveRecapTargets', () => {
 				{
 					guildId: 'env-guild',
 					channelId: 'env-channel',
-					nbaEnabled: true,
+					nbaEnabled: false,
 				},
 			],
 		})
@@ -89,7 +86,6 @@ describe('resolveRecapTargets', () => {
 			},
 			['env-guild'],
 			undefined,
-			false,
 		)
 
 		expect(result.source).toBe('env')
@@ -136,80 +132,45 @@ describe('resolveLeaderboardTargets', () => {
 })
 
 describe('resolvePeriodWinnersTargets', () => {
-	const propsRow = (guild_id: string, winners_enabled?: boolean) => ({
+	const propsRow = (
+		guild_id: string,
+		winners_enabled: boolean,
+		nba_enabled = true,
+	) => ({
 		guild_id,
 		strategy: 'default' as const,
 		enabled: true,
 		post_time: null,
 		props_per_game: 1,
 		tally_noun: 'players',
-		...(winners_enabled === undefined ? {} : { winners_enabled }),
+		winners_enabled,
+		nba_enabled,
 	})
 	const settings = (rows: ReturnType<typeof propsRow>[]) => ({
-		list: vi.fn(async () => rows as never),
+		list: vi.fn(async () => rows),
 	})
 
-	it('posts to guilds whose settings turn winners on, even with the env flag off', async () => {
+	it('posts only to guilds whose settings turn winners on', async () => {
 		const result = await resolvePeriodWinnersTargets(
 			settings([propsRow('guild-1', true), propsRow('guild-2', false)]),
-			['env-guild'],
-			false,
 		)
 
-		expect(result).toEqual([{ source: 'settings', guildId: 'guild-1' }])
+		expect(result).toEqual([{ guildId: 'guild-1', nbaEnabled: true }])
 	})
 
-	it('lets a guild setting turn winners off for an env guild', async () => {
+	it('carries each guild NBA setting', async () => {
 		const result = await resolvePeriodWinnersTargets(
-			settings([propsRow('env-guild', false)]),
-			['env-guild'],
-			true,
+			settings([propsRow('guild-1', true, false)]),
 		)
 
-		expect(result).toEqual([])
+		expect(result).toEqual([{ guildId: 'guild-1', nbaEnabled: false }])
 	})
 
-	it('falls back to the env list for guilds without the field', async () => {
-		const result = await resolvePeriodWinnersTargets(
-			settings([propsRow('guild-1', true), propsRow('env-2')]),
-			['env-1', 'env-2', 'guild-1'],
-			true,
-		)
-
-		expect(result).toEqual([
-			{ source: 'settings', guildId: 'guild-1' },
-			{ source: 'env', guildId: 'env-1' },
-			{ source: 'env', guildId: 'env-2' },
-		])
-	})
-
-	it('uses no env guilds while PERIOD_WINNERS_ENABLED is off', async () => {
-		const result = await resolvePeriodWinnersTargets(
-			settings([]),
-			['env-1'],
-			false,
-		)
-
-		expect(result).toEqual([])
-	})
-
-	it('rejects instead of falling back when the settings read fails', async () => {
+	it('rejects when the settings read fails', async () => {
 		await expect(
-			resolvePeriodWinnersTargets(
-				{ list: vi.fn().mockRejectedValue(new Error('503')) },
-				['env-1'],
-				true,
-			),
+			resolvePeriodWinnersTargets({
+				list: vi.fn().mockRejectedValue(new Error('503')),
+			}),
 		).rejects.toThrow('503')
-	})
-
-	it('lists each env guild once', async () => {
-		const result = await resolvePeriodWinnersTargets(
-			settings([]),
-			['env-1', 'env-1'],
-			true,
-		)
-
-		expect(result).toEqual([{ source: 'env', guildId: 'env-1' }])
 	})
 })

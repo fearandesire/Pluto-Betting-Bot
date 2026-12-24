@@ -9,13 +9,13 @@ Pluto posts three kinds of scheduled summary: the weekly recap, weekly and month
 Targets are re-read from Khronos recap settings on every run, so changes need no restart:
 
 - When Khronos has at least one recap settings row, only rows that are enabled and have a channel are posted, and each row's `nba_enabled` decides whether NBA is included. A guild without a row gets nothing.
-- When Khronos has no rows, or the settings read fails, Pluto falls back to `RECAP_GUILD_IDS` (or `GUILD_ID`), `RECAP_CHANNEL_ID` and `RECAP_NBA_ENABLED`. `RECAP_NBA_ENABLED` therefore matters for the weekly recap only on this fallback path.
+- When Khronos has no rows, or the settings read fails, Pluto falls back to `RECAP_GUILD_IDS` (or `GUILD_ID`) and `RECAP_CHANNEL_ID`, with NFL only.
 
 ## Period winners
 
-Weekly winners run on `PERIOD_WINNERS_WEEKLY_CRON`; monthly winners run on `PERIOD_WINNERS_MONTHLY_CRON`. The job reads each guild's Khronos props setting `winners_enabled`. Guilds without that setting only get posts if `PERIOD_WINNERS_ENABLED` is on and they are listed in `RECAP_GUILD_IDS` (or `GUILD_ID`). A failed settings read is retried; it does not enable the environment fallback.
+Weekly winners run on `PERIOD_WINNERS_WEEKLY_CRON`; monthly winners run on `PERIOD_WINNERS_MONTHLY_CRON`. The job reads each guild's Khronos props setting `winners_enabled`. Only guilds with it on get posts. A failed settings read is retried.
 
-Posts go to `RECAP_CHANNEL_ID` when it is set for the guild, otherwise to the guild's betting channel. Without an override or a configured betting channel, a guild that opted in through its props settings gets winners in its configured props channel. This does not change where recaps or bets post. Each run covers the previous closed week or month; a sport with no winners is skipped. NFL is included, and NBA is included only with `RECAP_NBA_ENABLED`. The scheduler does not start with `USE_MOCK_DATA` on.
+Posts go to `RECAP_CHANNEL_ID` when it is set for the guild, otherwise to the guild's betting channel. Without an override or a configured betting channel, a guild that opted in through its props settings gets winners in its configured props channel. This does not change where recaps or bets post. Each run covers the previous closed week or month; a sport with no winners is skipped. NFL is included, and NBA is included when the guild's props setting `nba_enabled` is on. The scheduler does not start with `USE_MOCK_DATA` on.
 
 ## Leaderboard auto-posts
 

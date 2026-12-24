@@ -36,15 +36,12 @@ const WINNERS_DEDUP_TTL_SECONDS = 35 * 24 * 60 * 60
 const WINNERS_EVENT = 'period_winners'
 
 export interface PeriodWinnersCronOptions {
-	guildIds?: string[]
-	/** Re-read on every run, so a settings change applies without a restart. Replaces `guildIds`. */
-	resolveTargets?: () => Promise<PeriodWinnersTarget[]>
+	/** Re-read on every run, so a settings change applies without a restart. */
+	resolveTargets: () => Promise<PeriodWinnersTarget[]>
 	/** Waits before each retry of a failed `resolveTargets`; the run fails once they are used up. */
 	resolveRetryDelaysMs?: number[]
 	enabled?: boolean
 	channelId?: string
-	/** Sports to post for; the caller adds nba only when RECAP_NBA_ENABLED. */
-	sports?: RecapSport[]
 }
 
 /**
@@ -59,10 +56,10 @@ export class PeriodWinnersCronService {
 	private readonly options: Required<
 		Pick<
 			PeriodWinnersCronOptions,
-			'guildIds' | 'enabled' | 'sports' | 'resolveRetryDelaysMs'
+			'resolveTargets' | 'enabled' | 'resolveRetryDelaysMs'
 		>
 	> &
-		Pick<PeriodWinnersCronOptions, 'channelId' | 'resolveTargets'>
+		Pick<PeriodWinnersCronOptions, 'channelId'>
 
 	constructor(
 		recapApi: Pick<RecapWrapper, 'getPeriodWinners'>,
@@ -74,13 +71,11 @@ export class PeriodWinnersCronService {
 		this.cache = cache
 		this.channelResolver = channelResolver
 		this.options = {
-			guildIds: (options.guildIds ?? []).filter(Boolean),
 			resolveTargets: options.resolveTargets,
 			resolveRetryDelaysMs:
 				options.resolveRetryDelaysMs ?? DEFAULT_RESOLVE_RETRY_DELAYS_MS,
 			enabled: options.enabled ?? false,
 			channelId: options.channelId,
-			sports: options.sports ?? ['nfl'],
 		}
 	}
 
@@ -98,23 +93,17 @@ export class PeriodWinnersCronService {
 			return result
 		}
 
-		let targets: PeriodWinnersTarget[] = this.options.guildIds.map(
-			(guildId) => ({
-				guildId,
-				source: 'env',
-			}),
-		)
-		if (this.options.resolveTargets) {
-			const resolved = await this.resolveTargetsWithRetry(period)
-			if (!resolved) {
-				result.failed++
-				return result
-			}
-			targets = resolved
+		const targets = await this.resolveTargetsWithRetry(period)
+		if (!targets) {
+			result.failed++
+			return result
 		}
 
 		for (const target of targets) {
-			for (const sport of this.options.sports) {
+			const sports: RecapSport[] = target.nbaEnabled
+				? ['nfl', 'nba']
+				: ['nfl']
+			for (const sport of sports) {
 				await this.runGuildWinners(
 					target,
 					sport,
@@ -132,18 +121,12 @@ export class PeriodWinnersCronService {
 	private async resolveTargetsWithRetry(
 		period: WinnersPeriod,
 	): Promise<PeriodWinnersTarget[] | null> {
-		const resolve = this.options.resolveTargets
-		if (!resolve) return null
 		const delays = this.options.resolveRetryDelaysMs
 		for (let attempt = 0; attempt <= delays.length; attempt++) {
 			try {
 				const targets = new Map<string, PeriodWinnersTarget>()
-				for (const target of await resolve()) {
-					if (
-						target.guildId &&
-						(!targets.has(target.guildId) ||
-							target.source === 'settings')
-					) {
+				for (const target of await this.options.resolveTargets()) {
+					if (target.guildId) {
 						targets.set(target.guildId, target)
 					}
 				}
@@ -169,7 +152,7 @@ export class PeriodWinnersCronService {
 	}
 
 	private async runGuildWinners(
-		{ guildId, source }: PeriodWinnersTarget,
+		{ guildId }: PeriodWinnersTarget,
 		sport: RecapSport,
 		period: WinnersPeriod,
 		allowProcessingReclaim: boolean,
@@ -218,17 +201,16 @@ export class PeriodWinnersCronService {
 
 			let channel: TextChannel
 			try {
-				channel =
-					source === 'settings' && !this.options.channelId
-						? await this.channelResolver.getPeriodWinnersChannel(
-								guildId,
-							)
-						: await resolveDeliveryChannel(
-								this.channelResolver,
-								guildId,
-								this.options.channelId,
-								WINNERS_EVENT,
-							)
+				channel = this.options.channelId
+					? await resolveDeliveryChannel(
+							this.channelResolver,
+							guildId,
+							this.options.channelId,
+							WINNERS_EVENT,
+						)
+					: await this.channelResolver.getPeriodWinnersChannel(
+							guildId,
+						)
 				if (channel.guild.id !== guildId) {
 					throw new Error(
 						`Winners channel is in a different guild than ${guildId}`,

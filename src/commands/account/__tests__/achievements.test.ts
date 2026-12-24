@@ -2,7 +2,7 @@ import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-	env: { PROFILE_ENABLED: true },
+	env: { PROFILE_VIEWS_ENABLED: false },
 	evaluate: vi.fn(),
 	get: vi.fn(),
 	available: true,
@@ -95,7 +95,6 @@ const texts = (payload: unknown) =>
 describe('/achievements', () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
-		mocks.env.PROFILE_ENABLED = true
 		mocks.available = true
 		mocks.evaluate.mockResolvedValue(dto)
 		mocks.get.mockResolvedValue(dto)
@@ -110,11 +109,6 @@ describe('/achievements', () => {
 			command.registerApplicationCommands(registry)
 			return registry
 		}
-
-		it('does not register when profiles are off', () => {
-			mocks.env.PROFILE_ENABLED = false
-			expect(register().registerChatInputCommand).not.toHaveBeenCalled()
-		})
 
 		it('registers with an optional user option', () => {
 			const registry = register()
@@ -181,16 +175,7 @@ describe('/achievements', () => {
 		)
 	})
 
-	it('answers not available while profiles are off or the client lacks the API', async () => {
-		mocks.env.PROFILE_ENABLED = false
-		const off = makeInteraction()
-		await run(off)
-		expect(texts(off.editReply.mock.calls[0][0])[0]).toMatch(
-			/not available yet/,
-		)
-		expect(mocks.evaluate).not.toHaveBeenCalled()
-
-		mocks.env.PROFILE_ENABLED = true
+	it('answers not available while the client lacks the API', async () => {
 		mocks.available = false
 		const missing = makeInteraction()
 		await run(missing)

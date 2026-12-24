@@ -75,15 +75,8 @@ describe('BadgeEmojiService', () => {
 })
 
 describe('startBadgeEmojiRegistry', () => {
-	it('does not fetch when profiles are disabled', async () => {
-		const fetchEmojis = vi.fn()
-		await startBadgeEmojiRegistry({ enabled: false, fetchEmojis })
-		expect(fetchEmojis).not.toHaveBeenCalled()
-	})
-
 	it('serves formatted emoji once started', async () => {
 		await startBadgeEmojiRegistry({
-			enabled: true,
 			fetchEmojis: async () => [{ name: 'p_due_a_win', id: ID }],
 		})
 		expect(getBadgeEmojiRegistry().format('p_due_a_win')).toBe(
