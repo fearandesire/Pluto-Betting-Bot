@@ -178,6 +178,48 @@ describe('notification delivery queue', () => {
 		vi.unstubAllGlobals()
 	})
 
+	async function deliverToRemovedPost(correction: boolean) {
+		vi.doMock('../notifications.service.js', () => ({
+			default: class {
+				async deliverPropSettlementMessage() {
+					throw Object.assign(new Error('Unknown Message'), {
+						code: 10008,
+						status: 404,
+					})
+				}
+			},
+		}))
+		const store = new RedisDeliveryStore(fakeRedis())
+		queue = new NotificationDeliveryQueue({
+			store,
+			queue: {
+				add: vi.fn(async () => undefined),
+				close: vi.fn(async () => undefined),
+			} satisfies DeliveryQueuePort,
+			startWorker: false,
+		})
+		const sent = correction
+			? {
+					...envelope,
+					payload: { ...envelope.payload, correction: true },
+				}
+			: envelope
+		await queue.accept(sent as never)
+		await queue.processJob({ data: sent } as never).catch(() => {})
+		vi.doUnmock('../notifications.service.js')
+		return (await store.get(envelope.delivery_id))?.state
+	}
+
+	it('finishes a first result for a post that is already gone', async () => {
+		await expect(deliverToRemovedPost(false)).resolves.toBe('delivered')
+	})
+
+	it('still fails a correction that hits a missing message', async () => {
+		await expect(deliverToRemovedPost(true)).resolves.toBe(
+			'permanent_failed',
+		)
+	})
+
 	it('tracks destinations independently and retries only transient failures', async () => {
 		const redis = fakeRedis()
 		const store = new RedisDeliveryStore(redis)

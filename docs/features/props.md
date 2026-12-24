@@ -37,10 +37,10 @@ A post is removed only when Pluto wrote it, it is an Accuracy Challenge post and
 - A legacy embed post counts when it has `prop_` buttons, and is settled when its embed has the `🎯 Result` field.
 - Every other message is left alone, including other authors and Pluto's other posts.
 
-A post with a pick still open is removed once its game started more than three days ago (`PROP_CLEANUP_STALE_AFTER_DAYS`). Automatic grading waits at most about two days after a game, so no result is normally still coming:
+A post with a pick still open is removed once its game started more than three days ago (`PROP_CLEANUP_STALE_AFTER_DAYS`). Results normally arrive within about a day of the game, so by then none is normally still coming:
 
 - The start is the latest `<t:…>` time the board shows. A legacy embed post shows no date, so it counts as starting seven days after it was posted, the longest a board stays pickable.
-- Before removing, Pluto asks Khronos for the game's current start. A game moved to a later date keeps its post, and so does a failed lookup, which is tried again on the next run. When Khronos no longer has the pick, the post's own time stands.
+- Before removing, Pluto asks Khronos for the game's current start. A game moved to a later date keeps its post, and so does a failed lookup, which is tried again on the next run. When Khronos no longer has the pick, the post's own time stands. A run spends at most two minutes on these lookups; old posts it did not reach are checked on the next run.
 - A result that arrives after a post is gone is still recorded by Khronos. Only a later correction posts a notice in the channel.
 
 A deleted Discord message cannot be restored. `/clearposts schedule time:off` stops automatic removal; `/clearposts now` still removes when someone runs it.

@@ -665,6 +665,27 @@ describe('PropCleanupService posts whose game is long past', () => {
 		expect(deletedIds).toEqual([])
 	})
 
+	it('leaves the rest for the next run when Khronos is slow', async () => {
+		let clock = NOW
+		const currentStart = vi.fn(async () => {
+			clock += 90 * 1000
+			return null
+		})
+
+		const { deletedIds, result } = await clean(
+			['first', 'second', 'third', 'fourth'].map((id) =>
+				botMessage(id, boardStarting(NOW - 4 * DAY)),
+			),
+			{ currentStart, now: () => clock },
+		)
+
+		expect(currentStart).toHaveBeenCalledTimes(2)
+		expect(deletedIds).toHaveLength(2)
+		expect(result).toMatchObject({
+			counts: { expired: 2, removed: 2, keptLive: 2 },
+		})
+	})
+
 	it('treats a post with no game time as starting a week after it was posted', async () => {
 		const old = ungradedLegacyPost(NOW - 11 * DAY)
 		const recent = ungradedLegacyPost(NOW - 9 * DAY)

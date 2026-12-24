@@ -21,6 +21,7 @@ import GuildWrapper, {
 import { logger } from '../logging/WinstonLogger.js'
 import { readKhronosStart } from './PropBoardLocker.js'
 import {
+	PROP_CLEANUP_LOOKUP_BUDGET_MS,
 	PROP_CLEANUP_MAX_SCAN_MESSAGES,
 	PROP_CLEANUP_STALE_AFTER_DAYS,
 } from './prop-cleanup-limits.js'
@@ -191,6 +192,11 @@ function isGuildTextChannel(channel: unknown): channel is TextChannel {
 		'messages' in candidate &&
 		typeof candidate.permissionsFor === 'function'
 	)
+}
+
+/** Set on a run's first lookup; old posts reached after it wait for the next run. */
+interface LookupBudget {
+	deadline?: number
 }
 
 const DISCORD_EPOCH_MS = 1_420_070_400_000n
@@ -401,6 +407,7 @@ export class PropCleanupService {
 		let untouched = 0
 		let truncated = false
 		let before: string | undefined
+		const lookups: LookupBudget = {}
 
 		while (scanned < this.maxScanMessages) {
 			const limit = Math.min(
@@ -441,7 +448,7 @@ export class PropCleanupService {
 				if (state === 'live') {
 					if (
 						!this.editedTooRecently(message) &&
-						(await this.gameLongPast(message))
+						(await this.gameLongPast(message, lookups))
 					) {
 						expired++
 						ids.push(message.id)
@@ -482,6 +489,7 @@ export class PropCleanupService {
 	 */
 	private async gameLongPast(
 		message: CleanupMessage & { id: string },
+		lookups: LookupBudget,
 	): Promise<boolean> {
 		const cutoff = this.now() - this.staleAfterMs
 		const postedAt = messageAge(message.id)
@@ -490,6 +498,8 @@ export class PropCleanupService {
 			(postedAt === null ? null : postedAt + MAX_POST_TO_START_MS)
 		const outcomeUuid = predictionPostOutcomeUuid(message)
 		if (shown === null || shown >= cutoff || !outcomeUuid) return false
+		lookups.deadline ??= this.now() + PROP_CLEANUP_LOOKUP_BUDGET_MS
+		if (this.now() >= lookups.deadline) return false
 		try {
 			const current = await this.currentStart(outcomeUuid)
 			if (current !== null && current >= cutoff) return false

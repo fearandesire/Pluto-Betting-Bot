@@ -273,7 +273,10 @@ export async function readKhronosStart(
 			{ signal: AbortSignal.timeout(START_READ_TIMEOUT_MS) },
 		)
 		const startMs = Date.parse(prop.event_context.commence_time)
-		return Number.isFinite(startMs) ? startMs : null
+		if (!Number.isFinite(startMs)) {
+			throw new Error(`Khronos gave no readable start for ${outcomeUuid}`)
+		}
+		return startMs
 	} catch (error) {
 		if (
 			error instanceof ResponseError &&

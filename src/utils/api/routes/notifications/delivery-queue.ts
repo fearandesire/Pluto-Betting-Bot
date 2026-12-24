@@ -45,6 +45,22 @@ export interface DeliveryDispatcher {
 	deliver(envelope: DeliveryEnvelope, destinationId: string): Promise<unknown>
 }
 
+async function logDeliveryEvent(
+	level: 'info' | 'warn' | 'error',
+	fields: Record<string, unknown>,
+): Promise<void> {
+	try {
+		const { logger } = await import('../../../logging/WinstonLogger.js')
+		logger[level]({
+			message: String(fields.event),
+			method: 'NotificationDeliveryQueue',
+			...fields,
+		})
+	} catch {
+		// Logging must never change delivery behaviour.
+	}
+}
+
 class DiscordDeliveryDispatcher implements DeliveryDispatcher {
 	private service?: NotificationService
 	private propPostingHandler?: import('../../../props/PropPostingHandler.js').PropPostingHandler
@@ -171,10 +187,21 @@ class DiscordDeliveryDispatcher implements DeliveryDispatcher {
 		)
 		if (!reference)
 			throw new Error(`Unknown prop destination ${destinationId}`)
-		return (await this.getService()).deliverPropSettlementMessage(
-			envelope.payload,
-			reference,
-		)
+		try {
+			return await (await this.getService()).deliverPropSettlementMessage(
+				envelope.payload,
+				reference,
+			)
+		} catch (error) {
+			const gone = (error as { code?: unknown })?.code === 10008
+			if (envelope.payload.correction === true || !gone) throw error
+			await logDeliveryEvent('info', {
+				event: 'prop.settlement.post_removed',
+				channel_id: reference.channel_id,
+				message_id: reference.message_id,
+				outcome_uuid: envelope.payload.outcome_uuid,
+			})
+		}
 	}
 }
 
@@ -471,13 +498,13 @@ export class NotificationDeliveryQueue {
 
 	async logQueueStats(source: DeliveryQueueStatsSource): Promise<void> {
 		try {
-			await this.logEvent('info', {
+			await logDeliveryEvent('info', {
 				event: 'notification.delivery.queue_stats',
 				queue: NOTIFICATION_DELIVERY_QUEUE,
 				...(await readDeliveryQueueStats(source)),
 			})
 		} catch (error) {
-			await this.logEvent('warn', {
+			await logDeliveryEvent('warn', {
 				event: 'notification.delivery.queue_stats_failed',
 				error: (error instanceof Error
 					? error.message
@@ -545,7 +572,7 @@ export class NotificationDeliveryQueue {
 			// The job is still in BullMQ but its Redis delivery record is gone
 			// (flush/eviction). Returning keeps the job from retrying forever, but
 			// the notification was never delivered, so say so loudly.
-			await this.logEvent('error', {
+			await logDeliveryEvent('error', {
 				event: 'notification.delivery.record_missing',
 				delivery_id: deliveryId,
 				kind: job.data.kind,
@@ -661,7 +688,7 @@ export class NotificationDeliveryQueue {
 		}
 		if (final.state === 'permanent_failed') {
 			const reason = permanentFailureReason(final)
-			await this.logEvent('error', {
+			await logDeliveryEvent('error', {
 				event: 'notification.delivery.dead',
 				delivery_id: deliveryId,
 				kind: job.data.kind,
@@ -704,33 +731,17 @@ export class NotificationDeliveryQueue {
 			max_attempts: maxAttempts,
 			error: error.message.slice(0, 500),
 		}
-		await this.logEvent('error', {
+		await logDeliveryEvent('error', {
 			event: 'notification.delivery.job_failed',
 			...details,
 		})
 		// process() already logged and alerted before throwing UnrecoverableError.
 		if (!exhausted || !job || error.name === 'UnrecoverableError') return
-		await this.logEvent('error', {
+		await logDeliveryEvent('error', {
 			event: 'notification.delivery.exhausted',
 			...details,
 		})
 		await this.reportAlertFailure(job.data.delivery_id, job.data.kind)
-	}
-
-	private async logEvent(
-		level: 'info' | 'warn' | 'error',
-		fields: Record<string, unknown>,
-	): Promise<void> {
-		try {
-			const { logger } = await import('../../../logging/WinstonLogger.js')
-			logger[level]({
-				message: String(fields.event),
-				method: 'NotificationDeliveryQueue',
-				...fields,
-			})
-		} catch {
-			// Logging must never change delivery behaviour.
-		}
 	}
 
 	private async reportAlertFailure(
@@ -760,7 +771,7 @@ export class NotificationDeliveryQueue {
 		kind: DeliveryJob['kind'],
 		error: unknown,
 	): Promise<void> {
-		await this.logEvent('error', {
+		await logDeliveryEvent('error', {
 			event: 'notification.delivery.alert_report_failed',
 			transition,
 			delivery_id: deliveryId,
