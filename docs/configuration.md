@@ -54,6 +54,14 @@ Read directly from `process.env`:
 | `OTEL_SERVICE_NAME` | `pluto` | Trace service name. |
 | `LOG_FORMAT` | by `NODE_ENV` | `pretty` or `json` console output. Unset means pretty outside production and JSON in production. |
 | `APP_NAME`, then `SERVICE_NAME` | `PLUTO-DISCORD` | The `app` field on JSON log lines. Pretty output leaves it out. |
+| `SENTRY_DSN` | unset | Sends unhandled errors to Sentry, tagged with `NODE_ENV` as the environment. Unset, Sentry never loads. |
+| `SENTRY_RELEASE` | `pluto-betting-bot@<package version>` | Release name on Sentry events. |
+
+To check that error reporting works, run `node dist/scripts/sentry-test.js` with
+the bot's environment. It sends one test error tagged `sentry_test:true`, waits
+for it to leave the process and exits, without starting the bot. It exits 1 when
+nothing was sent. Confirm the event in Sentry, because exit 0 does not show that
+Sentry accepted it.
 
 ## Feature flags
 
