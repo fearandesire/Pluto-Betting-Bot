@@ -2,6 +2,7 @@ import {
 	type GetGuildsBySportAndConfigTypeRequest,
 	type Guild,
 	GuildsApi,
+	ResponseError,
 } from '@pluto-khronos/api-client'
 import { container } from '@sapphire/framework'
 import { isAxiosError } from 'axios'
@@ -16,6 +17,11 @@ import { isMockEnabled, MockBackend } from '../../../dev/index.js'
 import { DiscordConfigEnums } from '../../common/interfaces/kh-pluto/kh-pluto.interface.js'
 import { type IKH_API_CONFIG, KH_API_CONFIG } from '../KhronosInstances.js'
 import { isLogsChannelEnabled } from './guild-config.wrapper.js'
+
+/** Khronos answered that it has no record of the server. */
+export function isMissingGuild(error: unknown): boolean {
+	return error instanceof ResponseError && error.response.status === 404
+}
 
 /**
  * Wrapper class for guild-related operations
@@ -57,13 +63,17 @@ export default class GuildWrapper {
 	 * @returns Guild entity with configuration
 	 * @throws Error if API request fails
 	 */
-	async getGuild(guildId: string): Promise<Guild> {
+	async getGuild(
+		guildId: string,
+		{ expectMissing = false }: { expectMissing?: boolean } = {},
+	): Promise<Guild> {
 		if (this.mock) return this.mock.getGuild(guildId)
 		try {
 			return await this.guildsApi.getGuildById({
 				id: guildId,
 			})
 		} catch (error) {
+			if (expectMissing && isMissingGuild(error)) throw error
 			if (isAxiosError(error)) {
 				console.error(
 					'Error making API request to retrieve guild data.',

@@ -2,8 +2,22 @@ vi.mock('../../../lib/startup/env.js', () => ({
 	default: { USE_MOCK_DATA: true },
 }))
 
+import { ResponseError } from '@pluto-khronos/api-client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+const getGuildById = vi.hoisted(() => vi.fn())
+
+vi.mock('@pluto-khronos/api-client', async (importOriginal) => ({
+	...(await importOriginal<typeof import('@pluto-khronos/api-client')>()),
+	GuildsApi: class {
+		getGuildById = getGuildById
+	},
+}))
+vi.mock('../../api/Khronos/KhronosInstances.js', () => ({ KH_API_CONFIG: {} }))
+vi.mock('../../dev/index.js', () => ({
+	isMockEnabled: () => false,
+	MockBackend: {},
+}))
 vi.mock('@sapphire/framework', () => ({ container: {} }))
 vi.mock('../../logging/WinstonLogger.js', () => ({
 	logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -12,6 +26,8 @@ vi.mock('../../logging/WinstonLogger.js', () => ({
 const { InMemoryRedis } = await import('../../cache/redis-instance.js')
 const { PropCleanupScheduler } = await import('../PropCleanupScheduler.js')
 const { PropCleanupStore } = await import('../prop-cleanup-store.js')
+const { PropCleanupService } = await import('../PropCleanupService.js')
+const { logger } = await import('../../logging/WinstonLogger.js')
 
 type CleanedResult = {
 	kind: 'cleaned'
@@ -50,7 +66,9 @@ function makeClient(ids: string[], ready = true) {
 		client: {
 			isReady: () => state.ready,
 			guilds: {
-				cache: new Map(ids.map((id) => [id, { id }])),
+				cache: new Map(
+					ids.map((id) => [id, { id, name: `Server ${id}` }]),
+				),
 			},
 		} as never,
 	}
@@ -74,8 +92,23 @@ function makeScheduler(opts: { ids?: string[]; ready?: boolean } = {}) {
 	return { scheduler, store, redis, state, cleanConfiguredChannel }
 }
 
+/** The real cleanup service and Khronos wrapper over a stubbed guild lookup. */
+function makeKhronosScheduler() {
+	const { client } = makeClient(['guild-a'])
+	vi.spyOn(console, 'error').mockImplementation(() => undefined)
+	return {
+		scheduler: new PropCleanupScheduler({
+			client: () => client,
+			store: new PropCleanupStore(new InMemoryRedis()),
+			service: new PropCleanupService({ client: () => client }),
+		}),
+	}
+}
+
 afterEach(() => {
 	vi.useRealTimers()
+	vi.restoreAllMocks()
+	vi.clearAllMocks()
 })
 
 describe('PropCleanupScheduler', () => {
@@ -205,6 +238,56 @@ describe('PropCleanupScheduler', () => {
 		expect(await scheduler.tick(new Date('2026-12-22T08:00:00Z'))).toEqual(
 			[],
 		)
+	})
+
+	it.each([
+		['a timeout', new Error('The operation was aborted due to timeout')],
+		['a 500', new ResponseError(new Response(null, { status: 500 }))],
+		['a 403', new ResponseError(new Response(null, { status: 403 }))],
+	])('warns and retries after %s from Khronos', async (_name, error) => {
+		getGuildById.mockRejectedValue(error)
+		const { scheduler } = makeKhronosScheduler()
+
+		await scheduler.tick(new Date('2026-12-22T07:30:00Z'))
+		await scheduler.tick(new Date('2026-12-22T07:41:00Z'))
+
+		expect(getGuildById).toHaveBeenCalledTimes(2)
+		expect(logger.warn).toHaveBeenCalledWith(
+			expect.objectContaining({
+				event: 'props.cleanup.channel_resolve_failed',
+			}),
+		)
+		expect(logger.warn).toHaveBeenCalledWith(
+			expect.objectContaining({
+				event: 'props.cleanup.scheduled_problem',
+			}),
+		)
+		expect(logger.info).not.toHaveBeenCalled()
+	})
+
+	it('ends the day with one info log for a server Khronos has no record of', async () => {
+		getGuildById.mockRejectedValue(
+			new ResponseError(new Response(null, { status: 404 })),
+		)
+		const { scheduler } = makeKhronosScheduler()
+
+		await scheduler.tick(new Date('2026-12-22T07:30:00Z'))
+		await scheduler.tick(new Date('2026-12-22T07:41:00Z'))
+
+		expect(getGuildById).toHaveBeenCalledTimes(1)
+		expect(logger.info).toHaveBeenCalledTimes(1)
+		expect(logger.info).toHaveBeenCalledWith({
+			event: 'props.cleanup.scheduled_skipped',
+			guild_id: 'guild-a',
+			guild_name: 'Server guild-a',
+			reason: 'no_server_record',
+		})
+		expect(logger.warn).not.toHaveBeenCalled()
+		expect(logger.error).not.toHaveBeenCalled()
+		expect(console.error).not.toHaveBeenCalled()
+
+		await scheduler.tick(new Date('2026-12-23T07:30:00Z'))
+		expect(getGuildById).toHaveBeenCalledTimes(2)
 	})
 
 	it('does not retry a run that needs a person to fix permissions', async () => {

@@ -148,7 +148,7 @@ export class PropCleanupScheduler {
 					continue
 				}
 				runs.push({ guildId: guild.id, result })
-				this.logResult(guild.id, result)
+				this.logResult(guild, result)
 				if (isPassingFailure(result)) {
 					await this.retryLater(guild.id, day, now)
 				} else {
@@ -175,7 +175,19 @@ export class PropCleanupScheduler {
 		}
 	}
 
-	private logResult(guildId: string, result: CleanupResult): void {
+	private logResult(
+		{ id: guildId, name }: { id: string; name: string },
+		result: CleanupResult,
+	): void {
+		if (result.kind === 'problem' && result.noServerRecord) {
+			logger.info({
+				event: 'props.cleanup.scheduled_skipped',
+				guild_id: guildId,
+				guild_name: name,
+				reason: 'no_server_record',
+			})
+			return
+		}
 		if (result.kind === 'no_channel') {
 			logger.debug({
 				event: 'props.cleanup.scheduled_skipped',
@@ -215,6 +227,7 @@ export class PropCleanupScheduler {
 /** Rate limits and outages clear up on their own, so the run is tried again later today. */
 function isPassingFailure(result: CleanupResult): boolean {
 	if (result.kind === 'problem') {
+		if (result.noServerRecord) return false
 		return (
 			result.problem === 'rate_limited' ||
 			result.problem === 'unavailable'

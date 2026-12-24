@@ -10,7 +10,9 @@ import {
 	type TextChannel,
 } from 'discord.js'
 import { predictionPostState } from '../../lib/discord/v2/prop-cleanup.js'
-import GuildWrapper from '../api/Khronos/guild/guild-wrapper.js'
+import GuildWrapper, {
+	isMissingGuild,
+} from '../api/Khronos/guild/guild-wrapper.js'
 import { logger } from '../logging/WinstonLogger.js'
 import { PROP_CLEANUP_MAX_SCAN_MESSAGES } from './prop-cleanup-limits.js'
 
@@ -67,6 +69,8 @@ export type CleanupResult =
 			channelId?: string
 			problem: CleanupProblem
 			missing?: string[]
+			/** Khronos has no record of this server, so retrying cannot help. */
+			noServerRecord?: true
 	  }
 
 export interface PropCleanupDeps {
@@ -91,7 +95,9 @@ export function missingCleanupPermissions(
 export async function resolveConfiguredPropsChannel(
 	guildId: string,
 ): Promise<string | null> {
-	const guild = await new GuildWrapper().getGuild(guildId)
+	const guild = await new GuildWrapper().getGuild(guildId, {
+		expectMissing: true,
+	})
 	const row = (guild.config ?? []).find(
 		(config) =>
 			config.setting_type ===
@@ -202,6 +208,13 @@ export class PropCleanupService {
 		try {
 			channelId = await this.resolveChannel(guildId)
 		} catch (error) {
+			if (isMissingGuild(error)) {
+				return {
+					kind: 'problem',
+					problem: 'unavailable',
+					noServerRecord: true,
+				}
+			}
 			logger.warn({
 				event: 'props.cleanup.channel_resolve_failed',
 				guild_id: guildId,

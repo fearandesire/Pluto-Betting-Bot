@@ -2,6 +2,7 @@ import { container } from '@sapphire/framework'
 import type { ColorResolvable, EmojiResolvable, GuildEmoji } from 'discord.js'
 import { type Team, teamResolver } from 'resolve-team'
 import { findEmoji } from '../bot_res/findEmoji.js'
+import { TEAM_REGISTRY } from '../guilds/channels/image-team-data.js'
 import StringUtils from './string-utils.js'
 
 interface TeamShortNameOrEmojiOptions {
@@ -16,6 +17,34 @@ export interface GetTeamInfoResponse {
 	color: number
 
 	resolvedTeamData: Team
+}
+
+const normalizeEmojiName = (name: string) =>
+	name.toLowerCase().replace(/[\s_]/g, '')
+
+/**
+ * The server emoji named after the team: its short name exactly, else a longer
+ * form of the nickname (`trailblazers` for the Blazers). Names are compared
+ * whole, never as substrings, because "nets" is inside "hornets".
+ */
+function findTeamEmoji(teamName: string, shortName: string) {
+	const emojis = container.client.emojis.cache
+	const short = normalizeEmojiName(shortName)
+	const exact = emojis.find((emoji) => emoji.name?.toLowerCase() === short)
+	if (exact) return exact
+
+	const team = [...TEAM_REGISTRY.nba, ...TEAM_REGISTRY.nfl].find(
+		(entry) => entry.name.toLowerCase() === teamName.toLowerCase(),
+	)
+	const longForms = new Set<string>(
+		team?.aliases
+			.map(normalizeEmojiName)
+			.filter((alias) => alias.endsWith(short)),
+	)
+	return emojis.find(
+		(emoji) =>
+			!!emoji.name && longForms.has(normalizeEmojiName(emoji.name)),
+	)
 }
 
 export default class TeamInfo {
@@ -107,9 +136,7 @@ export default class TeamInfo {
 	 */
 	public async getTeamInfo(teamName: string): Promise<GetTeamInfoResponse> {
 		const shortName = new StringUtils().getShortName(teamName)
-		const emoji = container.client.emojis.cache.find(
-			(emoji) => emoji.name?.toLowerCase() === shortName.toLowerCase(),
-		)
+		const emoji = findTeamEmoji(teamName, shortName)
 		const teamData = await teamResolver.resolve(teamName, { full: true })
 		const hexColor = teamData?.colors[0] ?? '#0099ff'
 		const parsedHex = Number.parseInt(hexColor.slice(1), 16)
