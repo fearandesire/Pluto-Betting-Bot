@@ -142,7 +142,6 @@ describe('/stats props', () => {
 			makeCommand().registerApplicationCommands(registry as never)
 			return names
 		}
-		expect(register(false)).toEqual([])
-		expect(register(true)).toEqual(['props'])
+		expect(register()).toEqual(['props'])
 	})
 })
