@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 	redisGet: vi.fn(),
 	redisCompareAndRemove: vi.fn(),
 	redisRefreshIfOwned: vi.fn(),
+	redisZadd: vi.fn(),
 	logger: {
 		info: vi.fn(),
 		error: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock('../../../../cache/redis-instance.js', () => ({
 		get: mocks.redisGet,
 		compareAndRemove: mocks.redisCompareAndRemove,
 		refreshIfOwned: mocks.redisRefreshIfOwned,
+		zadd: mocks.redisZadd,
 	},
 }))
 
@@ -903,6 +905,173 @@ describe('NotificationService.processPropSettled', () => {
 				supersedes_result: 'lost',
 				correction_message_id: 'correction-1',
 			}),
+		)
+	})
+
+	it('still announces a correction after cleanup removed the board', async () => {
+		const send = vi.fn().mockResolvedValue({ id: 'correction-1' })
+		mocks.fetchChannel.mockResolvedValue({
+			guildId: 'guild-1',
+			isTextBased: () => true,
+			send,
+			messages: {
+				fetch: vi.fn().mockRejectedValue(
+					Object.assign(new Error('Unknown Message'), {
+						code: 10008,
+					}),
+				),
+			},
+		})
+
+		await new NotificationService().processPropSettled({
+			...payload,
+			correction: true,
+			supersedes_result: 'lost',
+			revision: 1,
+		})
+
+		expect(send).toHaveBeenCalledOnce()
+		expect(JSON.stringify(send.mock.calls[0][0])).toContain(
+			'📝 Corrected prop result',
+		)
+	})
+
+	it('does not announce an older correction after a newer one and cleanup', async () => {
+		const store = new Map<string, string>()
+		mocks.redisSet.mockImplementation(
+			async (key: string, value: string) => {
+				store.set(key, value)
+				return 'OK'
+			},
+		)
+		mocks.redisGet.mockImplementation(
+			async (key: string) => store.get(key) ?? null,
+		)
+		const message = {
+			id: 'message-1',
+			embeds: [],
+			components: propBoardPayload({
+				props: [
+					{
+						commence_time: '2026-10-04T20:25:00Z',
+						market_key: 'player_points',
+						description: 'Stephen Curry',
+						point: 35.5,
+						over: {
+							outcome_uuid: 'over-1',
+							outcome_name: 'Over',
+							price: -115,
+						},
+						under: {
+							outcome_uuid: 'under-1',
+							outcome_name: 'Under',
+							price: 105,
+						},
+					},
+				] as never,
+				sport: 'nba',
+				teams: {
+					homeAbbrev: ['GSW'],
+					awayAbbrev: ['LAL'],
+					homeColor: 1,
+				},
+			}).components,
+			flags: { has: () => true },
+			edit: vi.fn(),
+		} as any
+		const send = vi.fn().mockResolvedValue({ id: 'correction-1' })
+		const fetch = vi.fn().mockResolvedValue(message)
+		mocks.fetchChannel.mockResolvedValue({
+			guildId: 'guild-1',
+			isTextBased: () => true,
+			send,
+			messages: { fetch },
+		})
+		const service = new NotificationService()
+		await service.processPropSettled({
+			...payload,
+			outcome_uuid: 'under-1',
+			correction: true,
+			supersedes_result: 'lost',
+			revision: 2,
+		})
+		send.mockClear()
+		fetch.mockRejectedValue(
+			Object.assign(new Error('Unknown Message'), { code: 10008 }),
+		)
+
+		await service.processPropSettled({
+			...payload,
+			outcome_uuid: 'over-1',
+			correction: true,
+			supersedes_result: 'lost',
+			revision: 1,
+		})
+
+		expect(send).not.toHaveBeenCalled()
+	})
+
+	it('queues a board for removal only once its last pick is graded', async () => {
+		const prop = (side: number, description: string) => ({
+			commence_time: '2026-10-04T20:25:00Z',
+			market_key: 'player_pass_yds',
+			description,
+			point: 274.5,
+			over: {
+				outcome_uuid: `over-${side}`,
+				outcome_name: 'Over',
+				price: -115,
+			},
+			under: {
+				outcome_uuid: `under-${side}`,
+				outcome_name: 'Under',
+				price: 105,
+			},
+		})
+		const message = {
+			embeds: [],
+			components: propBoardPayload({
+				props: [
+					prop(1, 'Patrick Mahomes'),
+					prop(2, 'Josh Allen'),
+				] as never,
+				sport: 'nfl',
+				teams: {
+					homeAbbrev: ['KC'],
+					awayAbbrev: ['BUF'],
+					homeColor: 0xe31837,
+				},
+			}).components,
+			flags: { has: () => true },
+			edit: vi.fn(),
+		} as any
+		message.edit.mockImplementation(
+			async (options: { components: unknown[] }) => {
+				message.components = options.components
+				return message
+			},
+		)
+		mocks.fetchChannel.mockResolvedValue({
+			guildId: 'guild-1',
+			isTextBased: () => true,
+			messages: { fetch: vi.fn().mockResolvedValue(message) },
+		})
+		const service = new NotificationService()
+
+		await service.processPropSettled({
+			...payload,
+			outcome_uuid: 'over-1',
+		})
+		expect(mocks.redisZadd).not.toHaveBeenCalled()
+
+		await service.processPropSettled({
+			...payload,
+			outcome_uuid: 'over-2',
+		})
+		expect(mocks.redisZadd).toHaveBeenCalledExactlyOnceWith(
+			'props:board-removal:graded',
+			expect.any(Number),
+			'guild-1:channel-1:message-1',
 		)
 	})
 

@@ -45,11 +45,13 @@ export interface RedisCacheClient extends AtomicCacheOperations {
 	ttl(key: string): Promise<number>
 	hset(key: string, field: string, value: string): Promise<number>
 	hgetall(key: string): Promise<Record<string, string>>
+	hdel(key: string, ...fields: string[]): Promise<number>
 	sadd(key: string, ...members: string[]): Promise<number>
 	srem(key: string, ...members: string[]): Promise<number>
 	smembers(key: string): Promise<string[]>
 	zadd(key: string, score: number, member: string): Promise<number>
 	zrem(key: string, ...members: string[]): Promise<number>
+	zscore(key: string, member: string): Promise<string | null>
 	/** Members scored at or below `max`, lowest score first, at most `limit`. */
 	zrangebyscore(
 		key: string,
@@ -277,6 +279,18 @@ export class InMemoryRedis implements RedisCacheClient {
 		return Object.fromEntries(this.hashes.get(key) ?? [])
 	}
 
+	async hdel(key: string, ...fields: string[]) {
+		this.purgeExpired(key)
+		const hash = this.hashes.get(key)
+		if (!hash) return 0
+		let removed = 0
+		for (const field of fields) {
+			if (hash.delete(field)) removed++
+		}
+		if (hash.size === 0) this.removeKey(key)
+		return removed
+	}
+
 	async sadd(key: string, ...members: string[]) {
 		this.purgeExpired(key)
 		const set = this.sets.get(key) ?? new Set<string>()
@@ -324,6 +338,12 @@ export class InMemoryRedis implements RedisCacheClient {
 		}
 		if (zset.size === 0) this.zsets.delete(key)
 		return removed
+	}
+
+	async zscore(key: string, member: string) {
+		this.purgeExpired(key)
+		const score = this.zsets.get(key)?.get(member)
+		return score === undefined ? null : String(score)
 	}
 
 	async zrangebyscore(

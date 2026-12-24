@@ -20,6 +20,7 @@ import {
 } from '../../../../lib/discord/builders/props.js'
 import { isV2Message } from '../../../../lib/discord/v2/edit.js'
 import { v2EditFlags } from '../../../../lib/discord/v2/kit.js'
+import type { CleanupMessage } from '../../../../lib/discord/v2/prop-cleanup.js'
 import {
 	disableSettledPropRow,
 	isPropRowSettled,
@@ -50,6 +51,23 @@ import type {
 	DisplayResultWon,
 	NotifyBetUsers,
 } from './notifications.interface.js'
+
+async function queueGradedBoard(
+	reference: PropSettledNotification['messages'][number],
+	message: CleanupMessage,
+): Promise<void> {
+	const { recordGradedBoard } = await import(
+		'../../../props/PropGradedBoardRemover.js'
+	)
+	await recordGradedBoard(
+		{
+			guildId: reference.guild_id,
+			channelId: reference.channel_id,
+			messageId: reference.message_id,
+		},
+		message,
+	)
+}
 
 function createDeliveryNonce(
 	deliveryId: string,
@@ -421,10 +439,38 @@ export default class NotificationService {
 			throw error
 		}
 
-		const message = await channel.messages.fetch({
-			message: reference.message_id,
-			force: true,
-		})
+		let message: Message
+		try {
+			message = await channel.messages.fetch({
+				message: reference.message_id,
+				force: true,
+			})
+		} catch (error) {
+			// Cleanup removes graded boards, and a correction still has to
+			// reach the members who saw the old result.
+			const gone = (error as { code?: unknown })?.code === 10008
+			if (data.correction !== true || !gone) throw error
+			const revision = data.revision ?? 0
+			const rowId = await this.readRowId(reference, data.outcome_uuid)
+			if (
+				(await this.readAppliedRevision(reference, rowId, false)) >
+				revision
+			) {
+				return
+			}
+			await this.announcePropCorrection(
+				channel as SendableChannels,
+				{
+					id: reference.message_id,
+					guildId: reference.guild_id,
+					channelId: reference.channel_id,
+				},
+				data,
+				await this.guildTallyNoun(reference.guild_id),
+			)
+			await this.recordAppliedRevision(reference, rowId, revision)
+			return
+		}
 		const revision = data.revision ?? 0
 		const components = toComponentJsonList(message.components)
 		const v2Board = isV2Message(message)
@@ -491,6 +537,11 @@ export default class NotificationService {
 				flags: v2EditFlags(),
 			})
 			await this.recordAppliedRevision(reference, rowId, revision)
+			await queueGradedBoard(reference, {
+				flags: message.flags,
+				components: settled.components as never,
+				embeds: [],
+			})
 			await this.announcePropCorrection(channel, message, data, tallyNoun)
 			return
 		}
@@ -516,6 +567,11 @@ export default class NotificationService {
 			components: settled.components as never,
 		})
 		await this.recordAppliedRevision(reference, rowId, revision)
+		await queueGradedBoard(reference, {
+			flags: message.flags,
+			components: settled.components as never,
+			embeds: updatedEmbeds.map((embed) => embed.data) as never,
+		})
 		await this.announcePropCorrection(channel, message, data, tallyNoun)
 	}
 
@@ -531,7 +587,8 @@ export default class NotificationService {
 	 */
 	private async announcePropCorrection(
 		channel: SendableChannels,
-		original: Message,
+		original: Pick<Message, 'id'> &
+			Partial<Pick<Message, 'guildId' | 'channelId'>>,
 		data: PropSettledNotification,
 		tallyNoun: string,
 	): Promise<void> {
@@ -640,6 +697,17 @@ export default class NotificationService {
 				'EX',
 				CORRECTION_NOTICE_MARKER_TTL_SECONDS,
 			)
+			// Which row each pick sat on, for a correction that arrives after
+			// cleanup removed the message.
+			for (const outcomeUuid of rowId.split('+')) {
+				if (outcomeUuid === rowId) continue
+				await redisCache.set(
+					this.settlementRowKey(reference, outcomeUuid),
+					rowId,
+					'EX',
+					CORRECTION_NOTICE_MARKER_TTL_SECONDS,
+				)
+			}
 		} catch (error) {
 			logger.warn({
 				method: this.recordAppliedRevision.name,
@@ -647,6 +715,38 @@ export default class NotificationService {
 				error: error instanceof Error ? error.message : String(error),
 			})
 		}
+	}
+
+	private async readRowId(
+		reference: PropSettledNotification['messages'][number],
+		outcomeUuid: string,
+	): Promise<string> {
+		try {
+			const { default: redisCache } = await import(
+				'../../../cache/redis-instance.js'
+			)
+			const rowId = await redisCache.get(
+				this.settlementRowKey(reference, outcomeUuid),
+			)
+			return rowId ?? outcomeUuid
+		} catch {
+			throw propSettlementBusy(
+				'Prop settlement revision store is unavailable; retry later',
+			)
+		}
+	}
+
+	private settlementRowKey(
+		reference: PropSettledNotification['messages'][number],
+		outcomeUuid: string,
+	): string {
+		return [
+			'props:settlement-row',
+			reference.guild_id,
+			reference.channel_id,
+			reference.message_id,
+			outcomeUuid,
+		].join(':')
 	}
 
 	private settlementRevisionKey(

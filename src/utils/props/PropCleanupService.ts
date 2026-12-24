@@ -80,6 +80,8 @@ export interface PropCleanupDeps {
 	now?: () => number
 	maxScanMessages?: number
 	pageSize?: number
+	/** Leaves a settled post up until its last edit is at least this old. */
+	minSettledAgeMs?: number
 }
 
 /** Permissions Pluto needs in the channel to find and delete its own posts. */
@@ -192,6 +194,7 @@ export class PropCleanupService {
 	private readonly now: () => number
 	private readonly maxScanMessages: number
 	private readonly pageSize: number
+	private readonly minSettledAgeMs: number
 
 	constructor(deps: PropCleanupDeps = {}) {
 		this.client = deps.client ?? (() => container.client)
@@ -201,6 +204,7 @@ export class PropCleanupService {
 		this.maxScanMessages =
 			deps.maxScanMessages ?? PROP_CLEANUP_MAX_SCAN_MESSAGES
 		this.pageSize = deps.pageSize ?? SCAN_PAGE_SIZE
+		this.minSettledAgeMs = deps.minSettledAgeMs ?? 0
 	}
 
 	async cleanConfiguredChannel(guildId: string): Promise<CleanupResult> {
@@ -408,6 +412,10 @@ export class PropCleanupService {
 					keptLive++
 					continue
 				}
+				if (this.gradedTooRecently(message)) {
+					untouched++
+					continue
+				}
 				ids.push(message.id)
 			}
 			const oldest = batch.last()
@@ -419,6 +427,18 @@ export class PropCleanupService {
 			}
 		}
 		return { kind: 'scanned', ids, scanned, keptLive, untouched, truncated }
+	}
+
+	private gradedTooRecently(message: {
+		editedTimestamp?: number | null
+		createdTimestamp?: number
+	}): boolean {
+		if (this.minSettledAgeMs <= 0) return false
+		const editedAt = message.editedTimestamp ?? message.createdTimestamp
+		return (
+			editedAt !== undefined &&
+			this.now() - editedAt < this.minSettledAgeMs
+		)
 	}
 
 	private async deleteMessages(

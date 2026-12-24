@@ -9,6 +9,8 @@ import {
 	propPostButtons,
 	propPostEmbed,
 } from '../../lib/discord/builders/props.js'
+import { readBoardLinkLine } from '../../lib/discord/v2/prop-board-links.js'
+import { toComponentJsonList } from '../../lib/discord/v2/prop-settlement.js'
 import GuildWrapper from '../api/Khronos/guild/guild-wrapper.js'
 import type { GuildPickLimits } from '../api/Khronos/props/guild-tally-noun.js'
 import { boardGameOutcomeUuids } from '../api/routes/notifications/delivery-contract.js'
@@ -16,6 +18,7 @@ import type { BoardGameMarkets } from '../api/routes/shared-payload-schemas.js'
 import redisCache from '../cache/redis-instance.js'
 import TeamInfo, { type GetTeamInfoResponse } from '../common/TeamInfo.js'
 import { logger } from '../logging/WinstonLogger.js'
+import { getPropBoardLinks } from './PropBoardLinks.js'
 import { schedulePropBoardLock } from './PropBoardLocker.js'
 import { saveGuildPropBrowse } from './PropBrowseCache.js'
 
@@ -282,7 +285,13 @@ export class PropPostingHandler {
 			title: 'All props',
 			lines: boardBrowseLines(allProps),
 		})
+		const links = getPropBoardLinks()
+		const linkLine = await links.lineForNewBoard(
+			{ guildId, channelId },
+			first.event_id,
+		)
 		const payload = propBoardPayload({
+			links: linkLine,
 			props,
 			sport,
 			teams: {
@@ -303,6 +312,12 @@ export class PropPostingHandler {
 				enforceNonce: true,
 			},
 			guildId,
+		)
+		await links.add(
+			{ guildId, channelId, messageId: message.id },
+			first.event_id,
+			// A retried send returns the first attempt's message and its line.
+			readBoardLinkLine(toComponentJsonList(message.components ?? [])),
 		)
 		await schedulePropBoardLock(
 			{

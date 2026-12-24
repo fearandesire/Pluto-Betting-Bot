@@ -72,6 +72,11 @@ const envSchema = z
 		PARLAY_ENABLED: z.boolean().default(false),
 		PARLAY_BETA_USER_IDS: z.string().default(''),
 		PICKS_REPLY_TTL_SECONDS: z.number().int().min(0).max(900).default(300),
+		PROP_CLEANUP_AFTER_GRADED_MINUTES: z
+			.number()
+			.int()
+			.positive()
+			.default(60),
 		PLUTO_SYSTEM_MODE: z.boolean().default(false),
 		PLUTO_SYSTEM_ALLOW: z.boolean().default(false),
 		// Optional. Unset disables betting ops alerts. The value is never logged.
@@ -212,6 +217,10 @@ export function parseStartupEnv(
 			source.PICKS_REPLY_TTL_SECONDS || '300',
 			10,
 		),
+		PROP_CLEANUP_AFTER_GRADED_MINUTES: Number.parseInt(
+			source.PROP_CLEANUP_AFTER_GRADED_MINUTES || '60',
+			10,
+		),
 		BETTING_OPS_WEBHOOK_URL: source.BETTING_OPS_WEBHOOK_URL,
 		PLUTO_SYSTEM_MODE: envFlag(source.PLUTO_SYSTEM_MODE),
 		PLUTO_SYSTEM_ALLOW: envFlag(source.PLUTO_SYSTEM_ALLOW),
@@ -272,6 +281,8 @@ if (shouldLogDebug) {
 		STATS_PROPS_ENABLED: env.STATS_PROPS_ENABLED,
 		PARLAY_ENABLED: env.PARLAY_ENABLED,
 		PICKS_REPLY_TTL_SECONDS: env.PICKS_REPLY_TTL_SECONDS,
+		PROP_CLEANUP_AFTER_GRADED_MINUTES:
+			env.PROP_CLEANUP_AFTER_GRADED_MINUTES,
 		// Redacted sensitive fields
 		TOKEN: '[REDACTED]',
 		KH_API_TOKEN: '[REDACTED]',

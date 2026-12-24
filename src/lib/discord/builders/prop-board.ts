@@ -62,8 +62,10 @@ export function propBoardPayload(args: {
 	game?: BoardGameMarkets
 	/** The server's limits per game; a null limit could not be read. */
 	pickLimits?: { gamePicks: number | null; props: number | null }
+	/** The "Top of" link line, from `boardLinkLine`. */
+	links?: string | null
 }): V2MessagePayload {
-	const { props, sport, teams, game, pickLimits } = args
+	const { props, sport, teams, game, pickLimits, links } = args
 	const pairs = props.slice(0, PROP_BOARD_MAX_PAIRS)
 	const kickoff = kickoffStamp(pairs[0]?.commence_time)
 	const away = withEmoji(teams.awayEmoji, teams.awayAbbrev)
@@ -80,6 +82,7 @@ export function propBoardPayload(args: {
 		text(playerPropsRule(pickLimits?.props)),
 		...pairs.flatMap((prop) => propBoardRow(prop, sport)),
 		footer(PROP_BOARD_FOOTER),
+		...(links ? [text(links)] : []),
 	]
 	const containers: V2Item[][] = game
 		? [
