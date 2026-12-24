@@ -115,9 +115,7 @@ describe('PeriodWinnersCronService', () => {
 		expect(
 			harness.channelResolver.getPeriodWinnersChannel,
 		).toHaveBeenCalledExactlyOnceWith('guild-1')
-		expect(
-			harness.channelResolver.getBettingChannel,
-		).not.toHaveBeenCalled()
+		expect(harness.channelResolver.getBettingChannel).not.toHaveBeenCalled()
 	})
 
 	it('honors an override instead of looking up either configured channel', async () => {

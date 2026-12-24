@@ -208,7 +208,9 @@ export class PeriodWinnersCronService {
 							this.options.channelId,
 							WINNERS_EVENT,
 						)
-					: await this.channelResolver.getPeriodWinnersChannel(guildId)
+					: await this.channelResolver.getPeriodWinnersChannel(
+							guildId,
+						)
 				if (channel.guild.id !== guildId) {
 					throw new Error(
 						`Winners channel is in a different guild than ${guildId}`,

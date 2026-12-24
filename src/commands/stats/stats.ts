@@ -57,9 +57,7 @@ export class UserCommand extends Subcommand {
 					.addStringOption((option) =>
 						option
 							.setName('sport')
-							.setDescription(
-								'Limit to one sport (default: all)',
-							)
+							.setDescription('Limit to one sport (default: all)')
 							.setRequired(false)
 							.addChoices(
 								{ name: 'NBA', value: 'nba' },

@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mockGetPropBettingStats = vi.fn()
 
-
 vi.mock('../../utils/api/Khronos/stats/stats-wrapper.js', async () => {
 	class PropStatsUnavailableError extends Error {}
 	return {
