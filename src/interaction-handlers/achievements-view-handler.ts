@@ -9,7 +9,6 @@ import {
 	decodeAchievementsView,
 } from '../lib/discord/builders/achievements.js'
 import { profileNoticePayload } from '../lib/discord/builders/profile.js'
-import env from '../lib/startup/env.js'
 import AchievementsWrapper from '../utils/api/Khronos/achievements/achievements-wrapper.js'
 import { logger } from '../utils/logging/WinstonLogger.js'
 import { loadAchievementsView } from '../utils/profile-card/load-achievements.js'
@@ -45,10 +44,6 @@ export class AchievementsViewHandler extends InteractionHandler {
 		}
 		const notice = (message: string) =>
 			interaction.editReply(profileNoticePayload(message))
-
-		if (!env.PROFILE_ENABLED) {
-			return notice('Achievements are not available yet.')
-		}
 
 		let achievements: AchievementsWrapper
 		try {

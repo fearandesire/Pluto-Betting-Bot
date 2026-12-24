@@ -60,16 +60,12 @@ Read directly from `process.env`:
 | Flag | Default | When on | When off | Depends on |
 | --- | --- | --- | --- | --- |
 | `MAINTENANCE_MODE` (**flag**) | off | `/balance`, `/dailyclaim`, `/bet`, `/cancelbet`, `/doubledown`, `/leaderboard` and `/odds` reply with a maintenance notice instead of running. | Commands run normally. | Nothing. |
-| `PROFILE_ENABLED` (**flag**) | off | Registers `/profile` and `/achievements` and lists them in help. | Neither command is registered. | The Khronos achievements API. `.env.example` says to leave it off until that API is deployed. |
-| `PROFILE_VIEWS_ENABLED` (**flag**) | off | `/profile` shows the Components V2 Headline and Trophy Shelf views instead of the profile image. | `/profile` shows the image card. | `PROFILE_ENABLED`. |
-| `STATS_PROPS_ENABLED` (**flag**) | off | Registers `/stats props`, a user's prop prediction hit rate with an optional sport filter. | The subcommand is not registered, and a stale registration answers "Prop stats are not available yet." | Khronos `GET /stats/props/:userId`. `.env.example` says to leave it off until that endpoint is deployed. |
+| `PROFILE_VIEWS_ENABLED` (**flag**) | off | `/profile` shows the Components V2 Headline and Trophy Shelf views instead of the profile image. | `/profile` shows the image card. | The Khronos achievements API. |
 | `PARLAY_ENABLED` (**flag**) | off | `/parlay` and its buttons and modals work for every member. | Only the bot owner (`APP_OWNER_ID`), users in `PARLAY_BETA_USER_IDS` and users on the stored `/parlay-beta` list can use them. Everyone else sees "Parlays aren't available yet." The command stays registered so those users can reach it. | Khronos parlay endpoints. |
 | `PARLAY_BETA_USER_IDS` | empty | Comma-separated Discord user IDs (whitespace ignored) who can use `/parlay` while `PARLAY_ENABLED` is off. A seed: changing it needs a restart. | Empty means no seeded users. | `PARLAY_ENABLED`. `/mybets` keeps showing and cancelling existing parlays for everyone, because it is read-and-cancel only. |
 
 | `BIG_WIN_ANNOUNCEMENTS_ENABLED` | on | Wins with a payout at or above `ANNOUNCE_PAYOUT_THRESHOLD` are announced in the guild's betting channel, at most `ANNOUNCE_MAX_PER_HOUR` per guild in a one-hour window that starts at the first announcement and is shared by replicas using the same Redis. | No announcements. Only `false` turns it off. | Redis. |
 | `RECAP_ENABLED` | on | Starts the weekly recap scheduler. It does not affect period winners or leaderboard posts. | No scheduled weekly recap. Only `false` turns it off. | Khronos recap API. See [Recaps and leaderboard posts](features/recaps-and-leaderboards.md). |
-| `RECAP_NBA_ENABLED` (**flag**) | off | Adds NBA to period-winner posts and to the weekly recap when it falls back to environment targets. A Khronos recap settings row's own NBA setting overrides it for that guild. | NFL only on those paths. | `RECAP_ENABLED` or `PERIOD_WINNERS_ENABLED`. |
-| `PERIOD_WINNERS_ENABLED` (**flag**) | off | Posts weekly and monthly winners to `RECAP_GUILD_IDS`, in `RECAP_CHANNEL_ID` when set. | No period-winner posts. | At least one guild in `RECAP_GUILD_IDS` (or `GUILD_ID`) and the Khronos period-winners API. |
 | `PLUTO_OTEL_ENABLED` | off | See Observability. | No tracing. | An OTLP endpoint. |
 | `USE_MOCK_DATA` (**flag**, use `true`) | off | Local development mode: in-memory cache, no Redis-backed startup services unless system mode is also on, no recap or period-winner schedulers, and `PATREON_API_URL` becomes optional. | Normal operation. | `MOCK_GUILD_BETTING_CHAN_ID` and `DEV_GUILD_GAMES_CATEGORY_ID`. Refused when `NODE_ENV=production`. |
 | `PLUTO_SYSTEM_MODE` and `PLUTO_SYSTEM_ALLOW` (**flags**) | off | Hermetic system-test boot: `TOKEN` becomes optional, Pluto skips the Discord gateway login, and deliveries go to a fake Discord dispatcher. Redis-backed startup services still run, even with `USE_MOCK_DATA` on. | Normal boot. | Both must be on together, and `NODE_ENV` must not be `production`. |
@@ -93,7 +89,7 @@ A won parlay that had cancelled or tied legs shows "Odds Paid" (the odds actuall
 | `ANNOUNCE_PAYOUT_THRESHOLD` | `100` | Minimum payout for a big-win announcement. |
 | `ANNOUNCE_MAX_PER_HOUR` | `5` | Big-win announcements per guild per one-hour window. |
 | `RECAP_CRON` | `0 9 * * 1` | Weekly recap schedule, five fields, matched in UTC. |
-| `RECAP_GUILD_IDS` | `GUILD_ID`, else blank | Comma-separated guilds for period winners and for the weekly recap's environment fallback. |
+| `RECAP_GUILD_IDS` | `GUILD_ID`, else blank | Comma-separated guilds for the weekly recap's environment fallback. |
 | `RECAP_CHANNEL_ID` | unset | Channel for period winners and for the weekly recap's environment fallback. Unset posts to the guild's betting channel. |
 | `PERIOD_WINNERS_WEEKLY_CRON` | `30 9 * * 1` | Weekly winners schedule (UTC). |
 | `PERIOD_WINNERS_MONTHLY_CRON` | `30 9 1 * *` | Monthly winners schedule (UTC). |

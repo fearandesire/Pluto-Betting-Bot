@@ -9,7 +9,6 @@ import {
 	propStatsErrorEmbed,
 } from '../../lib/discord/builders/account.js'
 import { helpfooter } from '../../lib/PlutoConfig.js'
-import env from '../../lib/startup/env.js'
 import StatsWraps, {
 	type PropStatsSport,
 	PropStatsUnavailableError,
@@ -51,25 +50,23 @@ export class UserCommand extends Subcommand {
 								.setDescription('View your h2h betting stats'),
 						),
 				)
-			if (env.STATS_PROPS_ENABLED) {
-				builder.addSubcommand((subcommand) =>
-					subcommand
-						.setName('props')
-						.setDescription('View your prop prediction hit rate')
-						.addStringOption((option) =>
-							option
-								.setName('sport')
-								.setDescription(
-									'Limit to one sport (default: all)',
-								)
-								.setRequired(false)
-								.addChoices(
-									{ name: 'NBA', value: 'nba' },
-									{ name: 'NFL', value: 'nfl' },
-								),
-						),
-				)
-			}
+			builder.addSubcommand((subcommand) =>
+				subcommand
+					.setName('props')
+					.setDescription('View your prop prediction hit rate')
+					.addStringOption((option) =>
+						option
+							.setName('sport')
+							.setDescription(
+								'Limit to one sport (default: all)',
+							)
+							.setRequired(false)
+							.addChoices(
+								{ name: 'NBA', value: 'nba' },
+								{ name: 'NFL', value: 'nfl' },
+							),
+					),
+			)
 			return builder
 		})
 	}
@@ -112,12 +109,6 @@ export class UserCommand extends Subcommand {
 	public async viewPropStats(
 		interaction: Subcommand.ChatInputCommandInteraction,
 	) {
-		if (!env.STATS_PROPS_ENABLED) {
-			return await interaction.reply({
-				content: 'Prop stats are not available yet.',
-				flags: MessageFlags.Ephemeral,
-			})
-		}
 		try {
 			await interaction.deferReply()
 			const sport = interaction.options.getString(

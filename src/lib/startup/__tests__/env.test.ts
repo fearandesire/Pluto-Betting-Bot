@@ -132,26 +132,6 @@ describe('Pluto system startup env gate', () => {
 			}).PROP_CLEANUP_AFTER_GRADED_MINUTES,
 		).toBe(90)
 	})
-
-	it('keeps /profile off unless PROFILE_ENABLED is true', () => {
-		expect(parseStartupEnv(requiredEnv).PROFILE_ENABLED).toBe(false)
-		expect(
-			parseStartupEnv({ ...requiredEnv, PROFILE_ENABLED: 'false' })
-				.PROFILE_ENABLED,
-		).toBe(false)
-		expect(
-			parseStartupEnv({ ...requiredEnv, PROFILE_ENABLED: 'true' })
-				.PROFILE_ENABLED,
-		).toBe(true)
-	})
-
-	it('keeps /stats props off unless STATS_PROPS_ENABLED is true', () => {
-		expect(parseStartupEnv(requiredEnv).STATS_PROPS_ENABLED).toBe(false)
-		expect(
-			parseStartupEnv({ ...requiredEnv, STATS_PROPS_ENABLED: 'true' })
-				.STATS_PROPS_ENABLED,
-		).toBe(true)
-	})
 })
 
 describe('BETTING_OPS_WEBHOOK_URL', () => {

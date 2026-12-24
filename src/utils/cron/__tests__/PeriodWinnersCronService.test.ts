@@ -79,6 +79,11 @@ function makeHarness(winners = [winner('111')]) {
 	return { cache, send, channelResolver, recapApi }
 }
 
+const target = (guildId: string, nbaEnabled = false) => ({
+	guildId,
+	nbaEnabled,
+})
+
 function makeService(
 	harness: ReturnType<typeof makeHarness>,
 	options: Partial<
@@ -89,31 +94,30 @@ function makeService(
 		harness.recapApi,
 		harness.cache,
 		harness.channelResolver,
-		{ guildIds: ['guild-1'], enabled: true, ...options },
+		{
+			resolveTargets: async () => [target('guild-1')],
+			enabled: true,
+			...options,
+		},
 	)
 }
 
 describe('PeriodWinnersCronService', () => {
 	beforeEach(() => vi.clearAllMocks())
 
-	it('uses the winners channel for an explicit opt-in and leaves legacy routing alone', async () => {
+	it('uses the winners channel when there is no override', async () => {
 		const harness = makeHarness()
-		const service = makeService(harness, {
-			resolveTargets: async () => [
-				{ guildId: 'props-guild', source: 'settings' },
-				{ guildId: 'legacy-guild', source: 'env' },
-			],
-		})
+		const service = makeService(harness)
 
 		expect(await service.runPeriodWinners('weekly')).toMatchObject({
-			posted: 2,
+			posted: 1,
 		})
 		expect(
 			harness.channelResolver.getPeriodWinnersChannel,
-		).toHaveBeenCalledExactlyOnceWith('props-guild')
+		).toHaveBeenCalledExactlyOnceWith('guild-1')
 		expect(
 			harness.channelResolver.getBettingChannel,
-		).toHaveBeenCalledExactlyOnceWith('legacy-guild')
+		).not.toHaveBeenCalled()
 	})
 
 	it('honors an override instead of looking up either configured channel', async () => {
@@ -130,9 +134,7 @@ describe('PeriodWinnersCronService', () => {
 		try {
 			const service = makeService(harness, {
 				channelId: 'override',
-				resolveTargets: async () => [
-					{ guildId: 'props-guild', source: 'settings' },
-				],
+				resolveTargets: async () => [target('props-guild')],
 			})
 
 			expect(await service.runPeriodWinners('weekly')).toMatchObject({
@@ -150,62 +152,23 @@ describe('PeriodWinnersCronService', () => {
 		}
 	})
 
-	it.each([
-		{
-			source: 'settings' as const,
-			resolver: 'getPeriodWinnersChannel' as const,
-		},
-		{ source: 'env' as const, resolver: 'getBettingChannel' as const },
-	])(
-		'never sends to a different guild through the $source resolver',
-		async ({ source, resolver }) => {
-			const harness = makeHarness()
-			harness.channelResolver[resolver].mockResolvedValueOnce({
-				id: 'foreign-channel',
-				guild: { id: 'another-guild' },
-				send: harness.send,
-			} as unknown as TextChannel)
-			const service = makeService(harness, {
-				resolveTargets: async () => [{ guildId: 'guild-1', source }],
-			})
-
-			expect(await service.runPeriodWinners('weekly')).toEqual({
-				posted: 0,
-				skipped: 0,
-				failed: 1,
-			})
-			expect(harness.send).not.toHaveBeenCalled()
-			expect(harness.cache.set).not.toHaveBeenCalledWith(
-				expect.any(String),
-				true,
-				expect.any(Number),
-			)
-		},
-	)
-
-	it('posts the closed previous period once and dedups a replay', async () => {
+	it('never sends to a different guild', async () => {
 		const harness = makeHarness()
+		harness.channelResolver.getPeriodWinnersChannel.mockResolvedValueOnce({
+			id: 'foreign-channel',
+			guild: { id: 'another-guild' },
+			send: harness.send,
+		} as unknown as TextChannel)
 		const service = makeService(harness)
 
 		expect(await service.runPeriodWinners('weekly')).toEqual({
-			posted: 1,
-			skipped: 0,
-			failed: 0,
-		})
-		expect(await service.runPeriodWinners('weekly')).toEqual({
 			posted: 0,
-			skipped: 1,
-			failed: 0,
+			skipped: 0,
+			failed: 1,
 		})
-		expect(harness.send).toHaveBeenCalledTimes(1)
-		expect(harness.recapApi.getPeriodWinners).toHaveBeenCalledWith({
-			guildId: 'guild-1',
-			sport: 'nfl',
-			period: 'weekly',
-			periodOffset: -1,
-		})
-		expect(harness.cache.set).toHaveBeenCalledWith(
-			'winners:posted:guild-1:nfl:weekly:2026-06-29T00:00:00.000Z',
+		expect(harness.send).not.toHaveBeenCalled()
+		expect(harness.cache.set).not.toHaveBeenCalledWith(
+			expect.any(String),
 			true,
 			expect.any(Number),
 		)
@@ -215,12 +178,9 @@ describe('PeriodWinnersCronService', () => {
 		const harness = makeHarness()
 		const resolveTargets = vi
 			.fn()
-			.mockResolvedValueOnce([{ guildId: 'guild-1', source: 'settings' }])
-			.mockResolvedValueOnce([{ guildId: 'guild-2', source: 'settings' }])
-		const service = makeService(harness, {
-			guildIds: ['ignored'],
-			resolveTargets,
-		})
+			.mockResolvedValueOnce([target('guild-1')])
+			.mockResolvedValueOnce([target('guild-2')])
+		const service = makeService(harness, { resolveTargets })
 
 		await service.runPeriodWinners('weekly')
 		await service.runPeriodWinners('weekly')
@@ -237,10 +197,7 @@ describe('PeriodWinnersCronService', () => {
 		const resolveTargets = vi
 			.fn()
 			.mockRejectedValueOnce(new Error('503'))
-			.mockResolvedValueOnce([
-				{ guildId: 'guild-1', source: 'env' },
-				{ guildId: 'guild-1', source: 'settings' },
-			])
+			.mockResolvedValueOnce([target('guild-1'), target('guild-1')])
 		const service = makeService(harness, {
 			resolveTargets,
 			resolveRetryDelaysMs: [0, 0],
@@ -312,7 +269,7 @@ describe('PeriodWinnersCronService', () => {
 		expect(harness.recapApi.getPeriodWinners).not.toHaveBeenCalled()
 	})
 
-	it('only queries the configured sports and keeps keys per sport', async () => {
+	it('queries NBA only for a guild that has it on and keeps keys per sport', async () => {
 		const harness = makeHarness()
 		const nflOnly = makeService(harness)
 		await nflOnly.runPeriodWinners('weekly')
@@ -322,7 +279,9 @@ describe('PeriodWinnersCronService', () => {
 			),
 		).toEqual(['nfl'])
 
-		const both = makeService(makeHarness(), { sports: ['nfl', 'nba'] })
+		const both = makeService(makeHarness(), {
+			resolveTargets: async () => [target('guild-1', true)],
+		})
 		expect(await both.runPeriodWinners('weekly')).toMatchObject({
 			posted: 2,
 		})

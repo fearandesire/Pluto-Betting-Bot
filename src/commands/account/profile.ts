@@ -22,7 +22,6 @@ import {
 })
 export class UserCommand extends Command {
 	public override registerApplicationCommands(registry: Command.Registry) {
-		if (!env.PROFILE_ENABLED) return
 		registry.registerChatInputCommand((builder) =>
 			builder //
 				.setName(this.name)
@@ -43,10 +42,6 @@ export class UserCommand extends Command {
 		await interaction.deferReply({ flags: MessageFlags.Ephemeral })
 		const notice = (message: string) =>
 			interaction.editReply(profileNoticePayload(message))
-
-		if (!env.PROFILE_ENABLED) {
-			return notice('Profiles are not available yet.')
-		}
 
 		const target = interaction.options.getUser('user') ?? interaction.user
 		if (target.bot) {

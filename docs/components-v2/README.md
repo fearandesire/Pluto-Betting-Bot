@@ -271,7 +271,7 @@ Status: 📸 before captured · 🔁 migrated · ✅ merged and verified live
 | D4 | /leaderboard | account | `pagination-utilities.ts` | | 📸 |
 | D5 | /stats h2h | account | `commands/stats/stats.ts` | | 📸 |
 | D6 | Welcome DM | account | `WelcomeMessageService` | | 📸 |
-| D7 | /stats props (flag `STATS_PROPS_ENABLED`) | account | `commands/stats/stats.ts` | | 📸 |
+| D7 | /stats props | account | `commands/stats/stats.ts` | | 📸 |
 | D8 | /achievements | account | `lib/discord/builders/achievements.achievementsPayload` | | 🔁 |
 | D9 | /achievements, no application emoji | account | same | | 🔁 |
 | D10 | /profile reply: badge line and Achievements button | account | `lib/discord/builders/profile.profileCardPayload` | | 🔁 |

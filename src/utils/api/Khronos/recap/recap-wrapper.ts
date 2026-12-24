@@ -172,7 +172,7 @@ export default class RecapWrapper
 	): Promise<PeriodWinnersResponse> {
 		if (!this.recapApi.getPeriodWinners) {
 			throw new Error(
-				'Khronos RecapApi.getPeriodWinners is unavailable; update @pluto-khronos/api-client to the release with period winners before enabling PERIOD_WINNERS_ENABLED',
+				'Khronos RecapApi.getPeriodWinners is unavailable; update @pluto-khronos/api-client to the release with period winners',
 			)
 		}
 		const winners = await pTimeout(
