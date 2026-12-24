@@ -45,7 +45,7 @@ export interface RecapCronOptions {
 	enabled?: boolean
 	channelId?: string
 	weekOffset?: number
-	/** Also post an NBA recap per guild (RECAP_NBA_ENABLED). */
+	/** Also post an NBA recap per guild. */
 	nbaEnabled?: boolean
 }
 

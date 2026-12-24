@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toJsonComponents } from '../../lib/discord/v2/__tests__/v2-assert.js'
 
 const mocks = vi.hoisted(() => ({
-	env: { PROFILE_ENABLED: true },
+	env: { PROFILE_VIEWS_ENABLED: false },
 	evaluate: vi.fn(),
 	get: vi.fn(),
 }))
@@ -83,7 +83,6 @@ const texts = (payload: unknown) =>
 describe('AchievementsViewHandler', () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
-		mocks.env.PROFILE_ENABLED = true
 		mocks.evaluate.mockResolvedValue(dto)
 	})
 
@@ -129,19 +128,6 @@ describe('AchievementsViewHandler', () => {
 		expect(texts(interaction.editReply.mock.calls[0][0])[0]).toContain(
 			'Achievements: Harbor',
 		)
-	})
-
-	it('answers not available when profiles are off', async () => {
-		mocks.env.PROFILE_ENABLED = false
-		const interaction = makeInteraction()
-		await makeHandler().run(interaction as never, {
-			targetId: TARGET,
-			page: null,
-		})
-		expect(texts(interaction.editReply.mock.calls[0][0])[0]).toMatch(
-			/not available yet/,
-		)
-		expect(mocks.evaluate).not.toHaveBeenCalled()
 	})
 
 	it('shows a notice when both reads fail', async () => {

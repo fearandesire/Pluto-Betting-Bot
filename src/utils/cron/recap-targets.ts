@@ -31,7 +31,6 @@ export async function resolveRecapTargets(
 	recapApi: Pick<RecapWrapper, 'getSettings'>,
 	envGuildIds: string[],
 	envChannelId: string | undefined,
-	envNbaEnabled: boolean,
 ): Promise<{ targets: RecapGuildTarget[]; source: 'settings' | 'env' }> {
 	try {
 		const rows = await recapApi.getSettings()
@@ -61,45 +60,29 @@ export async function resolveRecapTargets(
 		targets: envGuildIds.map((guildId) => ({
 			guildId,
 			channelId: envChannelId,
-			nbaEnabled: envNbaEnabled,
+			nbaEnabled: false,
 		})),
 	}
 }
 
 export type PeriodWinnersTarget = {
 	guildId: string
-	source: 'settings' | 'env'
+	nbaEnabled: boolean
 }
 
 /**
- * Guilds that get the period winners posts. A guild whose props settings row
- * carries `winners_enabled` follows it, on or off. A guild without that field
- * (no row, or an older Khronos) falls back to the environment: listed in
- * RECAP_GUILD_IDS while PERIOD_WINNERS_ENABLED is on. A failed settings read
- * rejects, because an outage says nothing about which guilds opted out; the
- * caller retries and then skips the run.
+ * Guilds whose props settings turn `winners_enabled` on, each with its own NBA
+ * setting. A failed settings read rejects, because an outage says nothing about
+ * which guilds opted in; the caller retries and then skips the run.
  */
 export async function resolvePeriodWinnersTargets(
 	propSettings: Pick<PropSettingsWrapper, 'list'>,
-	envGuildIds: string[],
-	envEnabled: boolean,
 ): Promise<PeriodWinnersTarget[]> {
 	const rows = await propSettings.list()
-	const decided = new Map<string, boolean>()
-	for (const row of rows) {
-		if (typeof row.winners_enabled === 'boolean') {
-			decided.set(row.guild_id, row.winners_enabled)
-		}
-	}
-	return [
-		...[...decided]
-			.filter(([, enabled]) => enabled)
-			.map(([guildId]) => ({
-				guildId,
-				source: 'settings' as const,
-			})),
-		...Array.from(new Set(envEnabled ? envGuildIds : []))
-			.filter((guildId) => !decided.has(guildId))
-			.map((guildId) => ({ guildId, source: 'env' as const })),
-	]
+	return rows
+		.filter((row) => row.winners_enabled === true)
+		.map((row) => ({
+			guildId: row.guild_id,
+			nbaEnabled: row.nba_enabled === true,
+		}))
 }

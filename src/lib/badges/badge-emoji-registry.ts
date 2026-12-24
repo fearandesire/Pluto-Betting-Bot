@@ -89,11 +89,10 @@ export const getBadgeEmojiRegistry = (): BadgeEmojiRegistry =>
 	service?.current ?? EMPTY_BADGE_EMOJI_REGISTRY
 
 export async function startBadgeEmojiRegistry(opts: {
-	enabled: boolean
 	fetchEmojis: () => Promise<Iterable<EmojiItem>>
 	onError?: (error: unknown) => void
 }): Promise<void> {
-	if (!opts.enabled || service) return
+	if (service) return
 	service = new BadgeEmojiService(opts.fetchEmojis, opts.onError)
 	await service.start()
 }

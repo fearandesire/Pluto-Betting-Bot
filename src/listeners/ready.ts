@@ -37,7 +37,6 @@ export class UserEvent extends Listener {
 			try {
 				const { client } = this.container
 				await startBadgeEmojiRegistry({
-					enabled: env.PROFILE_ENABLED,
 					fetchEmojis: async () =>
 						(await client.application.emojis.fetch()).values(),
 					onError: (error) =>

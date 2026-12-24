@@ -68,7 +68,6 @@ export async function initializeRecapCron(): Promise<RecapCronScheduler | null> 
 							recapApi,
 							envGuildIds,
 							env.RECAP_CHANNEL_ID,
-							env.RECAP_NBA_ENABLED,
 						)
 					).targets,
 				enabled: true,
@@ -96,19 +95,13 @@ export async function initializeRecapCron(): Promise<RecapCronScheduler | null> 
 
 /**
  * Initialize the opt-in period winners posts (weekly and monthly). Each run
- * posts to the guilds whose props settings turn `winners_enabled` on, plus
- * the RECAP_GUILD_IDS guilds with no such setting while PERIOD_WINNERS_ENABLED
- * is on. NBA additionally needs RECAP_NBA_ENABLED. Reuses the recap scheduler
- * for its UTC cron matching and restart catch-up.
+ * posts to the guilds whose props settings turn `winners_enabled` on, with NBA
+ * only where `nba_enabled` is on. Reuses the recap scheduler for its UTC cron
+ * matching and restart catch-up.
  */
 export async function initializePeriodWinnersCron(): Promise<
 	RecapCronScheduler[]
 > {
-	const guildIds = (env.RECAP_GUILD_IDS || process.env.GUILD_ID || '')
-		.split(',')
-		.map((guildId) => guildId.trim())
-		.filter(Boolean)
-
 	if (env.USE_MOCK_DATA) {
 		await logger.info({
 			message: 'period_winners_skipped',
@@ -124,15 +117,9 @@ export async function initializePeriodWinnersCron(): Promise<
 			Cache(),
 			new GuildWrapper(),
 			{
-				resolveTargets: () =>
-					resolvePeriodWinnersTargets(
-						propSettings,
-						guildIds,
-						env.PERIOD_WINNERS_ENABLED,
-					),
+				resolveTargets: () => resolvePeriodWinnersTargets(propSettings),
 				enabled: true,
 				channelId: env.RECAP_CHANNEL_ID,
-				sports: env.RECAP_NBA_ENABLED ? ['nfl', 'nba'] : ['nfl'],
 			},
 		)
 		const schedulers = (
@@ -158,11 +145,6 @@ export async function initializePeriodWinnersCron(): Promise<
 		})
 		await logger.info({
 			message: 'Period winners schedulers initialized and started',
-			metadata: {
-				env_guild_count: guildIds.length,
-				env_enabled: env.PERIOD_WINNERS_ENABLED,
-				nba: env.RECAP_NBA_ENABLED,
-			},
 		})
 		return schedulers
 	} catch (error) {

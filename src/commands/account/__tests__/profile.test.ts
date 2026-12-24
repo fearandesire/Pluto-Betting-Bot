@@ -2,7 +2,7 @@ import { MessageFlags, SlashCommandBuilder } from 'discord.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-	env: { PROFILE_ENABLED: true },
+	env: { PROFILE_VIEWS_ENABLED: false },
 	evaluate: vi.fn(),
 	get: vi.fn(),
 	getProfile: vi.fn(),
@@ -123,7 +123,6 @@ function firstText(payload: unknown): string | undefined {
 describe('/profile', () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
-		mocks.env.PROFILE_ENABLED = true
 		mocks.achievementsAvailable = true
 		mocks.evaluate.mockResolvedValue(dto)
 		mocks.get.mockResolvedValue(dto)
@@ -139,11 +138,6 @@ describe('/profile', () => {
 			command.registerApplicationCommands(registry)
 			return registry
 		}
-
-		it('is not registered unless PROFILE_ENABLED is true', () => {
-			mocks.env.PROFILE_ENABLED = false
-			expect(register().registerChatInputCommand).not.toHaveBeenCalled()
-		})
 
 		it('registers /profile with an optional user option', () => {
 			const registry = register()
@@ -239,16 +233,6 @@ describe('/profile', () => {
 			/not available yet/,
 		)
 		expect(mocks.getProfile).not.toHaveBeenCalled()
-	})
-
-	it('refuses to run while PROFILE_ENABLED is false', async () => {
-		mocks.env.PROFILE_ENABLED = false
-		const interaction = makeInteraction()
-		await run(interaction)
-		expect(firstText(interaction.editReply.mock.calls[0][0])).toMatch(
-			/not available yet/,
-		)
-		expect(mocks.evaluate).not.toHaveBeenCalled()
 	})
 
 	it('rejects bot targets', async () => {
