@@ -15,7 +15,7 @@ try {
 	process.exit(0)
 } catch (error) {
 	process.stderr.write(
-		`No Sentry test event sent: ${error instanceof Error ? error.message : String(error)}\n`,
+		`Sentry test event not confirmed: ${error instanceof Error ? error.message : String(error)}. Check Sentry before running it again.\n`,
 	)
 	process.exit(1)
 }

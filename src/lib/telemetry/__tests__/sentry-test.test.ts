@@ -7,6 +7,7 @@ const logger = vi.hoisted(() => ({ error: vi.fn() }))
 vi.mock('../../../utils/logging/WinstonLogger.js', () => ({ logger }))
 
 const { sendSentryTestEvent } = await import('../sentry-test.js')
+const { setErrorSinkForTests } = await import('../error-reporting.js')
 
 describe('sendSentryTestEvent', () => {
 	const events: Record<string, unknown>[] = []
@@ -74,5 +75,13 @@ describe('sendSentryTestEvent', () => {
 				],
 			},
 		})
+	})
+
+	it('fails when the flush does not finish, even with an event id', async () => {
+		setErrorSinkForTests({ capture: () => {}, flush: async () => false })
+
+		await expect(sendSentryTestEvent(dsn)).rejects.toThrow(
+			'did not leave this process in time',
+		)
 	})
 })

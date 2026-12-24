@@ -60,8 +60,8 @@ Read directly from `process.env`:
 To check that error reporting works, run `node dist/scripts/sentry-test.js` with
 the bot's environment. It sends one test error tagged `sentry_test:true`, waits
 for it to leave the process and exits, without starting the bot. It exits 1 when
-nothing was sent. Confirm the event in Sentry, because exit 0 does not show that
-Sentry accepted it.
+delivery was not confirmed, so check Sentry before running it again. Confirm the
+event in Sentry, because exit 0 does not show that Sentry accepted it.
 
 ## Feature flags
 
