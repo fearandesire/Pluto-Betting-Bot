@@ -211,6 +211,81 @@ describe('predictionPostState', () => {
 		)
 	})
 
+	it('counts an old-layout graded post with no buttons as settled', () => {
+		const embed = propPostEmbed(prop, 'nfl', teams).toJSON()
+		const settledEmbed = propSettlementEmbed(
+			embed,
+			settlement,
+			'players',
+		).toJSON()
+		expect(
+			predictionPostState(
+				message({
+					components: [],
+					embeds: [settledEmbed],
+					v2: false,
+				}),
+			),
+		).toBe('settled')
+	})
+
+	it('leaves an old-layout post with no result alone', () => {
+		const embed = propPostEmbed(prop, 'nfl', teams).toJSON()
+		expect(
+			predictionPostState(
+				message({ components: [], embeds: [embed], v2: false }),
+			),
+		).toBe('not_prediction')
+	})
+
+	it('never matches replies, leaderboards, pending lists or weekly standings', () => {
+		const classic = (
+			title: string,
+			fields: { name: string; value: string }[] = [],
+		) =>
+			message({
+				components: [],
+				embeds: [{ title, fields }],
+				v2: false,
+			})
+		expect(
+			predictionPostState(
+				classic('Prop Result Updated', [
+					{ name: 'Correct Predictions', value: '1' },
+					{ name: 'Incorrect Predictions', value: '0' },
+					{ name: 'Total Predictions', value: '1' },
+				]),
+			),
+		).toBe('not_prediction')
+		expect(predictionPostState(classic('Weekly Leaderboard'))).toBe(
+			'not_prediction',
+		)
+		expect(
+			predictionPostState(classic('Weekly Leaderboard | Week 18')),
+		).toBe('not_prediction')
+		expect(
+			predictionPostState(classic('Active Props - Pending Results')),
+		).toBe('not_prediction')
+		expect(predictionPostState(classic('AllTime Leaderboard'))).toBe(
+			'not_prediction',
+		)
+		const standings = message({
+			components: [
+				{
+					type: 17,
+					components: [
+						{
+							type: 10,
+							content:
+								'### 🏆 Accuracy Challenge\nFinal standings, week of Dec 14 – Dec 20',
+						},
+					],
+				},
+			],
+		})
+		expect(predictionPostState(standings)).toBe('not_prediction')
+	})
+
 	it('reads a legacy embed pair as live until its Result field is set', () => {
 		const embed = propPostEmbed(prop, 'nfl', teams).toJSON()
 		const components = [propPostButtons(prop)]
@@ -231,10 +306,20 @@ describe('predictionPostState', () => {
 			v2: false,
 		})
 		expect(predictionPostState(settled)).toBe('settled')
-		// A Result embed without a Pluto pick button is another message.
+		// Grading removed the buttons from older posts, so the embed alone counts.
 		expect(
 			predictionPostState(
 				message({ components: [], embeds: [settledEmbed], v2: false }),
+			),
+		).toBe('settled')
+		// A Result embed under another title is another message.
+		expect(
+			predictionPostState(
+				message({
+					components: [],
+					embeds: [{ ...settledEmbed, title: 'Prop Result Updated' }],
+					v2: false,
+				}),
 			),
 		).toBe('not_prediction')
 	})

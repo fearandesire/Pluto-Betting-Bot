@@ -22,22 +22,30 @@ Whether `smart` actually changes selection, and which guilds may use it, is deci
 
 Before reposting, Khronos asks Pluto which posted messages still exist with `POST /props/messages/verify`. The body is `{guild_id, messages: [{channel_id, message_id}]}`, up to 50 refs, and the answer is `{results: [{channel_id, message_id, state}]}` in the same order. `state` is `present` when Discord returns the message (Pluto bypasses its cache, so a deleted message is not reported present), `missing` when Discord answers Unknown Message or Unknown Channel, and `unknown` for anything else, such as missing permission, a channel that belongs to a different server than `guild_id`, or a failed call. One bad ref never fails the others. A missing or malformed `guild_id`, malformed ids, a non-list body or more than 50 refs answer `422`. The route uses the same API key as `POST /props/daily`.
 
-## Clearing settled posts
+## Clearing finished posts
 
-`/clearposts` removes Pluto's own Accuracy Challenge posts once every pick on them has a result, so a props channel does not fill up with finished boards. It runs only in a server and every reply is private. Discord shows it to members with Manage Messages by default, and Pluto checks again that the caller has Administrator or Manage Messages for the whole server, because a server can change who sees a command. A Manage Messages overwrite on a single channel is not enough.
+`/clearposts` removes Pluto's own Accuracy Challenge posts once every pick on them has a result, or once their game started more than three days ago, so a props channel does not fill up with finished boards. It runs only in a server and every reply is private. Discord shows it to members with Manage Messages by default, and Pluto checks again that the caller has Administrator or Manage Messages for the whole server, because a server can change who sees a command. A Manage Messages overwrite on a single channel is not enough.
 
 | Subcommand | What it does |
 | --- | --- |
-| `/clearposts now [channel:<text channel>]` | Checks the server's props channel (the predictions channel saved in Khronos), or `channel` for this one run, and deletes the settled posts it finds. The reply counts the posts removed, the open posts left in place and any that could not be deleted, with the reason: Discord rate limits, missing permissions or another failure. A server with no props channel and no `channel` option is told to run `/props enable`. |
+| `/clearposts now [channel:<text channel>]` | Checks the server's props channel (the predictions channel saved in Khronos), or `channel` for this one run, and deletes the finished posts it finds. The reply counts the posts removed, how many of them never got a full result, the open posts left in place and any that could not be deleted, with the reason: Discord rate limits, missing permissions or another failure. A server with no props channel and no `channel` option is told to run `/props enable`. |
 | `/clearposts schedule [time:<HH:MM\|default\|off>]` | With no `time`, shows the server's daily cleanup time. `HH:MM` sets a daily UTC time, `default` goes back to the shared time and `off` stops automatic cleanup. Anything else is refused and nothing changes. |
 
-A post is removed only when Pluto wrote it and it is an Accuracy Challenge post whose picks are all settled:
+A post is removed only when Pluto wrote it, it is an Accuracy Challenge post and either its picks are all settled or its game is long past:
 
 - A Components V2 board counts when it has `prop_<outcome uuid>` button rows. It is settled when the text directly above every such row has a line starting `**Result:`. A row that is locked or greyed out without a result keeps the board.
-- A legacy embed post counts when it has `prop_` buttons, and is settled when its embed has the `🎯 Result` field.
-- Every other message is left alone, including other authors, Pluto's other posts and boards with any pick still open.
+- A legacy embed post counts when it has `prop_` buttons, or when it has no components and its embed is titled `🎯 Accuracy Challenge` with the `🎯 Result` field (grading removed the buttons from older posts). It is settled when its embed has the `🎯 Result` field.
+- Every other message is left alone, including other authors and Pluto's other posts.
 
-Pluto needs View Channel and Read Message History in the channel. With Manage Messages it bulk-deletes posts younger than 14 days, and it deletes older posts, or every post without that permission, one at a time. Deleting its own messages needs no extra permission. One run checks at most the newest 10,000 messages (`PROP_CLEANUP_MAX_SCAN_MESSAGES`), and the reply says so when it stops at that limit.
+A post with a pick still open is removed once its game started more than three days ago (`PROP_CLEANUP_STALE_AFTER_DAYS`). Results normally arrive within about a day of the game, so by then none is normally still coming:
+
+- The start is the latest `<t:…>` time the board shows. A legacy embed post shows no date, so it counts as starting seven days after it was posted, the longest a board stays pickable.
+- Before removing, Pluto asks Khronos for the game's current start. A game moved to a later date keeps its post, and so does a failed lookup, which is tried again on the next run. When Khronos no longer has the pick, the post's own time stands. A run spends at most two minutes on these lookups; old posts it did not reach are checked on the next run.
+- A result that arrives after a post is gone is still recorded by Khronos. Only a later correction posts a notice in the channel.
+
+A deleted Discord message cannot be restored. `/clearposts schedule time:off` stops automatic removal; `/clearposts now` still removes when someone runs it.
+
+Pluto needs View Channel and Read Message History in the channel. With Manage Messages it bulk-deletes posts younger than 14 days, and it deletes older posts, or every post without that permission, one at a time. Discord paces single deletes at about one a second, so clearing hundreds of old posts takes several minutes. Deleting its own messages needs no extra permission. One run checks at most the newest 10,000 messages (`PROP_CLEANUP_MAX_SCAN_MESSAGES`), and the reply says so when it stops at that limit.
 
 Automatic cleanup runs every server at 07:30 UTC unless the server picked another time or turned it off. That is 30 minutes before Khronos's shared daily props post at 08:00 UTC, so the channel is clear before the next board. A server with its own Khronos post time, or a deployment that overrides the props cron, should set a matching cleanup time. The setting lives in Pluto's Redis, in the hash `props:cleanup:schedule` (field: guild id, value: `HH:MM` or `off`, missing means the default). The scheduler checks every 30 seconds once the Discord client is ready. A server is due any time after its UTC time on a day it has not run, so a slow tick or a restart never skips a day. It claims `props:cleanup:run:<guild>:<YYYY-MM-DD>` with `SET NX` (48 hour expiry), so each server is cleaned at most once a day across replicas. A run that Discord rate-limits, or that fails because Discord or Khronos is unavailable, gives the claim back and is tried again after 10 minutes. Missing permissions or a missing channel wait for the next day.
 

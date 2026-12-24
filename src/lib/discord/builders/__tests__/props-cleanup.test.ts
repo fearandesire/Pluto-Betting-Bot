@@ -111,7 +111,7 @@ describe('cleanup reply copy', () => {
 		expect(text).toContain('**Still open:** 1 post left in place.')
 		expect(text).toContain('until every pick on it has a result')
 		expect(text).toContain(
-			'Only Accuracy Challenge posts made by Pluto with a result on every pick are removed.',
+			'Only Accuracy Challenge posts made by Pluto are removed: a result on every pick, or a game that started more than 3 days ago.',
 		)
 	})
 
@@ -266,5 +266,52 @@ describe('cleanup reply copy', () => {
 	it('answers a missing configured channel with the no-channel copy', () => {
 		const payload = cleanupResultPayload({ kind: 'no_channel' })
 		expect(allText(payload)).toContain('No props channel set up')
+	})
+})
+
+describe('cleanup copy for posts whose game is long past', () => {
+	const counts = {
+		scanned: 70,
+		settled: 3,
+		expired: 58,
+		removed: 61,
+		keptLive: 1,
+		untouched: 8,
+		truncated: false,
+	}
+
+	it('says how many removed posts never showed a result', () => {
+		const text = resultText({
+			kind: 'cleaned',
+			channelId: '123',
+			counts,
+			failedToRemove: 0,
+		})
+
+		expect(text).toContain(
+			'**Removed:** 61 Accuracy Challenge posts from <#123>.',
+		)
+		expect(text).toContain(
+			'**Old games:** 58 had no result on every pick. Their games started more than 3 days ago.',
+		)
+		expect(text).toContain(
+			'It stays until every pick on it has a result, or until 3 days after its game started.',
+		)
+		expect(text).toContain(
+			'Only Accuracy Challenge posts made by Pluto are removed: a result on every pick, or a game that started more than 3 days ago.',
+		)
+	})
+
+	it('tells the schedule reader that old games are removed too', () => {
+		const text = allText(
+			cleanupSchedulePayload(
+				{ enabled: true, time: '07:30' },
+				{ staleAfterDays: 5 },
+			),
+		)
+
+		expect(text).toContain(
+			'so are posts whose game started more than 5 days ago, even if a pick never got a result.',
+		)
 	})
 })

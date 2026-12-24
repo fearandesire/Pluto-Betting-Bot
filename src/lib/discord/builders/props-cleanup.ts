@@ -1,5 +1,8 @@
 import type { CleanupResult } from '../../../utils/props/PropCleanupService.js'
-import { PROP_CLEANUP_MAX_SCAN_MESSAGES } from '../../../utils/props/prop-cleanup-limits.js'
+import {
+	PROP_CLEANUP_MAX_SCAN_MESSAGES,
+	PROP_CLEANUP_STALE_AFTER_DAYS,
+} from '../../../utils/props/prop-cleanup-limits.js'
 import type { CleanupSchedule } from '../../../utils/props/prop-cleanup-schedule.js'
 import { accent, divider, footer, text, v2Payload } from '../v2/kit.js'
 
@@ -40,11 +43,21 @@ function afterGraded(minutes: number): string {
 	return `about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} after`
 }
 
+const daysAgo = (days: number) => `${days} ${days === 1 ? 'day' : 'days'}`
+
+const removalRule = (days: number) =>
+	`Only Accuracy Challenge posts made by Pluto are removed: a result on every pick, or a game that started more than ${daysAgo(days)} ago.`
+
 export function cleanupSchedulePayload(
 	schedule: CleanupSchedule,
-	opts: { saved?: boolean; gradedMinutes?: number } = {},
+	opts: {
+		saved?: boolean
+		gradedMinutes?: number
+		staleAfterDays?: number
+	} = {},
 ) {
 	const graded = afterGraded(opts.gradedMinutes ?? 60)
+	const stale = daysAgo(opts.staleAfterDays ?? PROP_CLEANUP_STALE_AFTER_DAYS)
 	const blocks = [
 		text(
 			opts.saved
@@ -58,7 +71,7 @@ export function cleanupSchedulePayload(
 		),
 		text(
 			schedule.enabled
-				? 'The daily check removes any settled Accuracy Challenge post that was missed. Only posts Pluto made where every pick has a result are removed; open posts and other messages are left alone.'
+				? `The daily check catches any Accuracy Challenge post that was missed. Posts Pluto made where every pick has a result are removed, and so are posts whose game started more than ${stale} ago, even if a pick never got a result. Newer open posts and other messages are left alone.`
 				: 'Pluto will not remove settled posts on its own. Posts stay until someone runs /clearposts now.',
 		),
 		divider(),
@@ -177,17 +190,24 @@ function problemPayload(problem: Extract<CleanupResult, { kind: 'problem' }>) {
 	}
 }
 
-function cleanedPayload(result: Extract<CleanupResult, { kind: 'cleaned' }>) {
+function cleanedPayload(
+	result: Extract<CleanupResult, { kind: 'cleaned' }>,
+	staleAfterDays: number,
+) {
 	const { counts, channelId, failedToRemove, failure } = result
 	const channel = channelMention(channelId)
+	const expired = counts.expired ?? 0
+	const found = counts.settled + expired
+	const kind = expired > 0 ? '' : 'settled '
+	const untilStale = `or until ${daysAgo(staleAfterDays)} after `
 
-	if (counts.settled === 0) {
+	if (found === 0) {
 		const lines = [
 			`Pluto found no settled Accuracy Challenge posts in ${channel} to remove.`,
 		]
 		if (counts.keptLive > 0) {
 			lines.push(
-				`There ${counts.keptLive === 1 ? 'is' : 'are'} ${counts.keptLive} open Accuracy Challenge ${postWord(counts.keptLive)} in ${channel}. ${counts.keptLive === 1 ? 'It stays' : 'They stay'} until every pick on ${counts.keptLive === 1 ? 'it' : 'them'} has a result.`,
+				`There ${counts.keptLive === 1 ? 'is' : 'are'} ${counts.keptLive} open Accuracy Challenge ${postWord(counts.keptLive)} in ${channel}. ${counts.keptLive === 1 ? 'It stays' : 'They stay'} until every pick on ${counts.keptLive === 1 ? 'it' : 'them'} has a result, ${untilStale}${counts.keptLive === 1 ? 'its game' : 'their games'} started.`,
 			)
 		}
 		if (counts.truncated) lines.push(LIMIT_LINE)
@@ -197,9 +217,7 @@ function cleanedPayload(result: Extract<CleanupResult, { kind: 'cleaned' }>) {
 				text('### No settled posts to clear'),
 				text(lines.join('\n')),
 				divider(),
-				footer(
-					'Only Accuracy Challenge posts made by Pluto with a result on every pick are removed.',
-				),
+				footer(removalRule(staleAfterDays)),
 			],
 		})
 	}
@@ -207,20 +225,25 @@ function cleanedPayload(result: Extract<CleanupResult, { kind: 'cleaned' }>) {
 	const lines: string[] = []
 	if (failedToRemove === 0) {
 		lines.push(
-			`**Removed:** ${counts.removed} settled Accuracy Challenge ${postWord(counts.removed)} from ${channel}.`,
+			`**Removed:** ${counts.removed} ${kind}Accuracy Challenge ${postWord(counts.removed)} from ${channel}.`,
 		)
 	} else if (counts.removed === 0) {
 		lines.push(
-			`**Removed:** none of the ${counts.settled} settled Accuracy Challenge ${postWord(counts.settled)} in ${channel}.`,
+			`**Removed:** none of the ${found} ${kind}Accuracy Challenge ${postWord(found)} in ${channel}.`,
 		)
 	} else {
 		lines.push(
-			`**Removed:** ${counts.removed} of the ${counts.settled} settled Accuracy Challenge ${postWord(counts.settled)} from ${channel}.`,
+			`**Removed:** ${counts.removed} of the ${found} ${kind}Accuracy Challenge ${postWord(found)} from ${channel}.`,
+		)
+	}
+	if (expired > 0) {
+		lines.push(
+			`**Old games:** ${expired} had no result on every pick. ${expired === 1 ? 'Its game' : 'Their games'} started more than ${daysAgo(staleAfterDays)} ago.`,
 		)
 	}
 	if (counts.keptLive > 0) {
 		lines.push(
-			`**Still open:** ${counts.keptLive} ${postWord(counts.keptLive)} left in place. ${counts.keptLive === 1 ? 'It stays' : 'They stay'} until every pick on ${counts.keptLive === 1 ? 'it' : 'them'} has a result.`,
+			`**Still open:** ${counts.keptLive} ${postWord(counts.keptLive)} left in place. ${counts.keptLive === 1 ? 'It stays' : 'They stay'} until every pick on ${counts.keptLive === 1 ? 'it' : 'them'} has a result, ${untilStale}${counts.keptLive === 1 ? 'its game' : 'their games'} started.`,
 		)
 	}
 	if (failedToRemove > 0) {
@@ -240,17 +263,18 @@ function cleanedPayload(result: Extract<CleanupResult, { kind: 'cleaned' }>) {
 	}
 	if (counts.truncated) lines.push(LIMIT_LINE)
 
+	const subject = expired > 0 ? 'Old posts' : 'Settled posts'
 	const heading =
 		failedToRemove === 0
-			? '### Settled posts cleared'
+			? `### ${subject} cleared`
 			: counts.removed === 0
-				? '### Settled posts could not be removed'
-				: '### Settled posts partly cleared'
+				? `### ${subject} could not be removed`
+				: `### ${subject} partly cleared`
 	return v2Payload({
 		accent: accent(
 			failedToRemove === 0
 				? 'success'
-				: failedToRemove === counts.settled
+				: failedToRemove === found
 					? 'error'
 					: 'warning',
 		),
@@ -258,15 +282,19 @@ function cleanedPayload(result: Extract<CleanupResult, { kind: 'cleaned' }>) {
 			text(heading),
 			text(lines.join('\n')),
 			divider(),
-			footer(
-				'Only Accuracy Challenge posts made by Pluto with a result on every pick are removed.',
-			),
+			footer(removalRule(staleAfterDays)),
 		],
 	})
 }
 
-export function cleanupResultPayload(result: CleanupResult) {
+export function cleanupResultPayload(
+	result: CleanupResult,
+	opts: { staleAfterDays?: number } = {},
+) {
 	if (result.kind === 'no_channel') return cleanupNoChannelPayload()
 	if (result.kind === 'problem') return problemPayload(result)
-	return cleanedPayload(result)
+	return cleanedPayload(
+		result,
+		opts.staleAfterDays ?? PROP_CLEANUP_STALE_AFTER_DAYS,
+	)
 }

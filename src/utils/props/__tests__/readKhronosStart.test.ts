@@ -53,6 +53,15 @@ describe('readKhronosStart', () => {
 		)
 	})
 
+	it.each([null, '', 'TBD'])(
+		'throws on a start time of %j so it is never read as gone',
+		async (commence_time) => {
+			reply.next = async () =>
+				json(200, { outcomes: [], event_context: { commence_time } })
+			await expect(failureOf('outcome-1')).resolves.toBe('Error')
+		},
+	)
+
 	it.each([404, 410])('reads %s as the game being gone', async (status) => {
 		reply.next = async () => json(status, { message: 'gone' })
 		await expect(readKhronosStart('outcome-1')).resolves.toBeNull()

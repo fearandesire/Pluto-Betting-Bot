@@ -46,7 +46,9 @@ export function canClearPosts(
 	],
 })
 export class UserCommand extends Subcommand {
-	private cleanup = new PropCleanupService()
+	private cleanup = new PropCleanupService({
+		staleAfterDays: env.PROP_CLEANUP_STALE_AFTER_DAYS,
+	})
 	private cleanupStore = new PropCleanupStore()
 
 	public override registerApplicationCommands(registry: Subcommand.Registry) {
@@ -63,7 +65,7 @@ export class UserCommand extends Subcommand {
 						subcommand
 							.setName('now')
 							.setDescription(
-								"Remove Pluto's settled Accuracy Challenge posts from this server now",
+								"Remove Pluto's finished and old Accuracy Challenge posts from this server now",
 							)
 							.addChannelOption((option) =>
 								option
@@ -122,7 +124,11 @@ export class UserCommand extends Subcommand {
 			const result = channel
 				? await this.cleanup.cleanChannel(guildId, channel.id)
 				: await this.cleanup.cleanConfiguredChannel(guildId)
-			return interaction.editReply(cleanupResultPayload(result))
+			return interaction.editReply(
+				cleanupResultPayload(result, {
+					staleAfterDays: env.PROP_CLEANUP_STALE_AFTER_DAYS,
+				}),
+			)
 		} catch (error) {
 			this.container.logger.error(error)
 			return interaction.editReply(
@@ -153,6 +159,7 @@ export class UserCommand extends Subcommand {
 				return interaction.editReply(
 					cleanupSchedulePayload(schedule, {
 						gradedMinutes: env.PROP_CLEANUP_AFTER_GRADED_MINUTES,
+						staleAfterDays: env.PROP_CLEANUP_STALE_AFTER_DAYS,
 					}),
 				)
 			} catch (error) {
@@ -182,6 +189,7 @@ export class UserCommand extends Subcommand {
 			cleanupSchedulePayload(scheduleFromStored(parsed.value), {
 				saved: true,
 				gradedMinutes: env.PROP_CLEANUP_AFTER_GRADED_MINUTES,
+				staleAfterDays: env.PROP_CLEANUP_STALE_AFTER_DAYS,
 			}),
 		)
 	}

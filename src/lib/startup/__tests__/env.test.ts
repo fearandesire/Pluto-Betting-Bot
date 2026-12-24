@@ -132,6 +132,18 @@ describe('Pluto system startup env gate', () => {
 			}).PROP_CLEANUP_AFTER_GRADED_MINUTES,
 		).toBe(90)
 	})
+
+	it('keeps a post with no result for 3 days after its game unless told otherwise', () => {
+		expect(parseStartupEnv(requiredEnv).PROP_CLEANUP_STALE_AFTER_DAYS).toBe(
+			3,
+		)
+		expect(
+			parseStartupEnv({
+				...requiredEnv,
+				PROP_CLEANUP_STALE_AFTER_DAYS: '5',
+			}).PROP_CLEANUP_STALE_AFTER_DAYS,
+		).toBe(5)
+	})
 })
 
 describe('BETTING_OPS_WEBHOOK_URL', () => {

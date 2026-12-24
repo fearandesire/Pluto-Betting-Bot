@@ -256,7 +256,10 @@ setTimeout(async () => {
 		leaderboardSchedulers = await initializeLeaderboardAutoPostCrons()
 		getPropBoardLocker().start()
 		const resultsStayMs = env.PROP_CLEANUP_AFTER_GRADED_MINUTES * 60_000
-		getPropCleanupScheduler(resultsStayMs).start()
+		getPropCleanupScheduler({
+			minSettledAgeMs: resultsStayMs,
+			staleAfterDays: env.PROP_CLEANUP_STALE_AFTER_DAYS,
+		}).start()
 		new PropGradedBoardRemover({ delayMs: resultsStayMs }).start()
 		getPropBoardLinks().start()
 	} catch (error) {

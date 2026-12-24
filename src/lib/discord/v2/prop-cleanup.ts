@@ -10,6 +10,7 @@ const SECTION = 9
 const TEXT_DISPLAY = 10
 const RESULT_PREFIX = '**Result:'
 const LEGACY_RESULT_FIELD = '🎯 Result'
+const LEGACY_POST_TITLE = '🎯 Accuracy Challenge'
 
 /** What cleanup reads from a channel message. */
 export type CleanupMessage = Pick<Message, 'flags' | 'components' | 'embeds'>
@@ -125,6 +126,71 @@ function collectPickUnits(
 	}
 }
 
+const TIMESTAMP_PATTERN = /<t:(\d+)(?::[tTdDfFR])?>/g
+
+/**
+ * The latest game time a post shows, in epoch ms. Null for the older embed
+ * posts, whose game time has no date.
+ */
+export function predictionPostStartMs(message: CleanupMessage): number | null {
+	let latest: number | null = null
+	const visit = (node: ComponentJson) => {
+		if (node.type === TEXT_DISPLAY && typeof node.content === 'string') {
+			for (const match of node.content.matchAll(TIMESTAMP_PATTERN)) {
+				latest = Math.max(latest ?? 0, Number(match[1]) * 1000)
+			}
+		}
+		for (const child of node.components ?? []) visit(child)
+	}
+	for (const node of toComponentJsonList(message.components ?? []))
+		visit(node)
+	return latest
+}
+
+/**
+ * The outcome behind a post's first pick button, or null without one. Older
+ * buttons put the side before the id, as in `prop_over_<uuid>`.
+ */
+export function predictionPostOutcomeUuid(
+	message: CleanupMessage,
+): string | null {
+	const find = (node: ComponentJson): string | null => {
+		if (hasPropButton(node)) {
+			const id = String(node.custom_id)
+			return id.slice(id.lastIndexOf('_') + 1) || null
+		}
+		const accessory = accessoryOf(node)
+		for (const child of [
+			...(node.components ?? []),
+			...(accessory ? [accessory] : []),
+		]) {
+			const found = find(child)
+			if (found) return found
+		}
+		return null
+	}
+	for (const node of toComponentJsonList(message.components ?? [])) {
+		const found = find(node)
+		if (found) return found
+	}
+	return null
+}
+
+/**
+ * An old-layout post whose buttons were removed when it was graded. Only the
+ * Accuracy Challenge embed with its Result field counts; replies, leaderboards
+ * and other embeds never carry that title and field together.
+ */
+function legacyGradedEmbed(list: CleanupMessage['embeds']): boolean {
+	return (list ?? []).some(
+		(embed) =>
+			embed.title === LEGACY_POST_TITLE &&
+			(embed.fields ?? []).some(
+				(field) => field.name === LEGACY_RESULT_FIELD,
+			),
+	)
+}
+
 /**
  * Whether a message is a Pluto prediction post and, if so, whether every pick
  * on it shows a graded result. Posts whose picks are partly open are `live`;
@@ -139,6 +205,9 @@ export function predictionPostState(
 		collectPickUnits(components, units)
 		if (units.length === 0) return 'not_prediction'
 		return units.every((unit) => unit.settled) ? 'settled' : 'live'
+	}
+	if (components.length === 0) {
+		return legacyGradedEmbed(message.embeds) ? 'settled' : 'not_prediction'
 	}
 	if (!components.some(hasPropControl)) return 'not_prediction'
 	const settled = (message.embeds ?? []).some((embed) =>
