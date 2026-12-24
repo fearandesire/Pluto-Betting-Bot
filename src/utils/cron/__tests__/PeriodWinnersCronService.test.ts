@@ -172,6 +172,34 @@ describe('PeriodWinnersCronService', () => {
 		)
 	})
 
+	it('posts the closed previous period once and dedups a replay', async () => {
+		const harness = makeHarness()
+		const service = makeService(harness)
+
+		expect(await service.runPeriodWinners('weekly')).toEqual({
+			posted: 1,
+			skipped: 0,
+			failed: 0,
+		})
+		expect(await service.runPeriodWinners('weekly')).toEqual({
+			posted: 0,
+			skipped: 1,
+			failed: 0,
+		})
+		expect(harness.send).toHaveBeenCalledTimes(1)
+		expect(harness.recapApi.getPeriodWinners).toHaveBeenCalledWith({
+			guildId: 'guild-1',
+			sport: 'nfl',
+			period: 'weekly',
+			periodOffset: -1,
+		})
+		expect(harness.cache.set).toHaveBeenCalledWith(
+			'winners:posted:guild-1:nfl:weekly:2026-06-29T00:00:00.000Z',
+			true,
+			expect.any(Number),
+		)
+	})
+
 	it('re-reads its guilds on every run so a settings change applies', async () => {
 		const harness = makeHarness()
 		const resolveTargets = vi
