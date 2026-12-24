@@ -181,8 +181,8 @@ export function predictionPostOutcomeUuid(
  * Accuracy Challenge embed with its Result field counts; replies, leaderboards
  * and other embeds never carry that title and field together.
  */
-function legacyGradedEmbed(embeds: CleanupMessage['embeds']): boolean {
-	return (embeds ?? []).some(
+function legacyGradedEmbed(list: CleanupMessage['embeds']): boolean {
+	return (list ?? []).some(
 		(embed) =>
 			embed.title === LEGACY_POST_TITLE &&
 			(embed.fields ?? []).some(
