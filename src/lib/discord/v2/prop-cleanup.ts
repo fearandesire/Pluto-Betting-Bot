@@ -10,6 +10,7 @@ const SECTION = 9
 const TEXT_DISPLAY = 10
 const RESULT_PREFIX = '**Result:'
 const LEGACY_RESULT_FIELD = '🎯 Result'
+const LEGACY_POST_TITLE = '🎯 Accuracy Challenge'
 
 /** What cleanup reads from a channel message. */
 export type CleanupMessage = Pick<Message, 'flags' | 'components' | 'embeds'>
@@ -176,6 +177,21 @@ export function predictionPostOutcomeUuid(
 }
 
 /**
+ * An old-layout post whose buttons were removed when it was graded. Only the
+ * Accuracy Challenge embed with its Result field counts; replies, leaderboards
+ * and other embeds never carry that title and field together.
+ */
+function legacyGradedEmbed(embeds: CleanupMessage['embeds']): boolean {
+	return (embeds ?? []).some(
+		(embed) =>
+			embed.title === LEGACY_POST_TITLE &&
+			(embed.fields ?? []).some(
+				(field) => field.name === LEGACY_RESULT_FIELD,
+			),
+	)
+}
+
+/**
  * Whether a message is a Pluto prediction post and, if so, whether every pick
  * on it shows a graded result. Posts whose picks are partly open are `live`;
  * correction notices, replies and every other message are `not_prediction`.
@@ -189,6 +205,9 @@ export function predictionPostState(
 		collectPickUnits(components, units)
 		if (units.length === 0) return 'not_prediction'
 		return units.every((unit) => unit.settled) ? 'settled' : 'live'
+	}
+	if (components.length === 0) {
+		return legacyGradedEmbed(message.embeds) ? 'settled' : 'not_prediction'
 	}
 	if (!components.some(hasPropControl)) return 'not_prediction'
 	const settled = (message.embeds ?? []).some((embed) =>

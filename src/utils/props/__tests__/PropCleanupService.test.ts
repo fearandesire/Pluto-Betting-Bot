@@ -290,6 +290,48 @@ describe('PropCleanupService', () => {
 		expect(channel.bulkDelete).not.toHaveBeenCalled()
 	})
 
+	it('removes an old-layout graded post whose buttons are gone and leaves replies alone', async () => {
+		const graded = legacyPost(true)
+		const messages = [
+			{
+				...botMessage('old-graded', []),
+				flags: CLASSIC_FLAGS,
+				embeds: graded.embeds,
+			},
+			{
+				...botMessage('old-reply', []),
+				flags: CLASSIC_FLAGS,
+				embeds: [
+					{
+						title: 'Prop Result Updated',
+						fields: [{ name: 'Correct Predictions', value: '1' }],
+					},
+				],
+			},
+			{
+				...botMessage('old-leaderboard', []),
+				flags: CLASSIC_FLAGS,
+				embeds: [{ title: 'Weekly Leaderboard', fields: [] }],
+			},
+			{
+				...botMessage('old-pending', []),
+				flags: CLASSIC_FLAGS,
+				embeds: [
+					{ title: 'Active Props - Pending Results', fields: [] },
+				],
+			},
+		]
+		const { client, deletedIds } = makeChannel(messages)
+		cleanup = new PropCleanupService({ client: () => client as never })
+
+		const result = await cleanup.cleanChannel(GUILD_ID, CHANNEL_ID)
+
+		expect(deletedIds).toEqual(['old-graded'])
+		expect(result).toMatchObject({
+			counts: { settled: 1, removed: 1, untouched: 3 },
+		})
+	})
+
 	it('bulk deletes recent posts when Pluto has Manage Messages and deletes old ones one by one', async () => {
 		const recent = snowflakeAt(NOW - 60 * 60 * 1000, 1)
 		const old = snowflakeAt(NOW - 20 * 24 * 60 * 60 * 1000, 2)

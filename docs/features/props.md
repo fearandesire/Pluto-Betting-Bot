@@ -34,7 +34,7 @@ Before reposting, Khronos asks Pluto which posted messages still exist with `POS
 A post is removed only when Pluto wrote it, it is an Accuracy Challenge post and either its picks are all settled or its game is long past:
 
 - A Components V2 board counts when it has `prop_<outcome uuid>` button rows. It is settled when the text directly above every such row has a line starting `**Result:`. A row that is locked or greyed out without a result keeps the board.
-- A legacy embed post counts when it has `prop_` buttons, and is settled when its embed has the `🎯 Result` field.
+- A legacy embed post counts when it has `prop_` buttons, or when it has no components and its embed is titled `🎯 Accuracy Challenge` with the `🎯 Result` field (grading removed the buttons from older posts). It is settled when its embed has the `🎯 Result` field.
 - Every other message is left alone, including other authors and Pluto's other posts.
 
 A post with a pick still open is removed once its game started more than three days ago (`PROP_CLEANUP_STALE_AFTER_DAYS`). Results normally arrive within about a day of the game, so by then none is normally still coming:
@@ -45,7 +45,7 @@ A post with a pick still open is removed once its game started more than three d
 
 A deleted Discord message cannot be restored. `/clearposts schedule time:off` stops automatic removal; `/clearposts now` still removes when someone runs it.
 
-Pluto needs View Channel and Read Message History in the channel. With Manage Messages it bulk-deletes posts younger than 14 days, and it deletes older posts, or every post without that permission, one at a time. Deleting its own messages needs no extra permission. One run checks at most the newest 10,000 messages (`PROP_CLEANUP_MAX_SCAN_MESSAGES`), and the reply says so when it stops at that limit.
+Pluto needs View Channel and Read Message History in the channel. With Manage Messages it bulk-deletes posts younger than 14 days, and it deletes older posts, or every post without that permission, one at a time. Discord paces single deletes at about one a second, so clearing hundreds of old posts takes several minutes. Deleting its own messages needs no extra permission. One run checks at most the newest 10,000 messages (`PROP_CLEANUP_MAX_SCAN_MESSAGES`), and the reply says so when it stops at that limit.
 
 Automatic cleanup runs every server at 07:30 UTC unless the server picked another time or turned it off. That is 30 minutes before Khronos's shared daily props post at 08:00 UTC, so the channel is clear before the next board. A server with its own Khronos post time, or a deployment that overrides the props cron, should set a matching cleanup time. The setting lives in Pluto's Redis, in the hash `props:cleanup:schedule` (field: guild id, value: `HH:MM` or `off`, missing means the default). The scheduler checks every 30 seconds once the Discord client is ready. A server is due any time after its UTC time on a day it has not run, so a slow tick or a restart never skips a day. It claims `props:cleanup:run:<guild>:<YYYY-MM-DD>` with `SET NX` (48 hour expiry), so each server is cleaned at most once a day across replicas. A run that Discord rate-limits, or that fails because Discord or Khronos is unavailable, gives the claim back and is tried again after 10 minutes. Missing permissions or a missing channel wait for the next day.
 
