@@ -936,6 +936,81 @@ describe('NotificationService.processPropSettled', () => {
 		)
 	})
 
+	it('does not announce an older correction after a newer one and cleanup', async () => {
+		const store = new Map<string, string>()
+		mocks.redisSet.mockImplementation(
+			async (key: string, value: string) => {
+				store.set(key, value)
+				return 'OK'
+			},
+		)
+		mocks.redisGet.mockImplementation(
+			async (key: string) => store.get(key) ?? null,
+		)
+		const message = {
+			id: 'message-1',
+			embeds: [],
+			components: propBoardPayload({
+				props: [
+					{
+						commence_time: '2026-10-04T20:25:00Z',
+						market_key: 'player_points',
+						description: 'Stephen Curry',
+						point: 35.5,
+						over: {
+							outcome_uuid: 'over-1',
+							outcome_name: 'Over',
+							price: -115,
+						},
+						under: {
+							outcome_uuid: 'under-1',
+							outcome_name: 'Under',
+							price: 105,
+						},
+					},
+				] as never,
+				sport: 'nba',
+				teams: {
+					homeAbbrev: ['GSW'],
+					awayAbbrev: ['LAL'],
+					homeColor: 1,
+				},
+			}).components,
+			flags: { has: () => true },
+			edit: vi.fn(),
+		} as any
+		const send = vi.fn().mockResolvedValue({ id: 'correction-1' })
+		const fetch = vi.fn().mockResolvedValue(message)
+		mocks.fetchChannel.mockResolvedValue({
+			guildId: 'guild-1',
+			isTextBased: () => true,
+			send,
+			messages: { fetch },
+		})
+		const service = new NotificationService()
+		await service.processPropSettled({
+			...payload,
+			outcome_uuid: 'under-1',
+			correction: true,
+			supersedes_result: 'lost',
+			revision: 2,
+		})
+		send.mockClear()
+		fetch.mockRejectedValue(
+			Object.assign(new Error('Unknown Message'), { code: 10008 }),
+		)
+
+		await service.processPropSettled({
+			...payload,
+			outcome_uuid: 'over-1',
+			correction: true,
+			supersedes_result: 'lost',
+			revision: 1,
+		})
+
+		expect(send).not.toHaveBeenCalled()
+	})
+
 	it('queues a board for removal only once its last pick is graded', async () => {
 		const prop = (side: number, description: string) => ({
 			commence_time: '2026-10-04T20:25:00Z',

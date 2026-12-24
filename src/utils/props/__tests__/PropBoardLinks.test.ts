@@ -221,6 +221,107 @@ describe('PropBoardLinks', () => {
 		expect(edits).toBe(1)
 	})
 
+	const restarted = () =>
+		new PropBoardLinks({
+			redis,
+			lockStore: new PropBoardLockStore(redis),
+			now: () => now,
+			client: () =>
+				({
+					isReady: () => true,
+					channels: {
+						fetch: async () => ({
+							isTextBased: () => true,
+							messages: {
+								fetch: async ({
+									message,
+								}: {
+									message: string
+								}) => {
+									const components = channel.get(message)
+									if (!components) throw discordError(10008)
+									return {
+										components,
+										edit: async (next: {
+											components: Component[]
+										}) => {
+											edits++
+											channel.set(
+												message,
+												next.components,
+											)
+										},
+									}
+								},
+							},
+						}),
+					},
+				}) as never,
+		})
+
+	it('clears links to a board deleted while Pluto was offline', async () => {
+		const first = await post(0, 'game-a')
+		const second = await post(1, 'game-a')
+		now += PROP_BOARD_LINKS_SETTLE_MS
+		await links.refresh()
+		channel.delete(first)
+
+		const next = restarted()
+		await next.refresh()
+		now += PROP_BOARD_LINKS_SETTLE_MS
+		await next.refresh()
+
+		expect(lineOf(second)).toBeNull()
+	})
+
+	it('finishes a redraw that a restart cut short', async () => {
+		const first = await post(0, 'game-a')
+		const second = await post(1, 'game-b')
+		now += PROP_BOARD_LINKS_SETTLE_MS
+		await links.refresh()
+		channel.delete(first)
+		await links.forget(ref, [first])
+		now += PROP_BOARD_LINKS_SETTLE_MS
+		const stuck = vi
+			.spyOn(PropBoardLockStore.prototype, 'claimEditLock')
+			.mockReturnValueOnce(new Promise(() => {}))
+		void links.refresh()
+		await vi.waitFor(() => expect(stuck).toHaveBeenCalled())
+		stuck.mockRestore()
+
+		now += 60_000
+		await restarted().refresh()
+
+		expect(lineOf(second)).toBeNull()
+	})
+
+	it('does not bring back a board deleted while its links were edited', async () => {
+		const first = await post(0, 'game-a')
+		const second = await post(1, 'game-a')
+		const third = await post(2, 'game-a')
+		now += PROP_BOARD_LINKS_SETTLE_MS
+		await links.refresh()
+		const release = PropBoardLockStore.prototype.releaseEditLock
+		const spy = vi
+			.spyOn(PropBoardLockStore.prototype, 'releaseEditLock')
+			.mockImplementationOnce(async function (
+				this: never,
+				target,
+				token,
+			) {
+				channel.delete(second)
+				await links.forget(ref, [second])
+				return release.call(this, target, token)
+			})
+
+		await remove(first)
+		spy.mockRestore()
+		now += PROP_BOARD_LINKS_SETTLE_MS
+		await links.refresh()
+
+		expect(lineOf(third)).toBeNull()
+	})
+
 	it('does not link to a board from another day', async () => {
 		await post(-24 * 60, 'game-a')
 		const today = await post(0, 'game-b')

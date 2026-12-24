@@ -9,6 +9,8 @@ import {
 	propPostButtons,
 	propPostEmbed,
 } from '../../lib/discord/builders/props.js'
+import { readBoardLinkLine } from '../../lib/discord/v2/prop-board-links.js'
+import { toComponentJsonList } from '../../lib/discord/v2/prop-settlement.js'
 import GuildWrapper from '../api/Khronos/guild/guild-wrapper.js'
 import type { GuildPickLimits } from '../api/Khronos/props/guild-tally-noun.js'
 import { boardGameOutcomeUuids } from '../api/routes/notifications/delivery-contract.js'
@@ -314,7 +316,8 @@ export class PropPostingHandler {
 		await links.add(
 			{ guildId, channelId, messageId: message.id },
 			first.event_id,
-			linkLine,
+			// A retried send returns the first attempt's message and its line.
+			readBoardLinkLine(toComponentJsonList(message.components ?? [])),
 		)
 		await schedulePropBoardLock(
 			{

@@ -14,6 +14,7 @@ const { PropGradedBoardRemover, recordGradedBoard } = await import(
 	'../PropGradedBoardRemover.js'
 )
 const { PropCleanupStore } = await import('../prop-cleanup-store.js')
+const { PropBoardLockStore } = await import('../prop-board-lock-store.js')
 
 const HOUR = 60 * 60_000
 const ref = { guildId: 'guild-1', channelId: 'channel-1', messageId: 'board-1' }
@@ -42,16 +43,20 @@ describe('PropGradedBoardRemover', () => {
 	let shown: ReturnType<typeof board>
 	let remove: ReturnType<typeof vi.fn>
 	let remover: InstanceType<typeof PropGradedBoardRemover>
+	let forget: ReturnType<typeof vi.fn>
 
 	beforeEach(() => {
 		now = Date.parse('2026-12-22T08:22:00Z')
 		redis = new InMemoryRedis(() => now)
 		shown = graded()
 		remove = vi.fn(async () => {})
+		forget = vi.fn(async () => {})
 		remover = new PropGradedBoardRemover({
 			delayMs: HOUR,
 			redis,
 			schedules: new PropCleanupStore(redis),
+			lockStore: new PropBoardLockStore(redis),
+			links: { forget } as never,
 			now: () => now,
 			client: () =>
 				({
@@ -88,6 +93,50 @@ describe('PropGradedBoardRemover', () => {
 		await after(1)
 		await after(HOUR)
 		expect(remove).toHaveBeenCalledTimes(1)
+	})
+
+	it('tells the board links which board it removed', async () => {
+		await recordGradedBoard(ref, shown, redis, now)
+
+		await after(HOUR)
+		expect(forget).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining(ref),
+			['board-1'],
+		)
+	})
+
+	it('waits while another edit holds the board', async () => {
+		const lock = new PropBoardLockStore(redis)
+		await recordGradedBoard(ref, shown, redis, now)
+		now += HOUR
+		await lock.claimEditLock(ref, 'correction')
+
+		await remover.sweep()
+		expect(remove).not.toHaveBeenCalled()
+
+		await recordGradedBoard(ref, shown, redis, now)
+		await lock.releaseEditLock(ref, 'correction')
+		await after(HOUR - 1)
+		expect(remove).not.toHaveBeenCalled()
+		await after(1)
+		expect(remove).toHaveBeenCalledTimes(1)
+	})
+
+	it('keeps a board a correction regraded after the due list was read', async () => {
+		await recordGradedBoard(ref, shown, redis, now)
+		now += HOUR
+		const claim = PropBoardLockStore.prototype.claimEditLock
+		const spy = vi
+			.spyOn(PropBoardLockStore.prototype, 'claimEditLock')
+			.mockImplementation(async function (this: never, target, token) {
+				await recordGradedBoard(ref, shown, redis, now)
+				return claim.call(this, target, token)
+			})
+
+		await remover.sweep()
+		spy.mockRestore()
+
+		expect(remove).not.toHaveBeenCalled()
 	})
 
 	it('keeps a board with a pick still open', async () => {

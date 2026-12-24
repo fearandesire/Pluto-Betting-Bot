@@ -450,6 +450,14 @@ export default class NotificationService {
 			// reach the members who saw the old result.
 			const gone = (error as { code?: unknown })?.code === 10008
 			if (data.correction !== true || !gone) throw error
+			const revision = data.revision ?? 0
+			const rowId = await this.readRowId(reference, data.outcome_uuid)
+			if (
+				(await this.readAppliedRevision(reference, rowId, false)) >
+				revision
+			) {
+				return
+			}
 			await this.announcePropCorrection(
 				channel as SendableChannels,
 				{
@@ -460,6 +468,7 @@ export default class NotificationService {
 				data,
 				await this.guildTallyNoun(reference.guild_id),
 			)
+			await this.recordAppliedRevision(reference, rowId, revision)
 			return
 		}
 		const revision = data.revision ?? 0
@@ -688,6 +697,17 @@ export default class NotificationService {
 				'EX',
 				CORRECTION_NOTICE_MARKER_TTL_SECONDS,
 			)
+			// Which row each pick sat on, for a correction that arrives after
+			// cleanup removed the message.
+			for (const outcomeUuid of rowId.split('+')) {
+				if (outcomeUuid === rowId) continue
+				await redisCache.set(
+					this.settlementRowKey(reference, outcomeUuid),
+					rowId,
+					'EX',
+					CORRECTION_NOTICE_MARKER_TTL_SECONDS,
+				)
+			}
 		} catch (error) {
 			logger.warn({
 				method: this.recordAppliedRevision.name,
@@ -695,6 +715,38 @@ export default class NotificationService {
 				error: error instanceof Error ? error.message : String(error),
 			})
 		}
+	}
+
+	private async readRowId(
+		reference: PropSettledNotification['messages'][number],
+		outcomeUuid: string,
+	): Promise<string> {
+		try {
+			const { default: redisCache } = await import(
+				'../../../cache/redis-instance.js'
+			)
+			const rowId = await redisCache.get(
+				this.settlementRowKey(reference, outcomeUuid),
+			)
+			return rowId ?? outcomeUuid
+		} catch {
+			throw propSettlementBusy(
+				'Prop settlement revision store is unavailable; retry later',
+			)
+		}
+	}
+
+	private settlementRowKey(
+		reference: PropSettledNotification['messages'][number],
+		outcomeUuid: string,
+	): string {
+		return [
+			'props:settlement-row',
+			reference.guild_id,
+			reference.channel_id,
+			reference.message_id,
+			outcomeUuid,
+		].join(':')
 	}
 
 	private settlementRevisionKey(

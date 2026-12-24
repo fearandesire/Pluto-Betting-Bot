@@ -84,3 +84,15 @@ export function setBoardLinkLine(
 	}
 	return cloned
 }
+
+/** The link line a posted board carries, or null. */
+export function readBoardLinkLine(
+	components: readonly ComponentJson[],
+): string | null {
+	for (const node of components) {
+		if (isLinkLine(node)) return node.content as string
+		const nested = readBoardLinkLine(node.components ?? [])
+		if (nested) return nested
+	}
+	return null
+}
