@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.30.2](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.30.1...v4.30.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **props:** show Trail Blazers emoji and skip unknown-server cleanup ([#914](https://github.com/fearandesire/Pluto-Betting-Bot/issues/914)) ([ffd051b](https://github.com/fearandesire/Pluto-Betting-Bot/commit/ffd051b4a19c537ac9a2d68072429c51ad794d03))
+
 ## [4.30.1](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.30.0...v4.30.1) (2026-12-22)
 
 
