@@ -11,6 +11,7 @@ export interface ErrorReportContext {
 		| 'listener.error'
 		| 'process.unhandled_rejection'
 		| 'process.uncaught_exception'
+		| 'sentry.test'
 	where?: string
 	tags?: Record<string, string>
 }
@@ -135,10 +136,13 @@ async function log(fields: Record<string, unknown>): Promise<void> {
 	}
 }
 
-/** Waits up to `timeoutMs` for queued Sentry events. Resolves at once without Sentry. */
-export async function flushErrorReporting(timeoutMs = 2_000): Promise<void> {
-	if (!sink) return
-	await sink.flush(timeoutMs).catch(() => false)
+/**
+ * Waits up to `timeoutMs` for queued Sentry events and reports whether they
+ * drained. Resolves `true` at once without Sentry.
+ */
+export async function flushErrorReporting(timeoutMs = 2_000): Promise<boolean> {
+	if (!sink) return true
+	return sink.flush(timeoutMs).catch(() => false)
 }
 
 /** Test seam: replaces the Sentry sink. */

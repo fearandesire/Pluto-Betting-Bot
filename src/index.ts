@@ -22,13 +22,23 @@ import { GatewayConnectivityMonitor } from './services/alerts/failure-trackers.j
 import { logger } from './utils/logging/WinstonLogger.js'
 
 installProcessErrorHandlers()
-await initErrorReporting().catch((error: unknown) => {
-	logger.error({
-		message: 'Error reporting failed to start; errors are only logged',
-		event: 'error_reporting.init_failed',
-		error: error instanceof Error ? error.message : String(error),
+await initErrorReporting()
+	.then((enabled) => {
+		logger.info({
+			message: enabled
+				? 'Sentry error reporting enabled'
+				: 'Sentry error reporting off: SENTRY_DSN is not set',
+			event: 'error_reporting.init',
+			enabled,
+		})
 	})
-})
+	.catch((error: unknown) => {
+		logger.error({
+			message: 'Error reporting failed to start; errors are only logged',
+			event: 'error_reporting.init_failed',
+			error: error instanceof Error ? error.message : String(error),
+		})
+	})
 
 const SapDiscClient = new SapphireClient({
 	caseInsensitiveCommands: true,
