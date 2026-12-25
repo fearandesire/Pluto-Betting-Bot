@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.32.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.31.0...v4.32.0) (2026-12-25)
+
+
+### Features
+
+* **props:** remove posts for long-past games and keep their corrections ([#921](https://github.com/fearandesire/Pluto-Betting-Bot/issues/921)) ([c11e0b2](https://github.com/fearandesire/Pluto-Betting-Bot/commit/c11e0b23b6b09cefa67443e26007d469a10052d5))
+* **telemetry:** add a one-shot Sentry test command ([#922](https://github.com/fearandesire/Pluto-Betting-Bot/issues/922)) ([8ab31f7](https://github.com/fearandesire/Pluto-Betting-Bot/commit/8ab31f78ddf7726ed92216f90b7c2d3d8f05fbbe))
+
 ## [4.31.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.30.2...v4.31.0) (2026-12-24)
 
 
