@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.33.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.32.0...v4.33.0) (2026-12-26)
+
+
+### Features
+
+* **betting:** place bets from the match post and trim the bet footer ([#926](https://github.com/fearandesire/Pluto-Betting-Bot/issues/926)) ([df66331](https://github.com/fearandesire/Pluto-Betting-Bot/commit/df663317845407e8fc14ba4afb15932ebd31002e))
+
+
+### Bug Fixes
+
+* **khronos:** bump @pluto-khronos/* to 3.35.0 ([fb308c8](https://github.com/fearandesire/Pluto-Betting-Bot/commit/fb308c8df67a5c6a7d12cec4d211de89efb95e58))
+
 ## [4.32.0](https://github.com/fearandesire/Pluto-Betting-Bot/compare/v4.31.0...v4.32.0) (2026-12-25)
 
 
