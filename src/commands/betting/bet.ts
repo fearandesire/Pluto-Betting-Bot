@@ -1,13 +1,10 @@
 import { ApplyOptions } from '@sapphire/decorators'
 import { Command } from '@sapphire/framework'
 import { InteractionContextType } from 'discord.js'
-import { teamResolver } from 'resolve-team'
 import env from '../../lib/startup/env.js'
-import { BetsCacheService } from '../../utils/api/common/bets/BetsCacheService.js'
-import { BetslipManager } from '../../utils/api/Khronos/bets/BetslipsManager.js'
-import BetslipWrapper from '../../utils/api/Khronos/bets/betslip-wrapper.js'
 import MatchCacheService from '../../utils/api/routes/cache/match-cache-service.js'
 import BettingValidation from '../../utils/betting/betting-validation.js'
+import { startBet } from '../../utils/betting/start-bet.js'
 import { CacheManager } from '../../utils/cache/cache-manager.js'
 import { ErrorEmbeds } from '../../utils/common/errors/global.js'
 
@@ -102,22 +99,10 @@ export class UserCommand extends Command {
 			return interaction.editReply({ embeds: [errEmbed] })
 		}
 
-		const team = await this.identifyTeam(matchedTeam)
-		const betslipData = {
-			team,
+		return startBet(interaction, {
+			matchId: matchSelection,
+			team: matchedTeam,
 			amount,
-			guild_id: interaction.guildId!,
-			event_id: matchSelection,
-			market_key: 'h2h',
-		}
-		return new BetslipManager(
-			new BetslipWrapper(),
-			new BetsCacheService(new CacheManager()),
-		).initialize(interaction, interaction.user.id, betslipData)
-	}
-
-	private async identifyTeam(team: string) {
-		const teamInfo = await teamResolver.resolve(team)
-		return teamInfo
+		})
 	}
 }

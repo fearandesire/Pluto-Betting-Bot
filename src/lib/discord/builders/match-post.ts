@@ -159,7 +159,7 @@ export function matchPostSummary(
 }
 
 /** `https://discord.com/channels/<guild>/<channel>`, or null for an id Discord would reject. */
-export function bettingChannelUrl(route: BettingRoute): string | null {
+function bettingChannelUrl(route: BettingRoute): string | null {
 	const channelId = route.channel?.id
 	if (
 		!channelId ||
@@ -171,7 +171,7 @@ export function bettingChannelUrl(route: BettingRoute): string | null {
 }
 
 /** The grey Link button that opens the betting channel. */
-export function bettingLinkButton(route: BettingRoute, url: string) {
+function bettingLinkButton(route: BettingRoute, url: string) {
 	const name = route.channel?.name
 	const label =
 		name && name.length + 1 <= MAX_CHANNEL_LABEL
@@ -184,7 +184,7 @@ export function bettingLinkButton(route: BettingRoute, url: string) {
 }
 
 /** \`</bet:id>\` when Discord knows the command, else plain code. */
-export function betCommandMention(route: BettingRoute) {
+function betCommandMention(route: BettingRoute) {
 	return route.betCommandId && SNOWFLAKE.test(route.betCommandId)
 		? `</bet:${route.betCommandId}>`
 		: '`/bet`'
@@ -192,7 +192,7 @@ export function betCommandMention(route: BettingRoute) {
 
 /**
  * The call to action: the bet line, then a row with a Place bet button that
- * opens this game's bet details privately and a Link button to the betting
+ * starts a bet on this game privately and a Link button to the betting
  * channel. A channel Discord cannot link drops the channel and its button;
  * a game id the codec rejects drops Place bet.
  */

@@ -9,22 +9,41 @@
 			"components": [
 				{
 					"type": 10,
-					"content": "### Buffalo Bills @ Kansas City Chiefs\n<:Bills:500000000000000005> **Buffalo Bills**  `+115`\n<:Chiefs:500000000000000006> **Kansas City Chiefs**  `-135`\nStarts <t:1791145500:f>"
+					"content": "### Buffalo Bills @ Kansas City Chiefs\nStarts <t:1791145500:f>"
+				},
+				{
+					"type": 9,
+					"components": [
+						{
+							"type": 10,
+							"content": "<:Bills:500000000000000005> **Buffalo Bills**  `+115`"
+						}
+					],
+					"accessory": {
+						"type": 2,
+						"style": 1,
+						"label": "Bet Bills",
+						"custom_id": "matchpost.v1.team.0f6f1c1e6a1b4c399b1c1d2e3f4a5b6c.away"
+					}
+				},
+				{
+					"type": 9,
+					"components": [
+						{
+							"type": 10,
+							"content": "<:Chiefs:500000000000000006> **Kansas City Chiefs**  `-135`"
+						}
+					],
+					"accessory": {
+						"type": 2,
+						"style": 1,
+						"label": "Bet Chiefs",
+						"custom_id": "matchpost.v1.team.0f6f1c1e6a1b4c399b1c1d2e3f4a5b6c.home"
+					}
 				},
 				{
 					"type": 10,
-					"content": "Place bets in <#300000000000000003>\nRun </bet:400000000000000004> to get started instantly"
-				},
-				{
-					"type": 1,
-					"components": [
-						{
-							"type": 2,
-							"style": 5,
-							"label": "Go to #betting",
-							"url": "https://discord.com/channels/200000000000000002/300000000000000003"
-						}
-					]
+					"content": "-# Pick a team and an amount. You confirm before it counts."
 				}
 			]
 		}

@@ -3,6 +3,7 @@ import type {
 	CommandInteraction,
 	EmbedBuilder,
 	Message,
+	ModalSubmitInteraction,
 } from 'discord.js'
 import { APP_OWNER_INFO } from '../../../../lib/configs/constants.js'
 import {
@@ -19,6 +20,11 @@ import { ErrorEmbeds } from '../../../common/errors/global.js'
 import MoneyFormatter from '../../common/money-formatting/money-format.js'
 import type { KhronosApiError } from './types.js'
 import { toKhronosApiError } from './types.js'
+
+type ErrorInteraction =
+	| CommandInteraction
+	| ButtonInteraction
+	| ModalSubmitInteraction
 
 /**
  * @summary Handles errors from the Khronos API.
@@ -171,7 +177,7 @@ export class ApiErrorHandler {
 	}
 
 	private async errorResponses(
-		interaction: CommandInteraction | ButtonInteraction,
+		interaction: ErrorInteraction,
 		apiError: KhronosApiError,
 		errModule: ApiModules,
 	): Promise<Message<boolean>> {
@@ -188,7 +194,7 @@ export class ApiErrorHandler {
 
 	/** Sends the embed; auto-deletes it unless it went out as a V2 follow-up (ephemeral, not ours to time out). */
 	private async notify(
-		interaction: CommandInteraction | ButtonInteraction,
+		interaction: ErrorInteraction,
 		embed: EmbedBuilder,
 		source: string,
 	): Promise<Message<boolean>> {
@@ -244,7 +250,7 @@ export class ApiErrorHandler {
 	 * @returns The Discord message containing the error embed
 	 */
 	async handle(
-		interaction: CommandInteraction | ButtonInteraction | null,
+		interaction: ErrorInteraction | null,
 		error: unknown,
 		errModule: ApiModules,
 	): Promise<Message<boolean>> {

@@ -14,6 +14,7 @@ import {
 	type GuildEmoji,
 	type InteractionResponse,
 	type Message,
+	type ModalSubmitInteraction,
 	type StringSelectMenuInteraction,
 } from 'discord.js'
 import _ from 'lodash'
@@ -71,7 +72,7 @@ export class BetslipManager {
 	) {}
 
 	async initialize(
-		interaction: CommandInteraction,
+		interaction: CommandInteraction | ModalSubmitInteraction,
 		userId: string,
 		params: InitializeParams,
 	): Promise<Message> {
@@ -382,10 +383,6 @@ export class BetslipManager {
 			amounts: { betAmount, payout, profit },
 			avatarUrl: embedImg,
 			betId: betslip.betid,
-			footer: betFooter({
-				balance: (betslip.newBalance ?? 0) + betslip.amount,
-				betAmount: betslip.amount,
-			}),
 		})
 
 		if (interaction.deferred || interaction.replied) {
@@ -534,6 +531,7 @@ export class BetslipManager {
 		interaction:
 			| CommandInteraction
 			| ButtonInteraction
+			| ModalSubmitInteraction
 			| StringSelectMenuInteraction,
 		betData: {
 			betslip: BetslipWithAggregationDTO

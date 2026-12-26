@@ -63,7 +63,6 @@ describe('betting builders (classic, pre-migration)', () => {
 				amounts,
 				avatarUrl: avatar,
 				betId: 48213,
-				footer: 'foot',
 			}).toJSON(),
 		).toEqual({
 			title: 'Bet confirmed!',
@@ -72,7 +71,7 @@ describe('betting builders (classic, pre-migration)', () => {
 			color: 0x57f287,
 			thumbnail: { url: avatar },
 			footer: {
-				text: 'Bet ID: 48213 | foot | Odds can change before the game. Your payout is locked in when you confirm your bet.',
+				text: 'Bet ID: 48213',
 				icon_url: undefined,
 			},
 		})
