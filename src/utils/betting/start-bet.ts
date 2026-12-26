@@ -4,8 +4,6 @@ import { BetsCacheService } from '../api/common/bets/BetsCacheService.js'
 import { BetslipManager } from '../api/Khronos/bets/BetslipsManager.js'
 import BetslipWrapper from '../api/Khronos/bets/betslip-wrapper.js'
 import { CacheManager } from '../cache/cache-manager.js'
-import { ErrorEmbeds } from '../common/errors/global.js'
-import BettingValidation from './betting-validation.js'
 
 /**
  * Opens the pending bet slip for one side of a game, on an interaction that is
@@ -16,10 +14,6 @@ export async function startBet(
 	interaction: CommandInteraction | ModalSubmitInteraction,
 	bet: { matchId: string; team: string; amount: number },
 ) {
-	if (!new BettingValidation().validateAmount(bet.amount)) {
-		const errEmbed = await ErrorEmbeds.betErr('You must bet at least $1!')
-		return interaction.editReply({ embeds: [errEmbed] })
-	}
 	return new BetslipManager(
 		new BetslipWrapper(),
 		new BetsCacheService(new CacheManager()),

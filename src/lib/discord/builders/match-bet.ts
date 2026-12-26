@@ -117,8 +117,8 @@ export function matchBetAmountModal(pick: MatchBetPick, title: string) {
 
 /** Whole dollars from what a member typed ("50", "$1,000"), or null. */
 export function parseBetAmount(input: string): number | null {
-	const digits = input.trim().replace(/^\$/, '').replaceAll(',', '')
-	return /^\d+$/.test(digits) ? Number(digits) : null
+	const match = /^\$?(\d+|\d{1,3}(?:,\d{3})+)$/.exec(input.trim())
+	return match ? Number(match[1].replaceAll(',', '')) : null
 }
 
 /** Why a Place bet tap cannot take a bet right now. */

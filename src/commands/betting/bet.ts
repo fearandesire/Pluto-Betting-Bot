@@ -3,6 +3,7 @@ import { Command } from '@sapphire/framework'
 import { InteractionContextType } from 'discord.js'
 import env from '../../lib/startup/env.js'
 import MatchCacheService from '../../utils/api/routes/cache/match-cache-service.js'
+import BettingValidation from '../../utils/betting/betting-validation.js'
 import { startBet } from '../../utils/betting/start-bet.js'
 import { CacheManager } from '../../utils/cache/cache-manager.js'
 import { ErrorEmbeds } from '../../utils/common/errors/global.js'
@@ -60,6 +61,14 @@ export class UserCommand extends Command {
 		const matchSelection = interaction.options.getString('match', true)
 		const teamInput = interaction.options.getString('team', true)
 		const amount = interaction.options.getInteger('amount', true)
+		const validator = new BettingValidation()
+		const amountValid = validator.validateAmount(amount)
+		if (!amountValid) {
+			const errEmbed = await ErrorEmbeds.betErr(
+				'You must bet at least $1!',
+			)
+			return interaction.editReply({ embeds: [errEmbed] })
+		}
 		// Strict autocomplete-only enforcement: the `match` value must be a
 		// known match ID present in the cache. Anything the user typed by hand
 		// that didn't come from the autocomplete dropdown won't match a real

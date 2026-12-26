@@ -169,11 +169,14 @@ describe('MatchBetAmountHandler', () => {
 		['0', 'You must bet at least $1!'],
 		['-5', 'Enter the amount in whole dollars, like 50.'],
 		['2.50', 'Enter the amount in whole dollars, like 50.'],
+		['2,50', 'Enter the amount in whole dollars, like 50.'],
 		['all in', 'Enter the amount in whole dollars, like 50.'],
 	])('refuses %j without opening a slip', async (typed, copy) => {
-		expect(await submit(modalSubmit(typed))).toEqual({
-			embeds: [{ description: copy }],
-		})
+		const payload = await submit(modalSubmit(typed))
+		expect(payload.flags).toBe(MessageFlags.IsComponentsV2)
+		expect(toJsonComponents(payload)).toMatchObject([
+			{ components: [{ content: copy }] },
+		])
 		expect(mocks.init).not.toHaveBeenCalled()
 	})
 

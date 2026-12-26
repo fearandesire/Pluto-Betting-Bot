@@ -10,12 +10,12 @@ import {
 	parseBetAmount,
 	parseMatchBetAmountId,
 } from '../lib/discord/builders/match-bet.js'
-import { v2EditFlags } from '../lib/discord/v2/kit.js'
+import { text, v2EditFlags, v2Payload } from '../lib/discord/v2/kit.js'
 import { ApiModules } from '../lib/interfaces/api/api.interface.js'
 import { ApiErrorHandler } from '../utils/api/Khronos/error-handling/ApiErrorHandler.js'
+import BettingValidation from '../utils/betting/betting-validation.js'
 import { findMatchBetGame } from '../utils/betting/match-bet-game.js'
 import { startBet } from '../utils/betting/start-bet.js'
-import { ErrorEmbeds } from '../utils/common/errors/global.js'
 
 /**
  * Takes the amount form of the match post's Place bet flow
@@ -43,18 +43,21 @@ export class MatchBetAmountHandler extends InteractionHandler {
 		{ gameId, side }: MatchBetPick,
 	) {
 		await interaction.deferReply({ flags: MessageFlags.Ephemeral })
+		const refuse = (copy: string) =>
+			interaction.editReply({
+				...v2Payload({ blocks: [text(copy)] }),
+				flags: v2EditFlags(),
+			})
 		try {
 			const amount = parseBetAmount(
 				interaction.fields.getTextInputValue(MATCH_BET_AMOUNT_FIELD),
 			)
-			if (amount === null) {
-				const errEmbed = await ErrorEmbeds.betErr(
+			if (amount === null)
+				return void (await refuse(
 					'Enter the amount in whole dollars, like 50.',
-				)
-				return void (await interaction.editReply({
-					embeds: [errEmbed],
-				}))
-			}
+				))
+			if (!new BettingValidation().validateAmount(amount))
+				return void (await refuse('You must bet at least $1!'))
 			const game = await findMatchBetGame(gameId)
 			if (typeof game === 'string')
 				return void (await interaction.editReply({
