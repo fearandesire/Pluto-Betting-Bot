@@ -123,7 +123,7 @@
 		"esm-module-alias": "^2.2.1",
 		"fetch-retry": "^6.0.0",
 		"ioredis": "^6.0.0",
-		"koa": "^3.2.1",
+		"koa": "^3.3.1",
 		"koa-basic-auth": "^4.0.0",
 		"koa-bodyparser": "^4.4.1",
 		"koa-logger": "^4.0.0",
