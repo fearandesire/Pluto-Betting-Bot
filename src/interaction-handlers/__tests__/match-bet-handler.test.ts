@@ -1,4 +1,4 @@
-import { ChannelType, MessageFlags } from 'discord.js'
+import { MessageFlags } from 'discord.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toJsonComponents } from '../../lib/discord/v2/__tests__/v2-assert.js'
 
@@ -16,9 +16,8 @@ vi.mock('@sapphire/framework', () => ({
 
 const mocks = vi.hoisted(() => ({
 	getMatches: vi.fn(),
-	bettingChannelId: vi.fn(),
+	findEmoji: vi.fn(),
 	env: { MAINTENANCE_MODE: false },
-	guilds: new Map<string, unknown>(),
 }))
 
 vi.mock('../../utils/logging/WinstonLogger.js', () => ({
@@ -33,27 +32,8 @@ vi.mock('../../utils/api/routes/cache/match-cache-service.js', () => ({
 		getMatches = mocks.getMatches
 	},
 }))
-vi.mock('../../utils/guilds/channels/channel-presentation-client.js', () => ({
-	ChannelPresentationClient: class {
-		bettingChannelId = mocks.bettingChannelId
-	},
-}))
 vi.mock('../../utils/bot_res/findEmoji.js', () => ({
-	findEmoji: vi.fn(async (name: string) =>
-		name.includes('Chiefs') ? '<:Chiefs:500000000000000006>' : '',
-	),
-}))
-vi.mock('../../index.js', () => ({
-	SapDiscClient: {
-		guilds: { cache: mocks.guilds },
-		application: {
-			commands: {
-				cache: {
-					find: () => ({ id: '400000000000000004', name: 'bet' }),
-				},
-			},
-		},
-	},
+	findEmoji: mocks.findEmoji,
 }))
 
 const { MatchBetHandler } = await import('../match-bet-handler.js')
@@ -61,7 +41,7 @@ const { MatchBetHandler } = await import('../match-bet-handler.js')
 const DASHED = '0f6f1c1e-6a1b-4c39-9b1c-1d2e3f4a5b6c'
 const GAME = DASHED.replaceAll('-', '')
 const GUILD = '200000000000000002'
-const BETTING = '300000000000000003'
+const TAP = { kind: 'game', gameId: GAME } as const
 
 const match = (over: Record<string, unknown> = {}) => ({
 	id: DASHED.toUpperCase(),
@@ -87,13 +67,11 @@ type Node = {
 	type: number
 	content?: string
 	components?: Node[]
-	style?: number
-	url?: string
-	label?: string
+	accessory?: { style: number; label: string; custom_id: string }
 }
 const reply = (interaction: ReturnType<typeof makeInteraction>) => {
 	const payload = interaction.editReply.mock.calls[0][0]
-	const [container] = toJsonComponents(payload) as Node[]
+	const [container] = toJsonComponents(payload) as unknown as Node[]
 	return { payload, nodes: container.components ?? [] }
 }
 
@@ -106,35 +84,32 @@ describe('MatchBetHandler', () => {
 		vi.setSystemTime(new Date('2026-10-04T19:30:00Z'))
 		mocks.env.MAINTENANCE_MODE = false
 		mocks.getMatches.mockResolvedValue([match()])
-		mocks.bettingChannelId.mockResolvedValue(BETTING)
-		mocks.guilds.set(GUILD, {
-			channels: {
-				cache: new Map([
-					[
-						BETTING,
-						{
-							id: BETTING,
-							name: 'betting',
-							type: ChannelType.GuildText,
-							viewable: true,
-						},
-					],
-				]),
-			},
-		})
+		mocks.findEmoji.mockImplementation(async (name: string) =>
+			name.includes('Chiefs') ? '<:Chiefs:500000000000000006>' : '',
+		)
 	})
 	afterEach(() => vi.useRealTimers())
 
-	it('routes only matchpost.v1.bet ids that carry a game id', () => {
+	it('routes only Place bet and team ids that carry a game id', () => {
 		expect(handler.parse(makeInteraction() as never)).toEqual({
 			kind: 'some',
-			value: GAME,
+			value: { kind: 'game', gameId: GAME },
+		})
+		expect(
+			handler.parse(
+				makeInteraction(`matchpost.v1.team.${GAME}.home`) as never,
+			),
+		).toEqual({
+			kind: 'some',
+			value: { kind: 'team', gameId: GAME, side: 'home' },
 		})
 		for (const id of [
 			`matchpost.v2.bet.${GAME}`,
 			`matchpost.v1.bet.${DASHED}`,
 			'matchpost.v1.bet.not-a-game',
 			`matchpost.v1.bet.${GAME}.extra`,
+			`matchpost.v1.team.${GAME}.draw`,
+			`matchpost.v1.amount.${GAME}.home`,
 			'matchup_btn_confirm',
 		])
 			expect(handler.parse(makeInteraction(id) as never)).toEqual({
@@ -142,9 +117,9 @@ describe('MatchBetHandler', () => {
 			})
 	})
 
-	it('acknowledges privately, then shows the teams, prices and the way to bet', async () => {
+	it('acknowledges privately, then offers each team at its price', async () => {
 		const interaction = makeInteraction()
-		await handler.run(interaction as never, GAME)
+		await handler.run(interaction as never, TAP)
 
 		expect(interaction.deferReply).toHaveBeenCalledWith({
 			flags: MessageFlags.Ephemeral,
@@ -155,39 +130,55 @@ describe('MatchBetHandler', () => {
 		const { payload, nodes } = reply(interaction)
 		expect(payload.flags).toBe(MessageFlags.IsComponentsV2)
 		expect(nodes[0].content).toBe(
-			'### Buffalo Bills @ Kansas City Chiefs\n**Buffalo Bills**  `+115`\n<:Chiefs:500000000000000006> **Kansas City Chiefs**  `-135`\nStarts <t:1791145500:f>',
+			'### Buffalo Bills @ Kansas City Chiefs\nStarts <t:1791145500:f>',
 		)
-		expect(nodes[1].content).toBe(
-			`Place bets in <#${BETTING}>\nRun </bet:400000000000000004> to get started instantly`,
+		expect(nodes[1].components?.[0].content).toBe(
+			'**Buffalo Bills**  `+115`',
 		)
-		expect(nodes[2].components?.[0]).toMatchObject({
-			style: 5,
-			label: 'Go to #betting',
-			url: `https://discord.com/channels/${GUILD}/${BETTING}`,
+		expect(nodes[1].accessory).toMatchObject({
+			style: 1,
+			label: 'Bet Bills',
+			custom_id: `matchpost.v1.team.${GAME}.away`,
+		})
+		expect(nodes[2].components?.[0].content).toBe(
+			'<:Chiefs:500000000000000006> **Kansas City Chiefs**  `-135`',
+		)
+		expect(nodes[2].accessory).toMatchObject({
+			style: 1,
+			label: 'Bet Chiefs',
+			custom_id: `matchpost.v1.team.${GAME}.home`,
 		})
 	})
 
-	it('drops the channel link when the server has no betting channel', async () => {
-		mocks.bettingChannelId.mockResolvedValue(undefined)
-		const interaction = makeInteraction()
-		await handler.run(interaction as never, GAME)
-		const { nodes } = reply(interaction)
-		expect(nodes[1].content).toBe(
-			'Run </bet:400000000000000004> to get started instantly',
-		)
-		expect(nodes).toHaveLength(2)
+	it('answers a team tap with the amount form, before any lookup', async () => {
+		const interaction = {
+			...makeInteraction(`matchpost.v1.team.${GAME}.home`),
+			component: { label: 'Bet Chiefs' },
+			showModal: vi.fn(),
+		}
+		await handler.run(interaction as never, {
+			kind: 'team',
+			gameId: GAME,
+			side: 'home',
+		})
+		expect(interaction.showModal.mock.calls[0][0].toJSON()).toMatchObject({
+			title: 'Bet Chiefs',
+			custom_id: `matchpost.v1.amount.${GAME}.home`,
+		})
+		expect(interaction.deferReply).not.toHaveBeenCalled()
+		expect(mocks.getMatches).not.toHaveBeenCalled()
 	})
 
 	it.each([
 		['has started', match({ commence_time: '2026-10-04T19:00:00Z' })],
 		['is in progress', match({ status: 'in_progress' })],
-		['is final', match({ status: 'complete' })],
+		['is final', match({ status: 'completed' })],
 	])(
 		'answers a game that %s with a plain closed notice',
 		async (_c, game) => {
 			mocks.getMatches.mockResolvedValue([game])
 			const interaction = makeInteraction()
-			await handler.run(interaction as never, GAME)
+			await handler.run(interaction as never, TAP)
 			const { nodes } = reply(interaction)
 			expect(nodes).toEqual([
 				{
@@ -196,26 +187,26 @@ describe('MatchBetHandler', () => {
 						'Betting on this game is closed because it has started or finished.',
 				},
 			])
-			expect(mocks.bettingChannelId).not.toHaveBeenCalled()
+			expect(mocks.findEmoji).not.toHaveBeenCalled()
 		},
 	)
 
 	it('finds the game whether the cache holds its id dashed or compact', async () => {
 		mocks.getMatches.mockResolvedValue([match({ id: GAME })])
 		const interaction = makeInteraction()
-		await handler.run(interaction as never, GAME)
+		await handler.run(interaction as never, TAP)
 		expect(reply(interaction).nodes[0].content).toMatch(
 			/^### Buffalo Bills @ Kansas City Chiefs/,
 		)
 	})
 
 	it('never offers prices once tip-off passes during the lookups', async () => {
-		mocks.bettingChannelId.mockImplementation(async () => {
+		mocks.findEmoji.mockImplementation(async () => {
 			vi.setSystemTime(new Date('2026-10-04T20:26:00Z'))
-			return BETTING
+			return ''
 		})
 		const interaction = makeInteraction()
-		await handler.run(interaction as never, GAME)
+		await handler.run(interaction as never, TAP)
 		expect(reply(interaction).nodes[0].content).toBe(
 			'Betting on this game is closed because it has started or finished.',
 		)
@@ -236,7 +227,7 @@ describe('MatchBetHandler', () => {
 	])('says betting is not open when the game %s', async (_c, games) => {
 		mocks.getMatches.mockResolvedValue(games)
 		const interaction = makeInteraction()
-		await handler.run(interaction as never, GAME)
+		await handler.run(interaction as never, TAP)
 		expect(reply(interaction).nodes[0].content).toBe(
 			"Betting on this game isn't open right now.",
 		)
@@ -245,7 +236,7 @@ describe('MatchBetHandler', () => {
 	it('says betting is paused during maintenance', async () => {
 		mocks.env.MAINTENANCE_MODE = true
 		const interaction = makeInteraction()
-		await handler.run(interaction as never, GAME)
+		await handler.run(interaction as never, TAP)
 		expect(reply(interaction).nodes[0].content).toBe(
 			'Betting is paused for maintenance. Try again later.',
 		)
@@ -255,7 +246,7 @@ describe('MatchBetHandler', () => {
 	it('ends a failed lookup with a private retry notice', async () => {
 		mocks.getMatches.mockRejectedValue(new Error('redis down'))
 		const interaction = makeInteraction()
-		await handler.run(interaction as never, GAME)
+		await handler.run(interaction as never, TAP)
 		expect(reply(interaction).nodes[0].content).toBe(
 			"Couldn't load this game. Try again.",
 		)

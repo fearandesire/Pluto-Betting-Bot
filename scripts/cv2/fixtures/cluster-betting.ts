@@ -190,10 +190,6 @@ const fixtures: ClusterFixtures = {
 						amounts: await amounts(),
 						avatarUrl: FIXED.avatarUrl,
 						betId,
-						footer: betFooter({
-							balance: newBalance + stake,
-							betAmount: stake,
-						}),
 					}),
 				],
 				components: [],

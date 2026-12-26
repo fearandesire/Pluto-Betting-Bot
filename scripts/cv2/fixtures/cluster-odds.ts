@@ -208,26 +208,20 @@ const fixtures: ClusterFixtures = {
 			name: 'Place bet reply',
 			after: () =>
 				withoutFiles(
-					matchBetPayload(
-						{
-							away: {
-								name: 'Buffalo Bills',
-								emoji: '<:Bills:500000000000000005>',
-								odds: 115,
-							},
-							home: {
-								name: 'Kansas City Chiefs',
-								emoji: '<:Chiefs:500000000000000006>',
-								odds: -135,
-							},
-							tipoff: new Date('2026-10-04T20:25:00Z'),
+					matchBetPayload({
+						id: '0f6f1c1e6a1b4c399b1c1d2e3f4a5b6c',
+						away: {
+							name: 'Buffalo Bills',
+							emoji: '<:Bills:500000000000000005>',
+							odds: 115,
 						},
-						{
-							guildId: FIXED.guildId,
-							channel: { id: FIXED.channelId, name: 'betting' },
-							betCommandId: '400000000000000004',
+						home: {
+							name: 'Kansas City Chiefs',
+							emoji: '<:Chiefs:500000000000000006>',
+							odds: -135,
 						},
-					),
+						tipoff: new Date('2026-10-04T20:25:00Z'),
+					}),
 				),
 		},
 		{

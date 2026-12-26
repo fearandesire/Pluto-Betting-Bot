@@ -13,7 +13,7 @@ import embedColors from '../../colorsConfig.js'
 /** Formatted money strings shared by the pending and confirmed bet slips. */
 export type BetAmounts = { betAmount: string; payout: string; profit: string }
 
-/** Shown before and after confirming: odds can move, but payout is frozen at confirmation. */
+/** Shown on the confirm prompt: odds can move, but payout is frozen at confirmation. */
 export const ODDS_CHANGE_NOTICE =
 	'Odds can change before the game. Your payout is locked in when you confirm your bet.'
 
@@ -124,7 +124,7 @@ export function pendingBetslip(d: {
 	return { embeds: [embed], components: [row] }
 }
 
-/** A2: "Bet confirmed!" (replaces A1). `footer` is the betFooter() text. */
+/** A2: "Bet confirmed!" (replaces A1). */
 export function betConfirmedEmbed(d: {
 	betOnTeam: string
 	opponent: string
@@ -133,7 +133,6 @@ export function betConfirmedEmbed(d: {
 	amounts: BetAmounts
 	avatarUrl: string
 	betId: number
-	footer: string
 }) {
 	return new EmbedBuilder()
 		.setTitle('Bet confirmed!')
@@ -142,9 +141,7 @@ export function betConfirmedEmbed(d: {
 		)
 		.setColor(embedColors.success)
 		.setThumbnail(d.avatarUrl)
-		.setFooter({
-			text: `Bet ID: ${d.betId} | ${d.footer} | ${ODDS_CHANGE_NOTICE}`,
-		})
+		.setFooter({ text: `Bet ID: ${d.betId}` })
 }
 
 /** A6: public "placed a bet" announcement. */
